@@ -1,0 +1,13 @@
+{
+  "weights": {
+    "speech": 0.5,
+    "face": 0.3,
+    "arm": 0.2
+  },
+  "test_phrase": "Hoy me siento bien y puedo sonreír sin dificultad",
+  "speech_pause_threshold_ms": 1200,
+  "thresholds": {
+    "blood_pressure_systolic": 140,
+    "blood_pressure_diastolic": 90
+  }
+}
