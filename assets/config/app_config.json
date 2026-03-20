@@ -8,7 +8,13 @@
   },
   "face": {
     "classifierThreshold": 0.5,
-    "minConfidence": 0.55
+    "minConfidence": 0.55,
+    "modelAssetPath": "assets/models/palsy_facemesh_mlp.onnx",
+    "labelsAssetPath": "assets/models/labels.txt",
+    "featureSpecAssetPath": "assets/models/feature_spec.json",
+    "expectedLandmarkCount": 468,
+    "expectedVectorLength": 1404,
+    "runInBackgroundIsolate": true
   },
   "arm": {
     "windowSeconds": 10,
