@@ -31,23 +31,36 @@ final GetIt getIt = GetIt.instance;
 Future<void> configureDependencies() async {
   const ConfigLoader loader = ConfigLoader();
   final AppConfig config = await loader.load();
+
   getIt
     ..registerSingleton<AppConfig>(config)
     ..registerLazySingleton<SpeechRecognitionDataSource>(
-      () => config.useMocks ? MockSpeechRecognitionDataSource() : SpeechToTextSpeechRecognitionDataSource(),
+      () => config.useMocks
+          ? MockSpeechRecognitionDataSource()
+          : SpeechToTextSpeechRecognitionDataSource(),
     )
-    ..registerLazySingleton<SpeechTestRepository>(() => SpeechTestRepositoryImpl(getIt()))
+    ..registerLazySingleton<SpeechTestRepository>(
+      () => SpeechTestRepositoryImpl(getIt()),
+    )
     ..registerLazySingleton<RunSpeechTestUseCase>(() => RunSpeechTestUseCase(getIt()))
     ..registerFactory<SpeechTestBloc>(() => SpeechTestBloc(getIt()))
     ..registerLazySingleton<FaceCaptureDataSource>(
-      () => config.useMocks ? MockFaceCaptureDataSource() : CameraFaceCaptureDataSource(),
+      () => config.useMocks
+          ? MockFaceCaptureDataSource()
+          : CameraFaceCaptureDataSource(),
     )
     ..registerLazySingleton<FaceLandmarkDataSource>(
-      () => config.useMocks ? MockFaceLandmarkDataSource() : MlKitFaceLandmarkDataSource(),
+      () => config.useMocks
+          ? MockFaceLandmarkDataSource(config.face)
+          : MlKitFaceLandmarkDataSource(config.face),
     )
-    ..registerLazySingleton<OnnxInferenceEngine>(StubOnnxInferenceEngine.new)
+    ..registerLazySingleton<OnnxInferenceEngine>(
+      () => PlatformOnnxInferenceEngine(fallback: StubOnnxInferenceEngine()),
+    )
     ..registerLazySingleton<FacialDroopModelDataSource>(
-      () => config.useMocks ? MockFacialDroopModelDataSource() : OnnxFacialDroopModelDataSource(getIt()),
+      () => config.useMocks
+          ? MockFacialDroopModelDataSource()
+          : OnnxFacialDroopModelDataSource(getIt(), config.face),
     )
     ..registerLazySingleton<FacePreprocessor>(FacePreprocessor.new)
     ..registerLazySingleton<FaceTestRepository>(
@@ -56,15 +69,20 @@ Future<void> configureDependencies() async {
         landmarkDataSource: getIt(),
         modelDataSource: getIt(),
         preprocessor: getIt(),
+        config: config.face,
       ),
     )
     ..registerLazySingleton<RunFaceTestUseCase>(() => RunFaceTestUseCase(getIt()))
     ..registerFactory<FaceTestBloc>(() => FaceTestBloc(getIt()))
     ..registerLazySingleton<PhoneMotionDataSource>(
-      () => config.useMocks ? MockPhoneMotionDataSource() : SensorsPlusPhoneMotionDataSource(),
+      () => config.useMocks
+          ? MockPhoneMotionDataSource()
+          : SensorsPlusPhoneMotionDataSource(),
     )
     ..registerLazySingleton<WearableMotionDataSource>(
-      () => config.useMocks ? MockWearableMotionDataSource() : AndroidEventChannelWearableMotionDataSource(),
+      () => config.useMocks
+          ? MockWearableMotionDataSource()
+          : AndroidEventChannelWearableMotionDataSource(),
     )
     ..registerLazySingleton<MotionSignalProcessor>(MotionSignalProcessor.new)
     ..registerLazySingleton<ArmTestRepository>(

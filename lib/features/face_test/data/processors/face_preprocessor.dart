@@ -8,7 +8,17 @@ class FacePreprocessor {
     return _applyClahe(cropped);
   }
 
-  Future<FaceFrame> _cropFace(FaceFrame frame) async => frame;
+  Future<FaceFrame> _cropFace(FaceFrame frame) async {
+    if (!frame.hasImageData) {
+      return frame;
+    }
+    return frame;
+  }
 
-  Future<FaceFrame> _applyClahe(FaceFrame frame) async => frame;
+  Future<FaceFrame> _applyClahe(FaceFrame frame) async {
+    if (!frame.hasImageData) {
+      return frame;
+    }
+    return frame;
+  }
 }
