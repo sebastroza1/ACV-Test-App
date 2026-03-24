@@ -106,3 +106,20 @@ flutter analyze
 flutter test
 flutter run
 ```
+
+
+## Android v1 Embedding Migration (Fix for `deleted Android v1 embedding`)
+
+If `flutter run` fails with `Build failed due to use of deleted Android v1 embedding`, verify:
+
+- `MainActivity` extends `io.flutter.embedding.android.FlutterActivity` (v2 embedding).
+- `android/app/src/main/AndroidManifest.xml` does **not** use `io.flutter.app.FlutterApplication`.
+- The manifest contains:
+
+```xml
+<meta-data
+    android:name="flutterEmbedding"
+    android:value="2" />
+```
+
+This repository already uses the Android v2 embedding entrypoint and manifest metadata.
