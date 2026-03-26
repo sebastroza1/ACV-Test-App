@@ -1,12 +1,13 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
 import '../../../speech_test/presentation/pages/speech_test_page.dart';
 import '../../domain/entities/face_assessment.dart';
 import '../bloc/face_test_bloc.dart';
-import '../../../arm_test/presentation/pages/arm_test_page.dart';
 
 class ArmRoutePayload {
   const ArmRoutePayload({required this.speechAssessment, required this.faceAssessment});
@@ -15,115 +16,167 @@ class ArmRoutePayload {
   final FaceAssessment faceAssessment;
 }
 
-class FaceTestPage extends StatelessWidget {
+class FaceTestPage extends StatefulWidget {
   const FaceTestPage({required this.speechResult, super.key});
 
   static const String routeName = '/face';
 
   final SpeechRoutePayload speechResult;
 
-  Future<void> _omit(BuildContext context) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(l10n.t('module_skip')),
-        content: TextField(decoration: InputDecoration(hintText: l10n.t('omit_reason_placeholder'))),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              Navigator.of(context).pushNamed(
-                ArmTestPage.routeName,
-                arguments: ArmRoutePayload(
-                  speechAssessment: speechResult.assessment,
-                  faceAssessment: const FaceAssessment(
-                    predictedLabel: 'controlled_failure',
-                    confidence: 0,
-                    score: 0,
-                    controlledFailure: true,
-                  ),
-                ),
-              );
-            },
-            child: Text(l10n.t('module_continue')),
-          ),
-        ],
-      ),
-    );
+  @override
+  State<FaceTestPage> createState() => _FaceTestPageState();
+}
+
+class _FaceTestPageState extends State<FaceTestPage> {
+  @override
+  void initState() {
+    super.initState();
+    context.read<FaceTestBloc>().add(const InitializeFaceTest());
   }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+
     return Scaffold(
       appBar: AppBar(title: Text(l10n.t('face_title'))),
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(16),
         child: BlocBuilder<FaceTestBloc, FaceTestState>(
           builder: (BuildContext context, FaceTestState state) {
+            if (state is FaceLoading || state is FaceInitial) {
+              return const Center(child: CircularProgressIndicator());
+            }
+
+            if (state is FaceError) {
+              return Center(child: Text(state.message));
+            }
+
+            final CameraController? cameraController = state.cameraController;
+            final FaceSeriesAnalysis? latest = state is FaceSeriesCompleted ? state.latestSeries : null;
+
             return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
-                Text(l10n.t('face_subtitle')),
-                const SizedBox(height: 24),
-                if (state.status == FaceTestStatus.loading)
-                  const Center(child: CircularProgressIndicator())
-                else if (state.assessment != null) ...<Widget>[
-                  if (state.assessment!.controlledFailure)
-                    Text(l10n.t('face_controlled_failure'))
-                  else ...<Widget>[
-                    _MetricRow(
-                      label: l10n.t('face_prediction'),
-                      value: state.assessment!.predictedLabel == 'palsy'
-                          ? l10n.t('face_palsy')
-                          : l10n.t('face_normal'),
+                Expanded(
+                  flex: 4,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: <Widget>[
+                      if (cameraController != null && cameraController.value.isInitialized)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: CameraPreview(cameraController),
+                        )
+                      else
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.black12,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      _FaceGuideOverlay(withinGuide: state.detectionStatus.withinGuide),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  state.detectionStatus.withinGuide ? l10n.t('face_in_guide') : l10n.t('face_out_guide'),
+                  textAlign: TextAlign.center,
+                ),
+                if (state is FaceWaitingForFace)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      l10n.t('face_detect_first'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
                     ),
-                    _MetricRow(
-                      label: l10n.t('face_confidence'),
-                      value: '${(state.assessment!.confidence * 100).toStringAsFixed(0)}%',
-                    ),
-                    _MetricRow(
-                      label: l10n.t('face_score'),
-                      value: state.assessment!.score.toStringAsFixed(0),
-                    ),
-                  ],
-                ] else if (state.status == FaceTestStatus.failure)
-                  Text(state.errorMessage ?? l10n.t('generic_error')),
-                const Spacer(),
+                  ),
+                const SizedBox(height: 10),
                 Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
                   children: <Widget>[
                     FilledButton(
-                      onPressed: state.status == FaceTestStatus.loading
-                          ? null
-                          : () => context.read<FaceTestBloc>().add(const FaceTestStarted()),
-                      child: Text(l10n.t('face_start')),
+                      onPressed: () => context.read<FaceTestBloc>().add(const CaptureNeutralSeriesRequested()),
+                      child: Text(l10n.t('face_capture_neutral')),
                     ),
-                    OutlinedButton(
-                      onPressed: () => context.read<FaceTestBloc>().add(const FaceTestRetried()),
-                      child: Text(l10n.t('module_retry')),
+                    FilledButton(
+                      onPressed: () => context.read<FaceTestBloc>().add(const CaptureSmileSeriesRequested()),
+                      child: Text(l10n.t('face_capture_smile')),
                     ),
-                    TextButton(
-                      onPressed: () => _omit(context),
-                      child: Text(l10n.t('module_skip')),
+                    FilledButton(
+                      onPressed: () => context.read<FaceTestBloc>().add(const CaptureAngrySeriesRequested()),
+                      child: Text(l10n.t('face_capture_angry')),
                     ),
-                    if (state.assessment != null)
-                      FilledButton.tonal(
-                        onPressed: () {
-                          Navigator.of(context).pushNamed(
-                            ArmTestPage.routeName,
-                            arguments: ArmRoutePayload(
-                              speechAssessment: speechResult.assessment,
-                              faceAssessment: state.assessment!,
-                            ),
-                          );
-                        },
-                        child: Text(l10n.t('module_continue')),
-                      ),
                   ],
                 ),
+                const SizedBox(height: 12),
+                if (latest != null) ...<Widget>[
+                  Text('${l10n.t('face_average_percentage')}: ${(latest.averageDroopScore * 100).toStringAsFixed(1)}%'),
+                  Text(
+                    latest.facialDroopDetected ? l10n.t('face_detected_yes') : l10n.t('face_detected_no'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ],
+                Expanded(
+                  flex: 3,
+                  child: ListView(
+                    children: <Widget>[
+                      if (latest != null)
+                        ...latest.individualResults.map(
+                          (FaceImageAnalysis item) => ListTile(
+                            dense: true,
+                            title: Text('#${item.imageIndex} ${item.predictedLabel.name}'),
+                            subtitle: Text(
+                              '${l10n.t('face_confidence')}: ${(item.confidence * 100).toStringAsFixed(1)}% | ${l10n.t('face_score')}: ${(item.droopScore * 100).toStringAsFixed(1)}%',
+                            ),
+                          ),
+                        ),
+                      if (state.finalResult != null)
+                        Card(
+                          child: Padding(
+                            padding: const EdgeInsets.all(12),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: <Widget>[
+                                Text(l10n.t('face_global_result'), style: Theme.of(context).textTheme.titleMedium),
+                                const SizedBox(height: 8),
+                                Text('${l10n.t('face_average_percentage')}: ${(state.finalResult!.globalAverageScore * 100).toStringAsFixed(1)}%'),
+                                Text(
+                                  state.finalResult!.facialDroopDetected
+                                      ? l10n.t('face_detected_yes')
+                                      : l10n.t('face_detected_no'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (state.finalResult != null)
+                  FilledButton.tonal(
+                    onPressed: () {
+                      final FaceTestResult finalResult = state.finalResult!;
+                      Navigator.of(context).pushNamed(
+                        ArmTestPage.routeName,
+                        arguments: ArmRoutePayload(
+                          speechAssessment: widget.speechResult.assessment,
+                          faceAssessment: FaceAssessment(
+                            predictedLabel: finalResult.finalFaceLabel.name,
+                            confidence: finalResult.globalAverageConfidence,
+                            score: finalResult.globalAverageScore * 100,
+                            controlledFailure: finalResult.finalFaceLabel == FacePredictionLabel.inconclusive,
+                            result: finalResult,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Text(l10n.t('module_continue')),
+                  ),
               ],
             );
           },
@@ -133,19 +186,26 @@ class FaceTestPage extends StatelessWidget {
   }
 }
 
-class _MetricRow extends StatelessWidget {
-  const _MetricRow({required this.label, required this.value});
+class _FaceGuideOverlay extends StatelessWidget {
+  const _FaceGuideOverlay({required this.withinGuide});
 
-  final String label;
-  final String value;
+  final bool withinGuide;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[Text(label), Text(value)],
+    return IgnorePointer(
+      child: Center(
+        child: Container(
+          width: 220,
+          height: 300,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(180),
+            border: Border.all(
+              color: withinGuide ? Colors.greenAccent : Colors.orangeAccent,
+              width: 3,
+            ),
+          ),
+        ),
       ),
     );
   }

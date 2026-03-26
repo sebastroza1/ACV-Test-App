@@ -46,5 +46,17 @@
   "recommendation_medium": "Contact a healthcare professional as soon as possible.",
   "recommendation_high": "Seek immediate medical help now.",
   "generic_error": "Something went wrong. Please try again.",
-  "omit_reason_placeholder": "Optional reason"
+  "omit_reason_placeholder": "Optional reason",
+  "face_capture_neutral": "Capture neutral",
+  "face_capture_smile": "Capture smiling",
+  "face_capture_angry": "Capture angry",
+  "face_in_guide": "Face detected and centered",
+  "face_out_guide": "Align your face inside the guide",
+  "face_detect_first": "Place your face inside the guide first.",
+  "face_average_percentage": "Average percentage",
+  "face_detected_yes": "Facial droop detected",
+  "face_detected_no": "No facial droop detected",
+  "face_global_result": "Global FACE result",
+  "face_result_detected": "Potential facial droop detected.",
+  "face_result_not_detected": "No facial droop detected."
 }

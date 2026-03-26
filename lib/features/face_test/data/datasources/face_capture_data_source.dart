@@ -1,3 +1,11 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+
 class FaceFrame {
   const FaceFrame({
     required this.bytes,
@@ -14,22 +22,194 @@ class FaceFrame {
   bool get hasImageData => bytes.isNotEmpty;
 }
 
-abstract class FaceCaptureDataSource {
-  Future<FaceFrame> capture();
+class FacePreviewFrame {
+  const FacePreviewFrame({
+    required this.image,
+    required this.previewSize,
+    required this.rotation,
+  });
+
+  final CameraImage image;
+  final Size previewSize;
+  final InputImageRotation rotation;
 }
 
-class MockFaceCaptureDataSource implements FaceCaptureDataSource {
-  @override
-  Future<FaceFrame> capture() async => const FaceFrame(
-        bytes: <int>[0, 1, 2, 3],
-        width: 640,
-        height: 480,
-      );
+abstract class FaceCameraDataSource {
+  ValueListenable<CameraController?> get cameraListenable;
+
+  Future<void> initializeFrontCamera();
+
+  Stream<FacePreviewFrame> previewFrames();
+
+  Future<FaceFrame> captureStill();
+
+  Future<void> dispose();
 }
 
-class CameraFaceCaptureDataSource implements FaceCaptureDataSource {
+class CameraFaceDataSource implements FaceCameraDataSource {
+  CameraFaceDataSource();
+
+  final ValueNotifier<CameraController?> _controllerNotifier = ValueNotifier<CameraController?>(null);
+  final StreamController<FacePreviewFrame> _previewController = StreamController<FacePreviewFrame>.broadcast();
+
+  CameraController? _controller;
+  bool _streaming = false;
+  bool _busy = false;
+
   @override
-  Future<FaceFrame> capture() async {
-    return const FaceFrame(bytes: <int>[]);
+  ValueListenable<CameraController?> get cameraListenable => _controllerNotifier;
+
+  @override
+  Future<void> initializeFrontCamera() async {
+    if (_controller != null) {
+      return;
+    }
+
+    final List<CameraDescription> cameras = await availableCameras();
+    final CameraDescription selected = cameras.firstWhere(
+      (CameraDescription camera) => camera.lensDirection == CameraLensDirection.front,
+      orElse: () => cameras.first,
+    );
+
+    final CameraController controller = CameraController(
+      selected,
+      ResolutionPreset.medium,
+      enableAudio: false,
+      imageFormatGroup: ImageFormatGroup.yuv420,
+    );
+
+    await controller.initialize();
+    _controller = controller;
+    _controllerNotifier.value = controller;
+    await _startStreaming(controller);
   }
+
+  Future<void> _startStreaming(CameraController controller) async {
+    if (_streaming) {
+      return;
+    }
+    _streaming = true;
+
+    await controller.startImageStream((CameraImage image) {
+      if (_busy || _previewController.isClosed) {
+        return;
+      }
+      _busy = true;
+      try {
+        _previewController.add(
+          FacePreviewFrame(
+            image: image,
+            previewSize: Size(
+              image.width.toDouble(),
+              image.height.toDouble(),
+            ),
+            rotation: _rotationFromController(controller.description.sensorOrientation),
+          ),
+        );
+      } finally {
+        _busy = false;
+      }
+    });
+  }
+
+  @override
+  Stream<FacePreviewFrame> previewFrames() => _previewController.stream;
+
+  @override
+  Future<FaceFrame> captureStill() async {
+    final CameraController? controller = _controller;
+    if (controller == null) {
+      return const FaceFrame(bytes: <int>[]);
+    }
+
+    if (controller.value.isStreamingImages) {
+      await controller.stopImageStream();
+      _streaming = false;
+    }
+
+    final XFile image = await controller.takePicture();
+    final List<int> bytes = await image.readAsBytes();
+
+    await _startStreaming(controller);
+
+    return FaceFrame(
+      bytes: bytes,
+      width: controller.value.previewSize?.width.toInt(),
+      height: controller.value.previewSize?.height.toInt(),
+      rotationDegrees: controller.description.sensorOrientation,
+    );
+  }
+
+  @override
+  Future<void> dispose() async {
+    if (_streaming && _controller != null) {
+      await _controller!.stopImageStream();
+      _streaming = false;
+    }
+    await _controller?.dispose();
+    _controller = null;
+    _controllerNotifier.value = null;
+    await _previewController.close();
+  }
+
+  InputImageRotation _rotationFromController(int orientation) {
+    return switch (orientation) {
+      90 => InputImageRotation.rotation90deg,
+      180 => InputImageRotation.rotation180deg,
+      270 => InputImageRotation.rotation270deg,
+      _ => InputImageRotation.rotation0deg,
+    };
+  }
+}
+
+class MockFaceDataSource implements FaceCameraDataSource {
+  final ValueNotifier<CameraController?> _controller = ValueNotifier<CameraController?>(null);
+
+  @override
+  ValueListenable<CameraController?> get cameraListenable => _controller;
+
+  @override
+  Future<FaceFrame> captureStill() async {
+    return const FaceFrame(bytes: <int>[1, 2, 3, 4], width: 640, height: 480);
+  }
+
+  @override
+  Future<void> dispose() async {}
+
+  @override
+  Future<void> initializeFrontCamera() async {}
+
+  @override
+  Stream<FacePreviewFrame> previewFrames() => const Stream<FacePreviewFrame>.empty();
+}
+
+InputImage? createInputImageFromPreviewFrame(FacePreviewFrame frame) {
+  final CameraImage image = frame.image;
+  if (!(Platform.isAndroid || Platform.isIOS)) {
+    return null;
+  }
+
+  final Uint8List bytes = _concatenatePlanes(image.planes);
+
+  final InputImageFormat? format = InputImageFormatValue.fromRawValue(image.format.raw);
+  if (format == null) {
+    return null;
+  }
+
+  final InputImageMetadata metadata = InputImageMetadata(
+    size: Size(image.width.toDouble(), image.height.toDouble()),
+    rotation: frame.rotation,
+    format: format,
+    bytesPerRow: image.planes.first.bytesPerRow,
+  );
+
+  return InputImage.fromBytes(bytes: bytes, metadata: metadata);
+}
+
+Uint8List _concatenatePlanes(List<Plane> planes) {
+  final WriteBuffer allBytes = WriteBuffer();
+  for (final Plane plane in planes) {
+    allBytes.putUint8List(plane.bytes);
+  }
+  return allBytes.done().buffer.asUint8List();
 }
