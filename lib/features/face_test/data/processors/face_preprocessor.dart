@@ -1,24 +1,18 @@
 import '../datasources/face_capture_data_source.dart';
 
-class FacePreprocessor {
-  const FacePreprocessor();
+class FacePreprocessingService {
+  const FacePreprocessingService();
+
+  Future<FaceFrame> cropFace(FaceFrame frame) async {
+    return frame;
+  }
+
+  Future<FaceFrame> applyClahe(FaceFrame frame) async {
+    return frame;
+  }
 
   Future<FaceFrame> preprocess(FaceFrame frame) async {
-    final FaceFrame cropped = await _cropFace(frame);
-    return _applyClahe(cropped);
-  }
-
-  Future<FaceFrame> _cropFace(FaceFrame frame) async {
-    if (!frame.hasImageData) {
-      return frame;
-    }
-    return frame;
-  }
-
-  Future<FaceFrame> _applyClahe(FaceFrame frame) async {
-    if (!frame.hasImageData) {
-      return frame;
-    }
-    return frame;
+    final FaceFrame cropped = await cropFace(frame);
+    return applyClahe(cropped);
   }
 }

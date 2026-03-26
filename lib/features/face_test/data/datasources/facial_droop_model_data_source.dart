@@ -10,10 +10,17 @@ import '../../../../core/utils/app_config.dart';
 import '../models/feature_spec.dart';
 
 class FacialDroopPrediction {
-  const FacialDroopPrediction({required this.label, required this.confidence});
+  const FacialDroopPrediction({
+    required this.label,
+    required this.confidence,
+    required this.droopScore,
+    required this.thresholdUsed,
+  });
 
   final String label;
   final double confidence;
+  final double droopScore;
+  final double thresholdUsed;
 }
 
 abstract class FacialDroopModelDataSource {
@@ -21,17 +28,19 @@ abstract class FacialDroopModelDataSource {
 }
 
 abstract class OnnxInferenceEngine {
-  Future<List<double>> run({
-    required String modelAssetPath,
-    required List<double> input,
-  });
+  Future<List<double>> run({required String modelAssetPath, required List<double> input});
 }
 
 class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
     return const Success<FacialDroopPrediction>(
-      FacialDroopPrediction(label: 'normal', confidence: 0.86),
+      FacialDroopPrediction(
+        label: 'normal',
+        confidence: 0.82,
+        droopScore: 0.18,
+        thresholdUsed: 0.5,
+      ),
     );
   }
 }
@@ -47,32 +56,18 @@ class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
-    final FeatureSpec spec = await _loadFeatureSpec();
-    final List<String> labels = await _loadLabels();
-
-    if (!spec.isConsistent) {
-      return const Failure<FacialDroopPrediction>(
-        AppError(
-          message: 'Feature specification is inconsistent',
-          code: 'face_feature_spec_invalid',
-        ),
-      );
-    }
-
-    if (inputVector.length != spec.vectorLength) {
-      return const Failure<FacialDroopPrediction>(
-        AppError(
-          message: 'Invalid landmark vector length',
-          code: 'face_invalid_vector',
-        ),
-      );
-    }
-
     try {
+      final FeatureSpec spec = await _loadFeatureSpec();
+      final List<String> labels = await _loadLabels(spec);
+
+      if (inputVector.length != spec.inputDim) {
+        return const Failure<FacialDroopPrediction>(
+          AppError(message: 'invalid_input_dim', code: 'invalid_input_dim'),
+        );
+      }
+
       final List<double> normalized = _config.runInBackgroundIsolate
-          ? await Isolate.run<List<double>>(
-              () => _normalizeVector(inputVector, spec.mean, spec.std),
-            )
+          ? await Isolate.run(() => _normalizeVector(inputVector, spec.mean, spec.std))
           : _normalizeVector(inputVector, spec.mean, spec.std);
 
       final List<double> output = await _engine.run(
@@ -80,38 +75,27 @@ class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
         input: normalized,
       );
       if (output.isEmpty) {
-        return const Failure<FacialDroopPrediction>(
-          AppError(message: 'Empty model output', code: 'face_empty_output'),
-        );
+        return const Failure<FacialDroopPrediction>(AppError(message: 'empty_output', code: 'empty_output'));
       }
 
-      final _ParsedPrediction parsed = _parsePrediction(
-        output,
-        labels,
-        _config.classifierThreshold > 0
-            ? _config.classifierThreshold
-            : spec.classifierThreshold,
-      );
+      final double threshold = spec.classifierThreshold;
+      final double droopScore = output.length == 1 ? output.first.toDouble() : output[1].toDouble();
+      final double probability = droopScore < 0 || droopScore > 1 ? _sigmoid(droopScore) : droopScore;
+      final String predictedLabel = probability >= threshold
+          ? (labels.length > 1 ? labels[1] : 'palsy')
+          : (labels.isNotEmpty ? labels.first : 'normal');
 
       return Success<FacialDroopPrediction>(
         FacialDroopPrediction(
-          label: parsed.label,
-          confidence: parsed.confidence,
-        ),
-      );
-    } on FlutterError catch (_) {
-      return const Failure<FacialDroopPrediction>(
-        AppError(
-          message: 'ONNX asset is missing from the application bundle',
-          code: 'face_model_asset_missing',
+          label: predictedLabel,
+          confidence: probability.clamp(0, 1).toDouble(),
+          droopScore: probability.clamp(0, 1).toDouble(),
+          thresholdUsed: threshold,
         ),
       );
     } catch (_) {
       return const Failure<FacialDroopPrediction>(
-        AppError(
-          message: 'Facial droop inference failed',
-          code: 'face_inference_failed',
-        ),
+        AppError(message: 'face_inference_failed', code: 'face_inference_failed'),
       );
     }
   }
@@ -120,70 +104,30 @@ class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
-    final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
-    _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+    final String raw = await rootBundle.loadString(_config.featureSpecAssetPath);
+    _cachedSpec = FeatureSpec.fromJson(json.decode(raw) as Map<String, dynamic>);
     return _cachedSpec!;
   }
 
-  Future<List<String>> _loadLabels() async {
+  Future<List<String>> _loadLabels(FeatureSpec spec) async {
     if (_cachedLabels != null) {
       return _cachedLabels!;
     }
-    final String rawLabels = await rootBundle.loadString(_config.labelsAssetPath);
-    _cachedLabels = rawLabels
-        .split('\n')
-        .map((String line) => line.trim())
-        .where((String line) => line.isNotEmpty)
-        .toList(growable: false);
-    if (_cachedLabels!.isEmpty) {
-      _cachedLabels = const <String>['normal', 'palsy'];
+    if (spec.labels.isNotEmpty) {
+      _cachedLabels = spec.labels;
+      return _cachedLabels!;
     }
+    final String raw = await rootBundle.loadString(_config.labelsAssetPath);
+    _cachedLabels = raw.split('\n').map((String e) => e.trim()).where((String e) => e.isNotEmpty).toList();
     return _cachedLabels!;
   }
 }
 
-List<double> _normalizeVector(
-  List<double> inputVector,
-  List<double> mean,
-  List<double> std,
-) {
-  return List<double>.generate(
-    inputVector.length,
-    (int index) {
-      final double divisor = std[index] == 0 ? 1 : std[index];
-      return (inputVector[index] - mean[index]) / divisor;
-    },
-    growable: false,
-  );
-}
-
-_ParsedPrediction _parsePrediction(
-  List<double> output,
-  List<String> labels,
-  double classifierThreshold,
-) {
-  final double palsyScore;
-  if (output.length == 1) {
-    palsyScore = output.first.clamp(0, 1).toDouble();
-  } else {
-    final double candidate = output[1];
-    palsyScore = candidate > 1 || candidate < 0 ? _sigmoid(candidate) : candidate;
-  }
-
-  final String normalLabel = labels.isNotEmpty ? labels.first : 'normal';
-  final String palsyLabel = labels.length > 1 ? labels[1] : 'palsy';
-
-  return _ParsedPrediction(
-    label: palsyScore >= classifierThreshold ? palsyLabel : normalLabel,
-    confidence: palsyScore.clamp(0, 1).toDouble(),
-  );
+List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<double> std) {
+  return List<double>.generate(inputVector.length, (int index) {
+    final double divisor = std[index] == 0 ? 1 : std[index];
+    return (inputVector[index] - mean[index]) / divisor;
+  }, growable: false);
 }
 
 double _sigmoid(double value) => 1 / (1 + math.exp(-value));
-
-class _ParsedPrediction {
-  const _ParsedPrediction({required this.label, required this.confidence});
-
-  final String label;
-  final double confidence;
-}
