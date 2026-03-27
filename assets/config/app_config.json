@@ -1,5 +1,5 @@
 {
-  "useMocks": true,
+  "useMocks": false,
   "speech": {
     "pauseThresholdMs": 900,
     "expectedDurationSeconds": 10,
