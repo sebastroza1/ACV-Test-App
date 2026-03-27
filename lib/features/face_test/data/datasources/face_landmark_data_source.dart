@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:ui' show Rect;
 
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
