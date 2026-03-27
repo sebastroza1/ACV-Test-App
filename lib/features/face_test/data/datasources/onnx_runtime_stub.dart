@@ -7,10 +7,10 @@ class PlatformOnnxInferenceEngine implements OnnxInferenceEngine {
     MethodChannel? channel,
     OnnxInferenceEngine? fallback,
   })  : _channel = channel ?? const MethodChannel('acv_test_app/onnx'),
-        _fallback = fallback ?? StubOnnxInferenceEngine();
+        _fallback = fallback;
 
   final MethodChannel _channel;
-  final OnnxInferenceEngine _fallback;
+  final OnnxInferenceEngine? _fallback;
 
   @override
   Future<List<double>> run({
@@ -24,15 +24,24 @@ class PlatformOnnxInferenceEngine implements OnnxInferenceEngine {
         'input': input,
       });
       if (output == null || output.isEmpty) {
-        return _fallback.run(modelAssetPath: modelAssetPath, input: input);
+        if (_fallback != null) {
+          return _fallback.run(modelAssetPath: modelAssetPath, input: input);
+        }
+        return const <double>[];
       }
       return output
           .map((dynamic value) => (value as num).toDouble())
           .toList(growable: false);
     } on MissingPluginException {
-      return _fallback.run(modelAssetPath: modelAssetPath, input: input);
+      if (_fallback != null) {
+        return _fallback.run(modelAssetPath: modelAssetPath, input: input);
+      }
+      return const <double>[];
     } on PlatformException {
-      return _fallback.run(modelAssetPath: modelAssetPath, input: input);
+      if (_fallback != null) {
+        return _fallback.run(modelAssetPath: modelAssetPath, input: input);
+      }
+      return const <double>[];
     }
   }
 }

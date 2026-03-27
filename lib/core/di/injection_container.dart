@@ -57,7 +57,9 @@ Future<void> configureDependencies() async {
       () => config.useMocks ? MockFaceLandmarkDataSource(config.face) : MlKitFaceLandmarkDataSource(config.face),
     )
     ..registerLazySingleton<OnnxInferenceEngine>(
-      () => PlatformOnnxInferenceEngine(fallback: StubOnnxInferenceEngine()),
+      () => config.useMocks
+          ? StubOnnxInferenceEngine()
+          : PlatformOnnxInferenceEngine(),
     )
     ..registerLazySingleton<FacialDroopModelDataSource>(
       () => config.useMocks

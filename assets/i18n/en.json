@@ -59,5 +59,8 @@
   "face_global_result": "Global FACE result",
   "face_result_detected": "Potential facial droop detected.",
   "face_result_not_detected": "No facial droop detected.",
-  "face_capturing": "Capturing"
+  "face_capturing": "Capturing",
+  "face_all_predictions_normal": "All predictions in this series were normal",
+  "face_series_distribution": "Result distribution",
+  "face_inconclusive": "Inconclusive"
 }

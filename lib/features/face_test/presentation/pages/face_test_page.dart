@@ -142,16 +142,10 @@ class _FaceTestPageState extends State<FaceTestPage> {
                             ),
                           ),
                         ),
-                      if (latest != null)
-                        ...latest.individualResults.map(
-                          (FaceImageAnalysis item) => ListTile(
-                            dense: true,
-                            title: Text('#${item.imageIndex} ${item.predictedLabel.name}'),
-                            subtitle: Text(
-                              '${l10n.t('face_confidence')}: ${(item.confidence * 100).toStringAsFixed(1)}% | ${l10n.t('face_score')}: ${(item.droopScore * 100).toStringAsFixed(1)}%',
-                            ),
-                          ),
-                        ),
+                      if (latest != null) ...<Widget>[
+                        _LatestSeriesSummary(l10n: l10n, series: latest),
+                        ..._buildFocusedPredictionTiles(l10n, latest),
+                      ],
                       if (state.finalResult != null)
                         Card(
                           child: Padding(
@@ -211,6 +205,66 @@ String _gestureLabel(AppLocalizations l10n, FaceGestureType type) {
     FaceGestureType.smile => l10n.t('face_capture_smile'),
     FaceGestureType.angry => l10n.t('face_capture_angry'),
   };
+}
+
+
+List<Widget> _buildFocusedPredictionTiles(AppLocalizations l10n, FaceSeriesAnalysis series) {
+  final List<FaceImageAnalysis> flagged = series.individualResults
+      .where((FaceImageAnalysis item) => item.predictedLabel != FacePredictionLabel.normal)
+      .toList();
+
+  if (flagged.isEmpty) {
+    return <Widget>[
+      ListTile(
+        dense: true,
+        title: Text(l10n.t('face_all_predictions_normal')),
+        subtitle: Text('${series.individualResults.length}/${series.totalImages}'),
+      ),
+    ];
+  }
+
+  return flagged
+      .map(
+        (FaceImageAnalysis item) => ListTile(
+          dense: true,
+          title: Text('#${item.imageIndex} ${item.predictedLabel.name}'),
+          subtitle: Text(
+            '${l10n.t('face_confidence')}: ${(item.confidence * 100).toStringAsFixed(1)}% | '
+            '${l10n.t('face_score')}: ${(item.droopScore * 100).toStringAsFixed(1)}%',
+          ),
+        ),
+      )
+      .toList();
+}
+
+class _LatestSeriesSummary extends StatelessWidget {
+  const _LatestSeriesSummary({required this.l10n, required this.series});
+
+  final AppLocalizations l10n;
+  final FaceSeriesAnalysis series;
+
+  @override
+  Widget build(BuildContext context) {
+    final int normalCount = series.individualResults
+        .where((FaceImageAnalysis item) => item.predictedLabel == FacePredictionLabel.normal)
+        .length;
+    final int palsyCount = series.individualResults
+        .where((FaceImageAnalysis item) => item.predictedLabel == FacePredictionLabel.palsy)
+        .length;
+    final int inconclusiveCount = series.individualResults
+        .where((FaceImageAnalysis item) => item.predictedLabel == FacePredictionLabel.inconclusive)
+        .length;
+
+    return ListTile(
+      dense: true,
+      title: Text(l10n.t('face_series_distribution')),
+      subtitle: Text(
+        '${l10n.t('face_normal')}: $normalCount • '
+        '${l10n.t('face_palsy')}: $palsyCount • '
+        '${l10n.t('face_inconclusive')}: $inconclusiveCount',
+      ),
+    );
+  }
 }
 
 class _CameraPreviewCrop extends StatelessWidget {

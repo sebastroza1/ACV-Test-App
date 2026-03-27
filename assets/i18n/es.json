@@ -59,5 +59,8 @@
   "face_global_result": "Resultado global FACE",
   "face_result_detected": "Se detecta sospecha de caída facial.",
   "face_result_not_detected": "No se detecta caída facial.",
-  "face_capturing": "Capturando"
+  "face_capturing": "Capturando",
+  "face_all_predictions_normal": "Todas las predicciones de la serie fueron normales",
+  "face_series_distribution": "Distribución de resultados",
+  "face_inconclusive": "No concluyente"
 }
