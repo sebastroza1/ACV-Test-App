@@ -66,7 +66,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                       if (cameraController != null && cameraController.value.isInitialized)
                         ClipRRect(
                           borderRadius: BorderRadius.circular(12),
-                          child: CameraPreview(cameraController),
+                          child: _CameraPreviewCrop(controller: cameraController),
                         )
                       else
                         Container(
@@ -182,6 +182,32 @@ class _FaceTestPageState extends State<FaceTestPage> {
           },
         ),
       ),
+    );
+  }
+}
+
+
+class _CameraPreviewCrop extends StatelessWidget {
+  const _CameraPreviewCrop({required this.controller});
+
+  final CameraController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final Size previewSize = controller.value.previewSize ?? const Size(720, 1280);
+        final double previewAspect = previewSize.height / previewSize.width;
+
+        return FittedBox(
+          fit: BoxFit.cover,
+          child: SizedBox(
+            width: constraints.maxWidth,
+            height: constraints.maxWidth * previewAspect,
+            child: CameraPreview(controller),
+          ),
+        );
+      },
     );
   }
 }

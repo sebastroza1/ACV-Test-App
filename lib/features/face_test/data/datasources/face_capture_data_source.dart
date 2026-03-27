@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 class FaceFrame {
@@ -75,7 +74,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       selected,
       ResolutionPreset.medium,
       enableAudio: false,
-      imageFormatGroup: ImageFormatGroup.yuv420,
+      imageFormatGroup: Platform.isAndroid ? ImageFormatGroup.nv21 : ImageFormatGroup.bgra8888,
     );
 
     await controller.initialize();
@@ -185,31 +184,39 @@ class MockFaceDataSource implements FaceCameraDataSource {
 
 InputImage? createInputImageFromPreviewFrame(FacePreviewFrame frame) {
   final CameraImage image = frame.image;
-  if (!(Platform.isAndroid || Platform.isIOS)) {
-    return null;
+
+  if (Platform.isAndroid) {
+    if (image.planes.isEmpty) {
+      return null;
+    }
+
+    final Uint8List bytes = image.planes.first.bytes;
+    final InputImageMetadata metadata = InputImageMetadata(
+      size: Size(image.width.toDouble(), image.height.toDouble()),
+      rotation: frame.rotation,
+      format: InputImageFormat.nv21,
+      bytesPerRow: image.planes.first.bytesPerRow,
+    );
+
+    return InputImage.fromBytes(bytes: bytes, metadata: metadata);
   }
 
-  final Uint8List bytes = _concatenatePlanes(image.planes);
+  if (Platform.isIOS) {
+    if (image.planes.isEmpty) {
+      return null;
+    }
 
-  final InputImageFormat? format = InputImageFormatValue.fromRawValue(image.format.raw);
-  if (format == null) {
-    return null;
+    final Uint8List bytes = image.planes.first.bytes;
+    final InputImageMetadata metadata = InputImageMetadata(
+      size: Size(image.width.toDouble(), image.height.toDouble()),
+      rotation: frame.rotation,
+      format: InputImageFormat.bgra8888,
+      bytesPerRow: image.planes.first.bytesPerRow,
+    );
+
+    return InputImage.fromBytes(bytes: bytes, metadata: metadata);
   }
 
-  final InputImageMetadata metadata = InputImageMetadata(
-    size: Size(image.width.toDouble(), image.height.toDouble()),
-    rotation: frame.rotation,
-    format: format,
-    bytesPerRow: image.planes.first.bytesPerRow,
-  );
-
-  return InputImage.fromBytes(bytes: bytes, metadata: metadata);
+  return null;
 }
 
-Uint8List _concatenatePlanes(List<Plane> planes) {
-  final WriteBuffer allBytes = WriteBuffer();
-  for (final Plane plane in planes) {
-    allBytes.putUint8List(plane.bytes);
-  }
-  return allBytes.done().buffer.asUint8List();
-}
