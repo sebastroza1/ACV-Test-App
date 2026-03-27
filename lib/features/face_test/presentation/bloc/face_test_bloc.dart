@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
 import '../../data/datasources/face_capture_data_source.dart';
 import '../../domain/entities/face_assessment.dart';
@@ -106,8 +107,14 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       ),
     );
 
-    final AppResult<FaceSeriesAnalysis> result =
-        await _captureFaceSeriesUseCase(FaceCaptureRequest(gestureType: type, imageCount: 10));
+    final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(
+      FaceCaptureRequest(gestureType: type, imageCount: 10),
+    ).timeout(
+      const Duration(seconds: 45),
+      onTimeout: () => const Failure<FaceSeriesAnalysis>(
+        AppError(message: 'Face capture timeout', code: 'face_capture_timeout'),
+      ),
+    );
 
     await result.when(
       success: (FaceSeriesAnalysis series) async {

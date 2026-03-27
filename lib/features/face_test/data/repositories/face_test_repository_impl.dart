@@ -46,12 +46,13 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     final List<FaceImageAnalysis> items = <FaceImageAnalysis>[];
 
     for (int i = 0; i < request.imageCount; i++) {
-      final FaceFrame captured = await cameraDataSource.captureStill();
-      final FaceFrame processed = await preprocessor.preprocess(captured);
-      final AppResult<FaceLandmarkExtractionResult> landmarkResult =
-          await landmarkDataSource.extractLandmarks(processed);
+      try {
+        final FaceFrame captured = await cameraDataSource.captureStill();
+        final FaceFrame processed = await preprocessor.preprocess(captured);
+        final AppResult<FaceLandmarkExtractionResult> landmarkResult =
+            await landmarkDataSource.extractLandmarks(processed);
 
-      final FaceImageAnalysis analysis = await landmarkResult.when(
+        final FaceImageAnalysis analysis = await landmarkResult.when(
         success: (FaceLandmarkExtractionResult landmarks) async {
           if (!landmarks.faceDetected || !landmarks.landmarksAvailable) {
             return FaceImageAnalysis(
@@ -103,7 +104,21 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         ),
       );
 
-      items.add(analysis);
+        items.add(analysis);
+      } catch (_) {
+        items.add(
+          FaceImageAnalysis(
+            imageIndex: i + 1,
+            gestureType: request.gestureType,
+            faceDetected: false,
+            landmarksAvailable: false,
+            predictedLabel: FacePredictionLabel.inconclusive,
+            confidence: 0,
+            droopScore: 0,
+            thresholdUsed: config.classifierThreshold,
+          ),
+        );
+      }
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
