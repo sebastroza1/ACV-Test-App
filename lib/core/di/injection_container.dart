@@ -8,12 +8,13 @@ import '../../features/arm_test/domain/usecases/run_arm_test_usecase.dart';
 import '../../features/arm_test/presentation/bloc/arm_test_bloc.dart';
 import '../../features/face_test/data/datasources/face_capture_data_source.dart';
 import '../../features/face_test/data/datasources/face_landmark_data_source.dart';
+import '../../features/face_test/data/datasources/face_preview_face_detector_data_source.dart';
 import '../../features/face_test/data/datasources/facial_droop_model_data_source.dart';
 import '../../features/face_test/data/datasources/onnx_runtime_stub.dart';
 import '../../features/face_test/data/processors/face_preprocessor.dart';
 import '../../features/face_test/data/repositories/face_test_repository_impl.dart';
 import '../../features/face_test/domain/repositories/face_test_repository.dart';
-import '../../features/face_test/domain/usecases/run_face_test_usecase.dart';
+import '../../features/face_test/domain/usecases/face_test_usecases.dart';
 import '../../features/face_test/presentation/bloc/face_test_bloc.dart';
 import '../../features/result_test/domain/services/score_engine.dart';
 import '../../features/result_test/domain/usecases/calculate_final_assessment_usecase.dart';
@@ -44,18 +45,21 @@ Future<void> configureDependencies() async {
     )
     ..registerLazySingleton<RunSpeechTestUseCase>(() => RunSpeechTestUseCase(getIt()))
     ..registerFactory<SpeechTestBloc>(() => SpeechTestBloc(getIt()))
-    ..registerLazySingleton<FaceCaptureDataSource>(
+    ..registerLazySingleton<FaceCameraDataSource>(
+      () => config.useMocks ? MockFaceDataSource() : CameraFaceDataSource(),
+    )
+    ..registerLazySingleton<FacePreviewFaceDetectorDataSource>(
       () => config.useMocks
-          ? MockFaceCaptureDataSource()
-          : CameraFaceCaptureDataSource(),
+          ? MockFacePreviewFaceDetectorDataSource()
+          : MlKitFacePreviewFaceDetectorDataSource(cameraDataSource: getIt()),
     )
     ..registerLazySingleton<FaceLandmarkDataSource>(
-      () => config.useMocks
-          ? MockFaceLandmarkDataSource(config.face)
-          : MlKitFaceLandmarkDataSource(config.face),
+      () => config.useMocks ? MockFaceLandmarkDataSource(config.face) : MlKitFaceLandmarkDataSource(config.face),
     )
     ..registerLazySingleton<OnnxInferenceEngine>(
-      () => PlatformOnnxInferenceEngine(fallback: StubOnnxInferenceEngine()),
+      () => config.useMocks
+          ? StubOnnxInferenceEngine()
+          : FlutterOnnxInferenceEngine(),
     )
     ..registerLazySingleton<FacialDroopModelDataSource>(
       () => config.useMocks
@@ -65,15 +69,29 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<FacePreprocessor>(FacePreprocessor.new)
     ..registerLazySingleton<FaceTestRepository>(
       () => FaceTestRepositoryImpl(
-        captureDataSource: getIt(),
+        cameraDataSource: getIt(),
+        previewFaceDetectorDataSource: getIt(),
         landmarkDataSource: getIt(),
         modelDataSource: getIt(),
         preprocessor: getIt(),
         config: config.face,
       ),
     )
-    ..registerLazySingleton<RunFaceTestUseCase>(() => RunFaceTestUseCase(getIt()))
-    ..registerFactory<FaceTestBloc>(() => FaceTestBloc(getIt()))
+    ..registerLazySingleton<StartFaceCameraUseCase>(() => StartFaceCameraUseCase(getIt()))
+    ..registerLazySingleton<DetectFaceInPreviewUseCase>(() => DetectFaceInPreviewUseCase(getIt()))
+    ..registerLazySingleton<CaptureFaceSeriesUseCase>(() => CaptureFaceSeriesUseCase(getIt()))
+    ..registerLazySingleton<BuildFinalFaceResultUseCase>(() => BuildFinalFaceResultUseCase(getIt()))
+    ..registerLazySingleton<DisposeFaceCameraUseCase>(() => DisposeFaceCameraUseCase(getIt()))
+    ..registerFactory<FaceTestBloc>(
+      () => FaceTestBloc(
+        startFaceCameraUseCase: getIt(),
+        detectFaceInPreviewUseCase: getIt(),
+        captureFaceSeriesUseCase: getIt(),
+        buildFinalFaceResultUseCase: getIt(),
+        disposeFaceCameraUseCase: getIt(),
+        cameraDataSource: getIt(),
+      ),
+    )
     ..registerLazySingleton<PhoneMotionDataSource>(
       () => config.useMocks
           ? MockPhoneMotionDataSource()
