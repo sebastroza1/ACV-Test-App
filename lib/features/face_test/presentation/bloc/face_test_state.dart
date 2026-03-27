@@ -6,15 +6,23 @@ sealed class FaceTestState extends Equatable {
     this.detectionStatus = const FaceDetectionStatus(faceDetected: false, withinGuide: false),
     this.completedSeries = const <FaceGestureType, FaceSeriesAnalysis>{},
     this.finalResult,
+    this.latestSeries,
   });
 
   final CameraController? cameraController;
   final FaceDetectionStatus detectionStatus;
   final Map<FaceGestureType, FaceSeriesAnalysis> completedSeries;
   final FaceTestResult? finalResult;
+  final FaceSeriesAnalysis? latestSeries;
 
   @override
-  List<Object?> get props => <Object?>[cameraController, detectionStatus, completedSeries, finalResult];
+  List<Object?> get props => <Object?>[
+        cameraController,
+        detectionStatus,
+        completedSeries,
+        finalResult,
+        latestSeries,
+      ];
 }
 
 class FaceInitial extends FaceTestState {
@@ -31,11 +39,18 @@ class FaceCameraReady extends FaceTestState {
     required super.detectionStatus,
     required super.completedSeries,
     required super.finalResult,
+    required super.latestSeries,
   });
 }
 
 class FaceWaitingForFace extends FaceTestState {
-  const FaceWaitingForFace();
+  const FaceWaitingForFace({
+    required super.cameraController,
+    required super.detectionStatus,
+    required super.completedSeries,
+    required super.finalResult,
+    required super.latestSeries,
+  });
 }
 
 class FaceCapturingSeries extends FaceTestState {
@@ -44,6 +59,10 @@ class FaceCapturingSeries extends FaceTestState {
     required this.captureIndex,
     required this.total,
     required super.completedSeries,
+    required super.cameraController,
+    required super.detectionStatus,
+    required super.finalResult,
+    required super.latestSeries,
   });
 
   final FaceGestureType gestureType;
@@ -51,22 +70,26 @@ class FaceCapturingSeries extends FaceTestState {
   final int total;
 
   @override
-  List<Object?> get props => <Object?>[gestureType, captureIndex, total, completedSeries];
+  List<Object?> get props => <Object?>[
+        gestureType,
+        captureIndex,
+        total,
+        completedSeries,
+        cameraController,
+        detectionStatus,
+        finalResult,
+        latestSeries,
+      ];
 }
 
 class FaceSeriesCompleted extends FaceTestState {
   const FaceSeriesCompleted({
-    required this.latestSeries,
+    required super.latestSeries,
     required super.completedSeries,
     required super.finalResult,
     required super.cameraController,
     required super.detectionStatus,
   });
-
-  final FaceSeriesAnalysis latestSeries;
-
-  @override
-  List<Object?> get props => <Object?>[latestSeries, completedSeries, finalResult, cameraController, detectionStatus];
 }
 
 class FaceError extends FaceTestState {

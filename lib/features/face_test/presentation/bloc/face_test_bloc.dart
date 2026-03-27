@@ -59,6 +59,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             detectionStatus: const FaceDetectionStatus(faceDetected: false, withinGuide: false),
             completedSeries: state.completedSeries,
             finalResult: state.finalResult,
+            latestSeries: state.latestSeries,
           ),
         );
       },
@@ -74,6 +75,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         detectionStatus: status,
         completedSeries: state.completedSeries,
         finalResult: state.finalResult,
+        latestSeries: state.latestSeries,
       ),
     );
   }
@@ -81,11 +83,28 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   Future<void> _captureSeries(Emitter<FaceTestState> emit, FaceGestureType type) async {
     final FaceDetectionStatus status = state.detectionStatus;
     if (!status.faceDetected || !status.withinGuide) {
-      emit(const FaceWaitingForFace());
+      emit(FaceWaitingForFace(
+        cameraController: _cameraDataSource.cameraListenable.value,
+        detectionStatus: state.detectionStatus,
+        completedSeries: state.completedSeries,
+        finalResult: state.finalResult,
+        latestSeries: state.latestSeries,
+      ));
       return;
     }
 
-    emit(FaceCapturingSeries(gestureType: type, captureIndex: 0, total: 10, completedSeries: state.completedSeries));
+    emit(
+      FaceCapturingSeries(
+        gestureType: type,
+        captureIndex: 0,
+        total: 10,
+        completedSeries: state.completedSeries,
+        cameraController: _cameraDataSource.cameraListenable.value,
+        detectionStatus: state.detectionStatus,
+        finalResult: state.finalResult,
+        latestSeries: state.latestSeries,
+      ),
+    );
 
     final AppResult<FaceSeriesAnalysis> result =
         await _captureFaceSeriesUseCase(FaceCaptureRequest(gestureType: type, imageCount: 10));
@@ -116,7 +135,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           FaceSeriesCompleted(
             completedSeries: updated,
             latestSeries: series,
-            finalResult: finalResult,
+            finalResult: finalResult ?? state.finalResult,
             cameraController: _cameraDataSource.cameraListenable.value,
             detectionStatus: state.detectionStatus,
           ),

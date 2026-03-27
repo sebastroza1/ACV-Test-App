@@ -58,5 +58,6 @@
   "face_detected_no": "No facial droop detected",
   "face_global_result": "Global FACE result",
   "face_result_detected": "Potential facial droop detected.",
-  "face_result_not_detected": "No facial droop detected."
+  "face_result_not_detected": "No facial droop detected.",
+  "face_capturing": "Capturing"
 }

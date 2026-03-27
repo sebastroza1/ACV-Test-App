@@ -58,5 +58,6 @@
   "face_detected_no": "No se detecta caída facial",
   "face_global_result": "Resultado global FACE",
   "face_result_detected": "Se detecta sospecha de caída facial.",
-  "face_result_not_detected": "No se detecta caída facial."
+  "face_result_not_detected": "No se detecta caída facial.",
+  "face_capturing": "Capturando"
 }

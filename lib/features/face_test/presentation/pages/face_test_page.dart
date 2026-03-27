@@ -53,7 +53,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
             }
 
             final CameraController? cameraController = state.cameraController;
-            final FaceSeriesAnalysis? latest = state is FaceSeriesCompleted ? state.latestSeries : null;
+            final FaceSeriesAnalysis? latest = state.latestSeries;
 
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -114,6 +114,11 @@ class _FaceTestPageState extends State<FaceTestPage> {
                   ],
                 ),
                 const SizedBox(height: 12),
+                if (state is FaceCapturingSeries)
+                  Text(
+                    '${l10n.t('face_capturing')}...',
+                    textAlign: TextAlign.center,
+                  ),
                 if (latest != null) ...<Widget>[
                   Text('${l10n.t('face_average_percentage')}: ${(latest.averageDroopScore * 100).toStringAsFixed(1)}%'),
                   Text(
@@ -125,6 +130,18 @@ class _FaceTestPageState extends State<FaceTestPage> {
                   flex: 3,
                   child: ListView(
                     children: <Widget>[
+                      if (state.completedSeries.isNotEmpty)
+                        ...state.completedSeries.entries.map(
+                          (MapEntry<FaceGestureType, FaceSeriesAnalysis> entry) => Card(
+                            child: ListTile(
+                              title: Text(_gestureLabel(l10n, entry.key)),
+                              subtitle: Text(
+                                '${l10n.t('face_average_percentage')}: ${(entry.value.averageDroopScore * 100).toStringAsFixed(1)}%'
+                                ' • ${entry.value.finalSeriesLabel.name}',
+                              ),
+                            ),
+                          ),
+                        ),
                       if (latest != null)
                         ...latest.individualResults.map(
                           (FaceImageAnalysis item) => ListTile(
@@ -186,6 +203,15 @@ class _FaceTestPageState extends State<FaceTestPage> {
   }
 }
 
+
+
+String _gestureLabel(AppLocalizations l10n, FaceGestureType type) {
+  return switch (type) {
+    FaceGestureType.neutral => l10n.t('face_capture_neutral'),
+    FaceGestureType.smile => l10n.t('face_capture_smile'),
+    FaceGestureType.angry => l10n.t('face_capture_angry'),
+  };
+}
 
 class _CameraPreviewCrop extends StatelessWidget {
   const _CameraPreviewCrop({required this.controller});
