@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
 
 import 'facial_droop_model_data_source.dart';
 
@@ -43,6 +46,57 @@ class PlatformOnnxInferenceEngine implements OnnxInferenceEngine {
       }
       return const <double>[];
     }
+  }
+}
+
+class FlutterOnnxInferenceEngine implements OnnxInferenceEngine {
+  FlutterOnnxInferenceEngine();
+
+  final OnnxRuntime _runtime = OnnxRuntime();
+  OrtSession? _session;
+  String? _cachedModelPath;
+
+  @override
+  Future<List<double>> run({
+    required String modelAssetPath,
+    required List<double> input,
+  }) async {
+    try {
+      final OrtSession session = await _resolveSession(modelAssetPath);
+      final dynamic inputTensor = await OrtValue.fromList(input, <int>[1, input.length]);
+      final Map<String, dynamic> outputs = await session.run(<String, dynamic>{'input': inputTensor});
+
+      if (outputs.isEmpty) {
+        return const <double>[];
+      }
+
+      final dynamic first = outputs.values.first;
+      final dynamic rawList = await first.asList();
+      final Iterable<dynamic> flattened = _flatten(rawList);
+      return flattened.map((dynamic item) => (item as num).toDouble()).toList(growable: false);
+    } catch (_) {
+      return const <double>[];
+    }
+  }
+
+  Future<OrtSession> _resolveSession(String modelAssetPath) async {
+    if (_session != null && _cachedModelPath == modelAssetPath) {
+      return _session!;
+    }
+
+    _session = await _runtime.createSessionFromAsset(modelAssetPath);
+    _cachedModelPath = modelAssetPath;
+    return _session!;
+  }
+
+  Iterable<dynamic> _flatten(dynamic value) sync* {
+    if (value is Iterable<dynamic>) {
+      for (final dynamic item in value) {
+        yield* _flatten(item);
+      }
+      return;
+    }
+    yield value;
   }
 }
 

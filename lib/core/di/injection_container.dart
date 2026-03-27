@@ -59,7 +59,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<OnnxInferenceEngine>(
       () => config.useMocks
           ? StubOnnxInferenceEngine()
-          : PlatformOnnxInferenceEngine(),
+          : FlutterOnnxInferenceEngine(),
     )
     ..registerLazySingleton<FacialDroopModelDataSource>(
       () => config.useMocks
