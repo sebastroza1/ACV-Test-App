@@ -62,5 +62,7 @@
   "face_capturing": "Capturando",
   "face_all_predictions_normal": "Todas las predicciones de la serie fueron normales",
   "face_series_distribution": "Distribución de resultados",
-  "face_inconclusive": "No concluyente"
+  "face_inconclusive": "No concluyente",
+  "face_no_valid_model_output": "No hay inferencia válida del modelo ONNX en este dispositivo.",
+  "face_no_valid_data_short": "Sin datos válidos"
 }

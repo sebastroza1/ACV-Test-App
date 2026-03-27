@@ -120,11 +120,18 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     textAlign: TextAlign.center,
                   ),
                 if (latest != null) ...<Widget>[
-                  Text('${l10n.t('face_average_percentage')}: ${(latest.averageDroopScore * 100).toStringAsFixed(1)}%'),
+                  Text(
+                    '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, latest)}',
+                  ),
                   Text(
                     latest.facialDroopDetected ? l10n.t('face_detected_yes') : l10n.t('face_detected_no'),
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
+                  if (latest.validAnalyses == 0)
+                    Text(
+                      l10n.t('face_no_valid_model_output'),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
                 ],
                 Expanded(
                   flex: 3,
@@ -136,7 +143,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                             child: ListTile(
                               title: Text(_gestureLabel(l10n, entry.key)),
                               subtitle: Text(
-                                '${l10n.t('face_average_percentage')}: ${(entry.value.averageDroopScore * 100).toStringAsFixed(1)}%'
+                                '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, entry.value)}'
                                 ' • ${entry.value.finalSeriesLabel.name}',
                               ),
                             ),
@@ -155,7 +162,9 @@ class _FaceTestPageState extends State<FaceTestPage> {
                               children: <Widget>[
                                 Text(l10n.t('face_global_result'), style: Theme.of(context).textTheme.titleMedium),
                                 const SizedBox(height: 8),
-                                Text('${l10n.t('face_average_percentage')}: ${(state.finalResult!.globalAverageScore * 100).toStringAsFixed(1)}%'),
+                                Text(
+                                  '${l10n.t('face_average_percentage')}: ${_globalAverageLabel(l10n, state.finalResult!)}',
+                                ),
                                 Text(
                                   state.finalResult!.facialDroopDetected
                                       ? l10n.t('face_detected_yes')
@@ -207,6 +216,21 @@ String _gestureLabel(AppLocalizations l10n, FaceGestureType type) {
   };
 }
 
+
+
+String _seriesAverageLabel(AppLocalizations l10n, FaceSeriesAnalysis series) {
+  if (series.validAnalyses == 0) {
+    return l10n.t('face_no_valid_data_short');
+  }
+  return '${(series.averageDroopScore * 100).toStringAsFixed(1)}%';
+}
+
+String _globalAverageLabel(AppLocalizations l10n, FaceTestResult result) {
+  if (result.finalFaceLabel == FacePredictionLabel.inconclusive) {
+    return l10n.t('face_no_valid_data_short');
+  }
+  return '${(result.globalAverageScore * 100).toStringAsFixed(1)}%';
+}
 
 List<Widget> _buildFocusedPredictionTiles(AppLocalizations l10n, FaceSeriesAnalysis series) {
   final List<FaceImageAnalysis> flagged = series.individualResults
