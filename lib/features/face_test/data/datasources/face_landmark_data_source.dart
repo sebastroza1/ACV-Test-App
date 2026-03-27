@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:google_mlkit_face_mesh_detection/google_mlkit_face_mesh_detection.dart';
 
 import '../../../../core/errors/app_result.dart';
 import '../../../../core/utils/app_config.dart';
@@ -48,17 +49,21 @@ class MockFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
 class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   MlKitFaceLandmarkDataSource(this._config)
-      : _detector = FaceDetector(
+      : _faceDetector = FaceDetector(
           options: FaceDetectorOptions(
-            performanceMode: FaceDetectorMode.accurate,
-            enableContours: true,
-            enableLandmarks: true,
+            performanceMode: FaceDetectorMode.fast,
+            enableContours: false,
+            enableLandmarks: false,
             enableClassification: false,
           ),
+        ),
+        _meshDetector = FaceMeshDetector(
+          option: FaceMeshDetectorOptions.faceMesh,
         );
 
   final FaceConfig _config;
-  final FaceDetector _detector;
+  final FaceDetector _faceDetector;
+  final FaceMeshDetector _meshDetector;
 
   @override
   Future<AppResult<FaceLandmarkExtractionResult>> extractLandmarks(FaceFrame frame) async {
@@ -77,11 +82,25 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       file = File('${Directory.systemTemp.path}/face_${DateTime.now().microsecondsSinceEpoch}.jpg');
       await file.writeAsBytes(frame.bytes, flush: true);
       final InputImage input = InputImage.fromFilePath(file.path);
-      final List<Face> faces = await _detector.processImage(input);
+
+      final List<Face> faces = await _faceDetector.processImage(input);
       if (faces.isEmpty) {
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
         );
+      }
+
+      final List<FaceMesh> meshes = await _meshDetector.processImage(input);
+      if (meshes.isNotEmpty) {
+        final List<FaceMeshPoint> points = meshes.first.points;
+        if (points.length >= _config.expectedLandmarkCount) {
+          final List<double> vector = _buildVectorFromMeshPoints(
+            points.take(_config.expectedLandmarkCount).toList(growable: false),
+          );
+          return Success<FaceLandmarkExtractionResult>(
+            FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: true, vector: vector),
+          );
+        }
       }
 
       final Rect box = faces.first.boundingBox;
@@ -98,6 +117,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         await file.delete();
       }
     }
+  }
+
+  List<double> _buildVectorFromMeshPoints(List<FaceMeshPoint> points) {
+    return points
+        .expand((FaceMeshPoint point) => <double>[point.x.toDouble(), point.y.toDouble(), point.z.toDouble()])
+        .toList(growable: false);
   }
 
   List<double> _buildPseudoMeshFromBox(Rect box, int landmarkCount) {
@@ -121,5 +146,8 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }, growable: false);
   }
 
-  Future<void> dispose() => _detector.close();
+  Future<void> dispose() async {
+    await _faceDetector.close();
+    await _meshDetector.close();
+  }
 }

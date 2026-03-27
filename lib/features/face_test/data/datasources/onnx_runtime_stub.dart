@@ -64,7 +64,8 @@ class FlutterOnnxInferenceEngine implements OnnxInferenceEngine {
     try {
       final OrtSession session = await _resolveSession(modelAssetPath);
       final dynamic inputTensor = await OrtValue.fromList(input, <int>[1, input.length]);
-      final Map<String, dynamic> outputs = await session.run(<String, dynamic>{'input': inputTensor});
+      final String inputName = _resolveInputName(session);
+      final Map<String, dynamic> outputs = await session.run(<String, dynamic>{inputName: inputTensor});
 
       if (outputs.isEmpty) {
         return const <double>[];
@@ -87,6 +88,17 @@ class FlutterOnnxInferenceEngine implements OnnxInferenceEngine {
     _session = await _runtime.createSessionFromAsset(modelAssetPath);
     _cachedModelPath = modelAssetPath;
     return _session!;
+  }
+
+
+  String _resolveInputName(OrtSession session) {
+    try {
+      final dynamic names = session.inputNames;
+      if (names is Iterable && names.isNotEmpty) {
+        return names.first.toString();
+      }
+    } catch (_) {}
+    return 'input';
   }
 
   Iterable<dynamic> _flatten(dynamic value) sync* {
