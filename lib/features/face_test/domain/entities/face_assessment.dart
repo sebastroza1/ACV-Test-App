@@ -4,6 +4,8 @@ enum FaceGestureType { neutral, smile, angry }
 
 enum FacePredictionLabel { normal, palsy, inconclusive }
 
+enum FaceRiskSeverity { none, mild, moderate, high }
+
 class FaceDetectionStatus extends Equatable {
   const FaceDetectionStatus({
     required this.faceDetected,
@@ -22,14 +24,16 @@ class FaceCaptureRequest extends Equatable {
     required this.gestureType,
     this.imageCount = 10,
     this.captureIntervalMs = 220,
+    this.maxAttempts = 30,
   });
 
   final FaceGestureType gestureType;
   final int imageCount;
   final int captureIntervalMs;
+  final int maxAttempts;
 
   @override
-  List<Object?> get props => <Object?>[gestureType, imageCount, captureIntervalMs];
+  List<Object?> get props => <Object?>[gestureType, imageCount, captureIntervalMs, maxAttempts];
 }
 
 class FaceImageAnalysis extends Equatable {
@@ -79,6 +83,7 @@ class FaceSeriesAnalysis extends Equatable {
     required this.averageDroopScore,
     required this.finalSeriesLabel,
     required this.facialDroopDetected,
+    required this.severity,
   });
 
   final FaceGestureType gestureType;
@@ -90,6 +95,7 @@ class FaceSeriesAnalysis extends Equatable {
   final double averageDroopScore;
   final FacePredictionLabel finalSeriesLabel;
   final bool facialDroopDetected;
+  final FaceRiskSeverity severity;
 
   @override
   List<Object?> get props => <Object?>[
@@ -102,6 +108,7 @@ class FaceSeriesAnalysis extends Equatable {
         averageDroopScore,
         finalSeriesLabel,
         facialDroopDetected,
+        severity,
       ];
 }
 
@@ -115,6 +122,8 @@ class FaceTestResult extends Equatable {
     required this.finalFaceLabel,
     required this.facialDroopDetected,
     required this.summaryMessage,
+    required this.severity,
+    required this.mostCompromisedGesture,
   });
 
   final FaceSeriesAnalysis neutralSeriesResult;
@@ -125,6 +134,8 @@ class FaceTestResult extends Equatable {
   final FacePredictionLabel finalFaceLabel;
   final bool facialDroopDetected;
   final String summaryMessage;
+  final FaceRiskSeverity severity;
+  final FaceGestureType mostCompromisedGesture;
 
   @override
   List<Object?> get props => <Object?>[
@@ -136,6 +147,8 @@ class FaceTestResult extends Equatable {
         finalFaceLabel,
         facialDroopDetected,
         summaryMessage,
+        severity,
+        mostCompromisedGesture,
       ];
 }
 

@@ -71,7 +71,7 @@ class FaceConfig {
             (json['classifierThreshold'] as num? ?? 0.5).toDouble(),
         minConfidence: (json['minConfidence'] as num? ?? 0.55).toDouble(),
         modelAssetPath: json['modelAssetPath'] as String? ??
-            'assets/models/palsy_facemesh_mlp.onnx',
+            'assets/models/palsy_facemesh_mlp_float32.tflite',
         labelsAssetPath:
             json['labelsAssetPath'] as String? ?? 'assets/models/labels.txt',
         featureSpecAssetPath: json['featureSpecAssetPath'] as String? ??

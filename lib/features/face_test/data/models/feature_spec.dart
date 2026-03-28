@@ -5,6 +5,7 @@ class FeatureSpec {
     required this.mean,
     required this.std,
     required this.labels,
+    required this.imgSize,
   });
 
   factory FeatureSpec.fromJson(Map<String, dynamic> json) {
@@ -28,6 +29,7 @@ class FeatureSpec {
       mean: meanValues,
       std: stdValues,
       labels: labels,
+      imgSize: (json['img_size'] as num? ?? 256).toInt(),
     );
   }
 
@@ -40,6 +42,7 @@ class FeatureSpec {
   final List<double> mean;
   final List<double> std;
   final List<String> labels;
+  final int imgSize;
 
   bool get isConsistent => mean.length == vectorLength && std.length == vectorLength;
 }
