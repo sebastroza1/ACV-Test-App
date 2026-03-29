@@ -46,16 +46,28 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     // El modelo siempre predice caída facial (normal/palsy), nunca emoción.
     final List<FaceImageAnalysis> validItems = <FaceImageAnalysis>[];
     int attempts = 0;
+    int captureErrors = 0;
+    int noFaceErrors = 0;
+    int analysisErrors = 0;
 
     while (validItems.length < request.imageCount && attempts < request.maxAttempts) {
       attempts++;
       try {
         final FaceFrame captured = await cameraDataSource.captureStill();
+        if (!captured.hasImageData) {
+          captureErrors++;
+          continue;
+        }
         final AppResult<FaceLandmarkExtractionResult> landmarkResult = await landmarkDataSource.extractLandmarks(captured);
 
         final FaceImageAnalysis? analysis = await landmarkResult.when(
           success: (FaceLandmarkExtractionResult landmarks) async {
             if (!landmarks.faceDetected || !landmarks.landmarksAvailable) {
+              if (!landmarks.faceDetected) {
+                noFaceErrors++;
+              } else {
+                analysisErrors++;
+              }
               return null;
             }
 
@@ -73,10 +85,16 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                   thresholdUsed: prediction.thresholdUsed,
                 );
               },
-              failure: (_) => null,
+              failure: (_) {
+                analysisErrors++;
+                return null;
+              },
             );
           },
-          failure: (_) async => null,
+          failure: (_) async {
+            analysisErrors++;
+            return null;
+          },
         );
 
         if (analysis != null) {
@@ -85,6 +103,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         }
       } catch (error) {
         debugPrint('[face_capture] capture_attempt_error=$error');
+        captureErrors++;
       }
 
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
@@ -92,13 +111,13 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
     if (validItems.length < request.minValidFrames) {
       debugPrint('[face_capture] insufficient_valid_frames ${validItems.length}/${request.minValidFrames}');
+      final AppError failure = _buildCaptureFailure(
+        captureErrors: captureErrors,
+        noFaceErrors: noFaceErrors,
+        analysisErrors: analysisErrors,
+      );
       return Failure<FaceSeriesAnalysis>(
-        AppError(
-          message:
-              'No se lograron suficientes imágenes válidas para ${request.gestureType.name} '
-              '(${validItems.length}/${request.minValidFrames})',
-          code: 'face_not_enough_valid_frames',
-        ),
+        failure,
       );
     }
 
@@ -234,5 +253,28 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       FaceRiskSeverity.moderate => 'sospecha moderada',
       FaceRiskSeverity.high => 'sospecha alta',
     };
+  }
+
+  AppError _buildCaptureFailure({
+    required int captureErrors,
+    required int noFaceErrors,
+    required int analysisErrors,
+  }) {
+    if (captureErrors >= noFaceErrors && captureErrors >= analysisErrors) {
+      return const AppError(
+        message: 'Error al capturar imagen. Reintenta enfocando el rostro.',
+        code: 'face_capture_image_error',
+      );
+    }
+    if (noFaceErrors >= analysisErrors) {
+      return const AppError(
+        message: 'No se detectaron rostros válidos durante la ráfaga.',
+        code: 'face_no_face_detected',
+      );
+    }
+    return const AppError(
+      message: 'Error al analizar capturas faciales.',
+      code: 'face_analysis_error',
+    );
   }
 }

@@ -116,7 +116,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 const SizedBox(height: 12),
                 if (state is FaceCapturingSeries)
                   Text(
-                    '${l10n.t('face_capturing')}... (${state.gestureType.name})',
+                    'Capturando ráfaga y analizando... (${state.gestureType.name})',
                     textAlign: TextAlign.center,
                   ),
                 if (latest != null) ...<Widget>[

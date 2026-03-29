@@ -27,7 +27,7 @@ class FaceCaptureRequest extends Equatable {
   const FaceCaptureRequest({
     required this.gestureType,
     this.imageCount = 10,
-    this.captureIntervalMs = 220,
+    this.captureIntervalMs = 120,
     this.maxAttempts = 80,
     this.minValidFrames = 10,
   });
