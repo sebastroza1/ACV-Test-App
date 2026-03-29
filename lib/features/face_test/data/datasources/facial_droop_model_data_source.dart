@@ -123,7 +123,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       _interpreter = await Interpreter.fromAsset(_config.modelAssetPath.replaceFirst('assets/', ''));
       return _interpreter!;
     } on ArgumentError {
-      throw const FlutterError('TFLite model not found');
+      throw FlutterError('TFLite model not found');
     }
   }
 
