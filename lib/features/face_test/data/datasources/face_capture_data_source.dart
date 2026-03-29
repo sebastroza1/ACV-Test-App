@@ -55,6 +55,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
   CameraController? _controller;
   bool _streaming = false;
   bool _busy = false;
+  bool _capturing = false;
 
   @override
   ValueListenable<CameraController?> get cameraListenable => _controllerNotifier;
@@ -122,22 +123,39 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       return const FaceFrame(bytes: <int>[]);
     }
 
-    if (controller.value.isStreamingImages) {
-      await controller.stopImageStream();
-      _streaming = false;
+    while (_capturing || controller.value.isTakingPicture) {
+      await Future<void>.delayed(const Duration(milliseconds: 40));
     }
+    _capturing = true;
 
-    final XFile image = await controller.takePicture();
-    final List<int> bytes = await image.readAsBytes();
+    try {
+      if (controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+        _streaming = false;
+      }
 
-    await _startStreaming(controller);
+      final XFile image = await controller.takePicture();
+      final List<int> bytes = await image.readAsBytes();
 
-    return FaceFrame(
-      bytes: bytes,
-      width: controller.value.previewSize?.width.toInt(),
-      height: controller.value.previewSize?.height.toInt(),
-      rotationDegrees: controller.description.sensorOrientation,
-    );
+      await _startStreaming(controller);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      return FaceFrame(
+        bytes: bytes,
+        width: controller.value.previewSize?.width.toInt(),
+        height: controller.value.previewSize?.height.toInt(),
+        rotationDegrees: controller.description.sensorOrientation,
+      );
+    } catch (_) {
+      return const FaceFrame(bytes: <int>[]);
+    } finally {
+      if (!_streaming && controller.value.isInitialized) {
+        try {
+          await _startStreaming(controller);
+        } catch (_) {}
+      }
+      _capturing = false;
+    }
   }
 
   @override
@@ -220,4 +238,3 @@ InputImage? createInputImageFromPreviewFrame(FacePreviewFrame frame) {
 
   return null;
 }
-
