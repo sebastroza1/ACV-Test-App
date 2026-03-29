@@ -42,6 +42,8 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
   @override
   Future<AppResult<FaceSeriesAnalysis>> captureAndAnalyzeSeries(FaceCaptureRequest request) async {
+    // gestureType representa SOLO la condición de captura (neutral/feliz/enojado).
+    // El modelo siempre predice caída facial (normal/palsy), nunca emoción.
     final List<FaceImageAnalysis> validItems = <FaceImageAnalysis>[];
     int attempts = 0;
 

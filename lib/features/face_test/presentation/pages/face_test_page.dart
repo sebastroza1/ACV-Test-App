@@ -146,11 +146,11 @@ class _FaceTestPageState extends State<FaceTestPage> {
                                 Text(l10n.t('face_global_result'), style: Theme.of(context).textTheme.titleMedium),
                                 const SizedBox(height: 8),
                                 Text('Neutral: ${_seriesAverageLabel(l10n, state.finalResult!.neutralSeriesResult)}'),
-                                Text('Sonrisa: ${_seriesAverageLabel(l10n, state.finalResult!.smileSeriesResult)}'),
+                                Text('Feliz: ${_seriesAverageLabel(l10n, state.finalResult!.smileSeriesResult)}'),
                                 Text('Enojado: ${_seriesAverageLabel(l10n, state.finalResult!.angrySeriesResult)}'),
                                 Text('${l10n.t('face_average_percentage')}: ${_globalAverageLabel(l10n, state.finalResult!)}'),
                                 Text('Gesto más comprometido: ${_gestureLabel(l10n, state.finalResult!.mostCompromisedGesture)}'),
-                                Text('Dictamen: ${state.finalResult!.summaryMessage}'),
+                                Text('Interpretación final: ${state.finalResult!.summaryMessage}'),
                               ],
                             ),
                           ),
@@ -188,10 +188,11 @@ class _FaceTestPageState extends State<FaceTestPage> {
 }
 
 Widget _buildShotTile(FaceImageAnalysis item) {
+  final String status = item.predictedLabel == FacePredictionLabel.palsy ? 'caída facial' : 'sin caída facial';
   return ListTile(
     dense: true,
-    title: Text('Imagen ${item.imageIndex}: ${(item.droopScore * 100).toStringAsFixed(1)}%'),
-    subtitle: Text('${item.predictedLabel.name} • conf ${(item.confidence * 100).toStringAsFixed(1)}%'),
+    title: Text('Toma ${item.imageIndex}: ${(item.droopScore * 100).toStringAsFixed(1)}% caída facial'),
+    subtitle: Text('Estado: $status • confianza ${(item.confidence * 100).toStringAsFixed(1)}%'),
   );
 }
 
@@ -238,7 +239,7 @@ class _LatestSeriesSummary extends StatelessWidget {
       child: ListTile(
         title: Text('${_gestureLabel(l10n, series.gestureType)} • ${series.validAnalyses}/${series.totalImages}'),
         subtitle: Text(
-          '${l10n.t('face_average_percentage')}: ${(series.averageDroopScore * 100).toStringAsFixed(1)}% | '
+          'Condición de captura • ${l10n.t('face_average_percentage')}: ${(series.averageDroopScore * 100).toStringAsFixed(1)}% | '
           '${l10n.t('face_confidence')}: ${(series.averageConfidence * 100).toStringAsFixed(1)}%',
         ),
       ),
@@ -258,7 +259,7 @@ class _SeriesResultCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: ExpansionTile(
-          title: Text(_gestureLabel(l10n, series.gestureType)),
+          title: Text('Condición: ${_gestureLabel(l10n, series.gestureType)}'),
           subtitle: Text(
             '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, series)} • ${_severityLabel(series.severity)}',
           ),
