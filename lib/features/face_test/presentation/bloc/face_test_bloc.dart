@@ -17,12 +17,14 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     required StartFaceCameraUseCase startFaceCameraUseCase,
     required DetectFaceInPreviewUseCase detectFaceInPreviewUseCase,
     required CaptureFaceSeriesUseCase captureFaceSeriesUseCase,
+    required WatchFaceCaptureProgressUseCase watchFaceCaptureProgressUseCase,
     required BuildFinalFaceResultUseCase buildFinalFaceResultUseCase,
     required DisposeFaceCameraUseCase disposeFaceCameraUseCase,
     required FaceCameraDataSource cameraDataSource,
   })  : _startFaceCameraUseCase = startFaceCameraUseCase,
         _detectFaceInPreviewUseCase = detectFaceInPreviewUseCase,
         _captureFaceSeriesUseCase = captureFaceSeriesUseCase,
+        _watchFaceCaptureProgressUseCase = watchFaceCaptureProgressUseCase,
         _buildFinalFaceResultUseCase = buildFinalFaceResultUseCase,
         _disposeFaceCameraUseCase = disposeFaceCameraUseCase,
         _cameraDataSource = cameraDataSource,
@@ -32,17 +34,20 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     on<CaptureNeutralSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.neutral));
     on<CaptureSmileSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.smile));
     on<CaptureAngrySeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.angry));
+    on<FaceCaptureProgressChanged>(_onCaptureProgressChanged);
     on<ResetFaceTest>((event, emit) => emit(const FaceInitial()));
   }
 
   final StartFaceCameraUseCase _startFaceCameraUseCase;
   final DetectFaceInPreviewUseCase _detectFaceInPreviewUseCase;
   final CaptureFaceSeriesUseCase _captureFaceSeriesUseCase;
+  final WatchFaceCaptureProgressUseCase _watchFaceCaptureProgressUseCase;
   final BuildFinalFaceResultUseCase _buildFinalFaceResultUseCase;
   final DisposeFaceCameraUseCase _disposeFaceCameraUseCase;
   final FaceCameraDataSource _cameraDataSource;
 
   StreamSubscription<FaceDetectionStatus>? _previewSub;
+  StreamSubscription<FaceCaptureProgress>? _captureProgressSub;
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     emit(const FaceLoading());
@@ -53,6 +58,10 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         _previewSub = _detectFaceInPreviewUseCase().listen(
           (FaceDetectionStatus detection) => add(FaceDetectedInPreviewChanged(detection)),
         );
+        _captureProgressSub?.cancel();
+        _captureProgressSub = _watchFaceCaptureProgressUseCase().listen(
+          (FaceCaptureProgress progress) => add(FaceCaptureProgressChanged(progress)),
+        );
         emit(
           FaceCameraReady(
             cameraController: _cameraDataSource.cameraListenable.value,
@@ -60,6 +69,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             completedSeries: state.completedSeries,
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
+            captureProgress: state.captureProgress,
           ),
         );
       },
@@ -76,6 +86,27 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         completedSeries: state.completedSeries,
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
+        captureProgress: state.captureProgress,
+      ),
+    );
+  }
+
+  void _onCaptureProgressChanged(FaceCaptureProgressChanged event, Emitter<FaceTestState> emit) {
+    if (state is! FaceCapturingSeries) {
+      return;
+    }
+    final FaceCapturingSeries current = state as FaceCapturingSeries;
+    emit(
+      FaceCapturingSeries(
+        gestureType: current.gestureType,
+        captureIndex: event.progress.analyzed.clamp(0, current.total),
+        total: current.total,
+        completedSeries: current.completedSeries,
+        cameraController: current.cameraController,
+        detectionStatus: current.detectionStatus,
+        finalResult: current.finalResult,
+        latestSeries: current.latestSeries,
+        captureProgress: event.progress,
       ),
     );
   }
@@ -89,6 +120,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         completedSeries: state.completedSeries,
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
+        captureProgress: state.captureProgress,
       ));
       return;
     }
@@ -103,6 +135,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         detectionStatus: state.detectionStatus,
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
+        captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'iniciando'),
       ),
     );
 
@@ -142,6 +175,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: finalResult ?? state.finalResult,
             cameraController: _cameraDataSource.cameraListenable.value,
             detectionStatus: state.detectionStatus,
+            captureProgress: state.captureProgress,
           ),
         );
       },
@@ -152,6 +186,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   @override
   Future<void> close() async {
     await _previewSub?.cancel();
+    await _captureProgressSub?.cancel();
     await _disposeFaceCameraUseCase();
     return super.close();
   }

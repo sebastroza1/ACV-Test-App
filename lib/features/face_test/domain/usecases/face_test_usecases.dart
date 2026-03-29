@@ -18,6 +18,14 @@ class DetectFaceInPreviewUseCase {
   Stream<FaceDetectionStatus> call() => _repository.watchPreviewDetection();
 }
 
+class WatchFaceCaptureProgressUseCase {
+  const WatchFaceCaptureProgressUseCase(this._repository);
+
+  final FaceTestRepository _repository;
+
+  Stream<FaceCaptureProgress> call() => _repository.watchCaptureProgress();
+}
+
 class CaptureFaceSeriesUseCase {
   const CaptureFaceSeriesUseCase(this._repository);
 

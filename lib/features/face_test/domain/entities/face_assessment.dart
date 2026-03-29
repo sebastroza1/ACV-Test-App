@@ -6,6 +6,23 @@ enum FacePredictionLabel { normal, palsy, inconclusive }
 
 enum FaceRiskSeverity { none, mild, moderate, high }
 
+class FaceCaptureProgress extends Equatable {
+  const FaceCaptureProgress({
+    required this.captured,
+    required this.analyzed,
+    required this.target,
+    required this.message,
+  });
+
+  final int captured;
+  final int analyzed;
+  final int target;
+  final String message;
+
+  @override
+  List<Object?> get props => <Object?>[captured, analyzed, target, message];
+}
+
 class FaceDetectionStatus extends Equatable {
   const FaceDetectionStatus({
     required this.faceDetected,

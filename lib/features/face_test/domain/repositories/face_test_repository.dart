@@ -5,6 +5,7 @@ abstract class FaceTestRepository {
   Future<AppResult<void>> initializeCamera();
 
   Stream<FaceDetectionStatus> watchPreviewDetection();
+  Stream<FaceCaptureProgress> watchCaptureProgress();
 
   Future<AppResult<FaceSeriesAnalysis>> captureAndAnalyzeSeries(FaceCaptureRequest request);
 

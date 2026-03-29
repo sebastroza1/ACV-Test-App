@@ -115,9 +115,23 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 ),
                 const SizedBox(height: 12),
                 if (state is FaceCapturingSeries)
-                  Text(
-                    'Capturando ráfaga y analizando... (${state.gestureType.name})',
-                    textAlign: TextAlign.center,
+                  Column(
+                    children: <Widget>[
+                      Text(
+                        'Capturando ráfaga y analizando... (${state.gestureType.name})',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tomadas: ${state.captureProgress.captured}/${state.total} • '
+                        'Analizadas: ${state.captureProgress.analyzed}/${state.total}',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: state.total == 0 ? 0 : (state.captureProgress.analyzed / state.total).clamp(0, 1),
+                      ),
+                    ],
                   ),
                 if (latest != null) ...<Widget>[
                   Text('${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, latest)}'),

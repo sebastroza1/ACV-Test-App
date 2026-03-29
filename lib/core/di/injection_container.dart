@@ -71,6 +71,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<StartFaceCameraUseCase>(() => StartFaceCameraUseCase(getIt()))
     ..registerLazySingleton<DetectFaceInPreviewUseCase>(() => DetectFaceInPreviewUseCase(getIt()))
     ..registerLazySingleton<CaptureFaceSeriesUseCase>(() => CaptureFaceSeriesUseCase(getIt()))
+    ..registerLazySingleton<WatchFaceCaptureProgressUseCase>(() => WatchFaceCaptureProgressUseCase(getIt()))
     ..registerLazySingleton<BuildFinalFaceResultUseCase>(() => BuildFinalFaceResultUseCase(getIt()))
     ..registerLazySingleton<DisposeFaceCameraUseCase>(() => DisposeFaceCameraUseCase(getIt()))
     ..registerFactory<FaceTestBloc>(
@@ -78,6 +79,7 @@ Future<void> configureDependencies() async {
         startFaceCameraUseCase: getIt(),
         detectFaceInPreviewUseCase: getIt(),
         captureFaceSeriesUseCase: getIt(),
+        watchFaceCaptureProgressUseCase: getIt(),
         buildFinalFaceResultUseCase: getIt(),
         disposeFaceCameraUseCase: getIt(),
         cameraDataSource: getIt(),

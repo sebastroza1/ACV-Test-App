@@ -26,6 +26,11 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
   final FaceLandmarkDataSource landmarkDataSource;
   final FacialDroopModelDataSource modelDataSource;
   final FaceConfig config;
+  static final StreamController<FaceCaptureProgress> _progressController =
+      StreamController<FaceCaptureProgress>.broadcast();
+
+  @override
+  Stream<FaceCaptureProgress> watchCaptureProgress() => _progressController.stream;
 
   @override
   Future<AppResult<void>> initializeCamera() async {
@@ -49,6 +54,8 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     int captureErrors = 0;
     int noFaceErrors = 0;
     int analysisErrors = 0;
+    int capturedCount = 0;
+    int analyzedCount = 0;
 
     while (validItems.length < request.imageCount && attempts < request.maxAttempts) {
       attempts++;
@@ -56,8 +63,20 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         final FaceFrame captured = await cameraDataSource.captureStill();
         if (!captured.hasImageData) {
           captureErrors++;
+          _progressController.add(
+            FaceCaptureProgress(captured: capturedCount, analyzed: analyzedCount, target: request.imageCount, message: 'error_captura'),
+          );
           continue;
         }
+        capturedCount++;
+        _progressController.add(
+          FaceCaptureProgress(
+            captured: capturedCount,
+            analyzed: analyzedCount,
+            target: request.imageCount,
+            message: 'capturada',
+          ),
+        );
         final AppResult<FaceLandmarkExtractionResult> landmarkResult = await landmarkDataSource.extractLandmarks(captured);
 
         final FaceImageAnalysis? analysis = await landmarkResult.when(
@@ -65,8 +84,26 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
             if (!landmarks.faceDetected || !landmarks.landmarksAvailable) {
               if (!landmarks.faceDetected) {
                 noFaceErrors++;
+                analyzedCount++;
+                _progressController.add(
+                  FaceCaptureProgress(
+                    captured: capturedCount,
+                    analyzed: analyzedCount,
+                    target: request.imageCount,
+                    message: 'sin_rostro',
+                  ),
+                );
               } else {
                 analysisErrors++;
+                analyzedCount++;
+                _progressController.add(
+                  FaceCaptureProgress(
+                    captured: capturedCount,
+                    analyzed: analyzedCount,
+                    target: request.imageCount,
+                    message: 'descartada',
+                  ),
+                );
               }
               return null;
             }
@@ -87,18 +124,45 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
               },
               failure: (_) {
                 analysisErrors++;
+                analyzedCount++;
+                _progressController.add(
+                  FaceCaptureProgress(
+                    captured: capturedCount,
+                    analyzed: analyzedCount,
+                    target: request.imageCount,
+                    message: 'error_analisis',
+                  ),
+                );
                 return null;
               },
             );
           },
           failure: (_) async {
             analysisErrors++;
+            analyzedCount++;
+            _progressController.add(
+              FaceCaptureProgress(
+                captured: capturedCount,
+                analyzed: analyzedCount,
+                target: request.imageCount,
+                message: 'error_analisis',
+              ),
+            );
             return null;
           },
         );
 
         if (analysis != null) {
+          analyzedCount++;
           validItems.add(analysis);
+          _progressController.add(
+            FaceCaptureProgress(
+              captured: capturedCount,
+              analyzed: analyzedCount,
+              target: request.imageCount,
+              message: 'analizada',
+            ),
+          );
           debugPrint('[face_capture] valid_frame=${validItems.length}/${request.imageCount}');
         }
       } catch (error) {
