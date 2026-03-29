@@ -10,7 +10,6 @@ import '../../features/face_test/data/datasources/face_capture_data_source.dart'
 import '../../features/face_test/data/datasources/face_landmark_data_source.dart';
 import '../../features/face_test/data/datasources/face_preview_face_detector_data_source.dart';
 import '../../features/face_test/data/datasources/facial_droop_model_data_source.dart';
-import '../../features/face_test/data/datasources/onnx_runtime_stub.dart';
 import '../../features/face_test/data/processors/face_preprocessor.dart';
 import '../../features/face_test/data/repositories/face_test_repository_impl.dart';
 import '../../features/face_test/domain/repositories/face_test_repository.dart';
@@ -53,33 +52,26 @@ Future<void> configureDependencies() async {
           ? MockFacePreviewFaceDetectorDataSource()
           : MlKitFacePreviewFaceDetectorDataSource(cameraDataSource: getIt()),
     )
+    ..registerLazySingleton<FacePreprocessor>(FacePreprocessor.new)
     ..registerLazySingleton<FaceLandmarkDataSource>(
-      () => config.useMocks ? MockFaceLandmarkDataSource(config.face) : MlKitFaceLandmarkDataSource(config.face),
-    )
-    ..registerLazySingleton<OnnxInferenceEngine>(
-      () => config.useMocks
-          ? StubOnnxInferenceEngine()
-          : FlutterOnnxInferenceEngine(),
+      () => config.useMocks ? MockFaceLandmarkDataSource(config.face) : MlKitFaceLandmarkDataSource(config.face, getIt()),
     )
     ..registerLazySingleton<FacialDroopModelDataSource>(
-      () => config.useMocks
-          ? MockFacialDroopModelDataSource()
-          : OnnxFacialDroopModelDataSource(getIt(), config.face),
+      () => config.useMocks ? MockFacialDroopModelDataSource() : TfliteFacialDroopModelDataSource(config.face),
     )
-    ..registerLazySingleton<FacePreprocessor>(FacePreprocessor.new)
     ..registerLazySingleton<FaceTestRepository>(
       () => FaceTestRepositoryImpl(
         cameraDataSource: getIt(),
         previewFaceDetectorDataSource: getIt(),
         landmarkDataSource: getIt(),
         modelDataSource: getIt(),
-        preprocessor: getIt(),
         config: config.face,
       ),
     )
     ..registerLazySingleton<StartFaceCameraUseCase>(() => StartFaceCameraUseCase(getIt()))
     ..registerLazySingleton<DetectFaceInPreviewUseCase>(() => DetectFaceInPreviewUseCase(getIt()))
     ..registerLazySingleton<CaptureFaceSeriesUseCase>(() => CaptureFaceSeriesUseCase(getIt()))
+    ..registerLazySingleton<WatchFaceCaptureProgressUseCase>(() => WatchFaceCaptureProgressUseCase(getIt()))
     ..registerLazySingleton<BuildFinalFaceResultUseCase>(() => BuildFinalFaceResultUseCase(getIt()))
     ..registerLazySingleton<DisposeFaceCameraUseCase>(() => DisposeFaceCameraUseCase(getIt()))
     ..registerFactory<FaceTestBloc>(
@@ -87,6 +79,7 @@ Future<void> configureDependencies() async {
         startFaceCameraUseCase: getIt(),
         detectFaceInPreviewUseCase: getIt(),
         captureFaceSeriesUseCase: getIt(),
+        watchFaceCaptureProgressUseCase: getIt(),
         buildFinalFaceResultUseCase: getIt(),
         disposeFaceCameraUseCase: getIt(),
         cameraDataSource: getIt(),

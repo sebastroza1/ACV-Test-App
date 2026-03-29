@@ -17,11 +17,9 @@ class ArmRoutePayload {
 }
 
 class FaceTestPage extends StatefulWidget {
-  const FaceTestPage({required this.speechResult, super.key});
+  const FaceTestPage({super.key});
 
   static const String routeName = '/face';
-
-  final SpeechRoutePayload speechResult;
 
   @override
   State<FaceTestPage> createState() => _FaceTestPageState();
@@ -81,7 +79,9 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  state.detectionStatus.withinGuide ? l10n.t('face_in_guide') : l10n.t('face_out_guide'),
+                  state.detectionStatus.withinGuide
+                      ? '${l10n.t('face_in_guide')} · ${state.detectionStatus.hint}'
+                      : '${l10n.t('face_out_guide')} · ${state.detectionStatus.hint}',
                   textAlign: TextAlign.center,
                 ),
                 if (state is FaceWaitingForFace)
@@ -115,23 +115,27 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 ),
                 const SizedBox(height: 12),
                 if (state is FaceCapturingSeries)
-                  Text(
-                    '${l10n.t('face_capturing')}...',
-                    textAlign: TextAlign.center,
+                  Column(
+                    children: <Widget>[
+                      Text(
+                        'Capturando ráfaga y analizando... (${state.gestureType.name})',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Tomadas: ${state.captureProgress.captured}/${state.total} • '
+                        'Analizadas: ${state.captureProgress.analyzed}/${state.total}',
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: state.total == 0 ? 0 : (state.captureProgress.analyzed / state.total).clamp(0, 1),
+                      ),
+                    ],
                   ),
                 if (latest != null) ...<Widget>[
-                  Text(
-                    '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, latest)}',
-                  ),
-                  Text(
-                    latest.facialDroopDetected ? l10n.t('face_detected_yes') : l10n.t('face_detected_no'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (latest.validAnalyses == 0)
-                    Text(
-                      l10n.t('face_no_valid_model_output'),
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
+                  Text('${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, latest)}'),
+                  Text(_severityLabel(latest.severity), style: Theme.of(context).textTheme.titleMedium),
                 ],
                 Expanded(
                   flex: 3,
@@ -139,19 +143,12 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     children: <Widget>[
                       if (state.completedSeries.isNotEmpty)
                         ...state.completedSeries.entries.map(
-                          (MapEntry<FaceGestureType, FaceSeriesAnalysis> entry) => Card(
-                            child: ListTile(
-                              title: Text(_gestureLabel(l10n, entry.key)),
-                              subtitle: Text(
-                                '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, entry.value)}'
-                                ' • ${entry.value.finalSeriesLabel.name}',
-                              ),
-                            ),
-                          ),
+                          (MapEntry<FaceGestureType, FaceSeriesAnalysis> entry) =>
+                              _SeriesResultCard(l10n: l10n, series: entry.value),
                         ),
                       if (latest != null) ...<Widget>[
                         _LatestSeriesSummary(l10n: l10n, series: latest),
-                        ..._buildFocusedPredictionTiles(l10n, latest),
+                        ...latest.individualResults.map(_buildShotTile),
                       ],
                       if (state.finalResult != null)
                         Card(
@@ -162,14 +159,12 @@ class _FaceTestPageState extends State<FaceTestPage> {
                               children: <Widget>[
                                 Text(l10n.t('face_global_result'), style: Theme.of(context).textTheme.titleMedium),
                                 const SizedBox(height: 8),
-                                Text(
-                                  '${l10n.t('face_average_percentage')}: ${_globalAverageLabel(l10n, state.finalResult!)}',
-                                ),
-                                Text(
-                                  state.finalResult!.facialDroopDetected
-                                      ? l10n.t('face_detected_yes')
-                                      : l10n.t('face_detected_no'),
-                                ),
+                                Text('Neutral: ${_seriesAverageLabel(l10n, state.finalResult!.neutralSeriesResult)}'),
+                                Text('Feliz: ${_seriesAverageLabel(l10n, state.finalResult!.smileSeriesResult)}'),
+                                Text('Enojado: ${_seriesAverageLabel(l10n, state.finalResult!.angrySeriesResult)}'),
+                                Text('${l10n.t('face_average_percentage')}: ${_globalAverageLabel(l10n, state.finalResult!)}'),
+                                Text('Gesto más comprometido: ${_gestureLabel(l10n, state.finalResult!.mostCompromisedGesture)}'),
+                                Text('Interpretación final: ${state.finalResult!.summaryMessage}'),
                               ],
                             ),
                           ),
@@ -182,14 +177,14 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     onPressed: () {
                       final FaceTestResult finalResult = state.finalResult!;
                       Navigator.of(context).pushNamed(
-                        ArmTestPage.routeName,
-                        arguments: ArmRoutePayload(
-                          speechAssessment: widget.speechResult.assessment,
+                        SpeechTestPage.routeName,
+                        arguments: SpeechRoutePayload(
                           faceAssessment: FaceAssessment(
                             predictedLabel: finalResult.finalFaceLabel.name,
                             confidence: finalResult.globalAverageConfidence,
                             score: finalResult.globalAverageScore * 100,
-                            controlledFailure: finalResult.finalFaceLabel == FacePredictionLabel.inconclusive,
+                            controlledFailure:
+                                finalResult.finalFaceLabel == FacePredictionLabel.inconclusive,
                             result: finalResult,
                           ),
                         ),
@@ -206,7 +201,14 @@ class _FaceTestPageState extends State<FaceTestPage> {
   }
 }
 
-
+Widget _buildShotTile(FaceImageAnalysis item) {
+  final String status = item.predictedLabel == FacePredictionLabel.palsy ? 'caída facial' : 'sin caída facial';
+  return ListTile(
+    dense: true,
+    title: Text('Toma ${item.imageIndex}: ${(item.droopScore * 100).toStringAsFixed(1)}% caída facial'),
+    subtitle: Text('Estado: $status • confianza ${(item.confidence * 100).toStringAsFixed(1)}%'),
+  );
+}
 
 String _gestureLabel(AppLocalizations l10n, FaceGestureType type) {
   return switch (type) {
@@ -215,8 +217,6 @@ String _gestureLabel(AppLocalizations l10n, FaceGestureType type) {
     FaceGestureType.angry => l10n.t('face_capture_angry'),
   };
 }
-
-
 
 String _seriesAverageLabel(AppLocalizations l10n, FaceSeriesAnalysis series) {
   if (series.validAnalyses == 0) {
@@ -232,33 +232,13 @@ String _globalAverageLabel(AppLocalizations l10n, FaceTestResult result) {
   return '${(result.globalAverageScore * 100).toStringAsFixed(1)}%';
 }
 
-List<Widget> _buildFocusedPredictionTiles(AppLocalizations l10n, FaceSeriesAnalysis series) {
-  final List<FaceImageAnalysis> flagged = series.individualResults
-      .where((FaceImageAnalysis item) => item.predictedLabel != FacePredictionLabel.normal)
-      .toList();
-
-  if (flagged.isEmpty) {
-    return <Widget>[
-      ListTile(
-        dense: true,
-        title: Text(l10n.t('face_all_predictions_normal')),
-        subtitle: Text('${series.individualResults.length}/${series.totalImages}'),
-      ),
-    ];
-  }
-
-  return flagged
-      .map(
-        (FaceImageAnalysis item) => ListTile(
-          dense: true,
-          title: Text('#${item.imageIndex} ${item.predictedLabel.name}'),
-          subtitle: Text(
-            '${l10n.t('face_confidence')}: ${(item.confidence * 100).toStringAsFixed(1)}% | '
-            '${l10n.t('face_score')}: ${(item.droopScore * 100).toStringAsFixed(1)}%',
-          ),
-        ),
-      )
-      .toList();
+String _severityLabel(FaceRiskSeverity severity) {
+  return switch (severity) {
+    FaceRiskSeverity.none => 'sin indicios relevantes',
+    FaceRiskSeverity.mild => 'sospecha leve',
+    FaceRiskSeverity.moderate => 'sospecha moderada',
+    FaceRiskSeverity.high => 'sospecha alta',
+  };
 }
 
 class _LatestSeriesSummary extends StatelessWidget {
@@ -269,23 +249,36 @@ class _LatestSeriesSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final int normalCount = series.individualResults
-        .where((FaceImageAnalysis item) => item.predictedLabel == FacePredictionLabel.normal)
-        .length;
-    final int palsyCount = series.individualResults
-        .where((FaceImageAnalysis item) => item.predictedLabel == FacePredictionLabel.palsy)
-        .length;
-    final int inconclusiveCount = series.individualResults
-        .where((FaceImageAnalysis item) => item.predictedLabel == FacePredictionLabel.inconclusive)
-        .length;
+    return Card(
+      child: ListTile(
+        title: Text('${_gestureLabel(l10n, series.gestureType)} • ${series.validAnalyses}/${series.totalImages}'),
+        subtitle: Text(
+          'Condición de captura • ${l10n.t('face_average_percentage')}: ${(series.averageDroopScore * 100).toStringAsFixed(1)}% | '
+          '${l10n.t('face_confidence')}: ${(series.averageConfidence * 100).toStringAsFixed(1)}%',
+        ),
+      ),
+    );
+  }
+}
 
-    return ListTile(
-      dense: true,
-      title: Text(l10n.t('face_series_distribution')),
-      subtitle: Text(
-        '${l10n.t('face_normal')}: $normalCount • '
-        '${l10n.t('face_palsy')}: $palsyCount • '
-        '${l10n.t('face_inconclusive')}: $inconclusiveCount',
+class _SeriesResultCard extends StatelessWidget {
+  const _SeriesResultCard({required this.l10n, required this.series});
+
+  final AppLocalizations l10n;
+  final FaceSeriesAnalysis series;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: ExpansionTile(
+          title: Text('Condición: ${_gestureLabel(l10n, series.gestureType)}'),
+          subtitle: Text(
+            '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, series)} • ${_severityLabel(series.severity)}',
+          ),
+          children: series.individualResults.map(_buildShotTile).toList(growable: false),
+        ),
       ),
     );
   }
@@ -298,18 +291,25 @@ class _CameraPreviewCrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Size preview = controller.value.previewSize ?? const Size(1, 1);
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final Size previewSize = controller.value.previewSize ?? const Size(720, 1280);
-        final double previewAspect = previewSize.height / previewSize.width;
+        final double width = constraints.maxWidth;
+        final double height = constraints.maxHeight;
+        final double previewRatio = preview.height / preview.width;
+        final double widgetRatio = width / height;
 
-        return FittedBox(
-          fit: BoxFit.cover,
-          child: SizedBox(
-            width: constraints.maxWidth,
-            height: constraints.maxWidth * previewAspect,
-            child: CameraPreview(controller),
-          ),
+        double scale;
+        if (previewRatio > widgetRatio) {
+          scale = previewRatio / widgetRatio;
+        } else {
+          scale = widgetRatio / previewRatio;
+        }
+
+        return Transform.scale(
+          scale: scale,
+          child: Center(child: CameraPreview(controller)),
         );
       },
     );
@@ -324,19 +324,42 @@ class _FaceGuideOverlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: Center(
-        child: Container(
-          width: 220,
-          height: 300,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(180),
-            border: Border.all(
-              color: withinGuide ? Colors.greenAccent : Colors.orangeAccent,
-              width: 3,
-            ),
-          ),
-        ),
+      child: CustomPaint(
+        painter: _FaceGuidePainter(withinGuide: withinGuide),
       ),
     );
   }
+}
+
+class _FaceGuidePainter extends CustomPainter {
+  _FaceGuidePainter({required this.withinGuide});
+
+  final bool withinGuide;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect full = Offset.zero & size;
+    final Rect ovalRect = Rect.fromCenter(
+      center: Offset(size.width / 2, size.height / 2),
+      width: size.width * 0.55,
+      height: size.height * 0.7,
+    );
+
+    final Path overlay = Path()
+      ..addRect(full)
+      ..addOval(ovalRect)
+      ..fillType = PathFillType.evenOdd;
+
+    final Paint dim = Paint()..color = Colors.black.withValues(alpha: 0.35);
+    canvas.drawPath(overlay, dim);
+
+    final Paint border = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = withinGuide ? Colors.greenAccent : Colors.orangeAccent;
+    canvas.drawOval(ovalRect, border);
+  }
+
+  @override
+  bool shouldRepaint(covariant _FaceGuidePainter oldDelegate) => oldDelegate.withinGuide != withinGuide;
 }

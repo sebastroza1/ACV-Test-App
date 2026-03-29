@@ -20,6 +20,15 @@ class FaceDetectedInPreviewChanged extends FaceTestEvent {
   List<Object?> get props => <Object?>[status];
 }
 
+class FaceCaptureProgressChanged extends FaceTestEvent {
+  const FaceCaptureProgressChanged(this.progress);
+
+  final FaceCaptureProgress progress;
+
+  @override
+  List<Object?> get props => <Object?>[progress];
+}
+
 class CaptureNeutralSeriesRequested extends FaceTestEvent {
   const CaptureNeutralSeriesRequested();
 }

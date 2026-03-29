@@ -1,9 +1,9 @@
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
@@ -29,13 +29,6 @@ abstract class FacialDroopModelDataSource {
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector);
 }
 
-abstract class OnnxInferenceEngine {
-  Future<List<double>> run({
-    required String modelAssetPath,
-    required List<double> input,
-  });
-}
-
 class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
@@ -50,19 +43,31 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
   }
 }
 
-class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
-  OnnxFacialDroopModelDataSource(this._engine, this._config);
+class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
+  TfliteFacialDroopModelDataSource(this._config);
 
-  final OnnxInferenceEngine _engine;
   final FaceConfig _config;
 
   FeatureSpec? _cachedSpec;
   List<String>? _cachedLabels;
+  Interpreter? _interpreter;
 
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
-    final FeatureSpec spec = await _loadFeatureSpec();
-    final List<String> labels = await _loadLabels();
+    final FeatureSpec spec;
+    final List<String> labels;
+    try {
+      spec = await _loadFeatureSpec();
+      labels = await _loadLabels();
+    } on FlutterError {
+      return const Failure<FacialDroopPrediction>(
+        AppError(message: 'Spec o labels no encontrados en assets', code: 'face_spec_or_labels_missing'),
+      );
+    } catch (_) {
+      return const Failure<FacialDroopPrediction>(
+        AppError(message: 'Spec inválido', code: 'face_feature_spec_invalid'),
+      );
+    }
 
     if (!spec.isConsistent) {
       return const Failure<FacialDroopPrediction>(
@@ -78,22 +83,14 @@ class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
     try {
       final List<double> normalized = _config.runInBackgroundIsolate
-          ? await Isolate.run<List<double>>(() => _normalizeVector(inputVector, spec.mean, spec.std))
+          ? await compute(_normalizePayload, _NormalizePayload(inputVector: inputVector, mean: spec.mean, std: spec.std))
           : _normalizeVector(inputVector, spec.mean, spec.std);
 
-      final List<double> output = await _engine.run(modelAssetPath: _config.modelAssetPath, input: normalized);
-      if (output.isEmpty) {
-        return const Failure<FacialDroopPrediction>(
-          AppError(message: 'Empty model output', code: 'face_empty_output'),
-        );
-      }
+      final Interpreter interpreter = await _loadInterpreter();
+      final List<List<double>> output = List<List<double>>.generate(1, (_) => <double>[0], growable: false);
+      interpreter.run(<List<double>>[normalized], output);
 
-      final _ParsedPrediction parsed = _parsePrediction(
-        output,
-        labels,
-        spec.classifierThreshold,
-      );
-
+      final _ParsedPrediction parsed = _parsePrediction(output.first, labels, spec.classifierThreshold);
       return Success<FacialDroopPrediction>(
         FacialDroopPrediction(
           label: parsed.label,
@@ -104,12 +101,29 @@ class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
       );
     } on FlutterError {
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'ONNX asset is missing from the application bundle', code: 'face_model_asset_missing'),
+        AppError(message: 'Modelo TFLite no encontrado o no cargado', code: 'face_tflite_not_loaded'),
+      );
+    } on ArgumentError {
+      return const Failure<FacialDroopPrediction>(
+        AppError(message: 'Error de dimensión de input para TFLite', code: 'face_invalid_input_dim'),
       );
     } catch (_) {
       return const Failure<FacialDroopPrediction>(
         AppError(message: 'Facial droop inference failed', code: 'face_inference_failed'),
       );
+    }
+  }
+
+  Future<Interpreter> _loadInterpreter() async {
+    if (_interpreter != null) {
+      return _interpreter!;
+    }
+
+    try {
+      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath.replaceFirst('assets/', ''));
+      return _interpreter!;
+    } on ArgumentError {
+      throw FlutterError('TFLite model not found');
     }
   }
 
@@ -133,10 +147,14 @@ class OnnxFacialDroopModelDataSource implements FacialDroopModelDataSource {
         .where((String line) => line.isNotEmpty)
         .toList(growable: false);
     if (_cachedLabels!.isEmpty) {
-      _cachedLabels = const <String>['normal', 'palsy'];
+      throw const FormatException('labels empty');
     }
     return _cachedLabels!;
   }
+}
+
+List<double> _normalizePayload(_NormalizePayload payload) {
+  return _normalizeVector(payload.inputVector, payload.mean, payload.std);
 }
 
 List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<double> std) {
@@ -151,21 +169,15 @@ List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<
 }
 
 _ParsedPrediction _parsePrediction(List<double> output, List<String> labels, double classifierThreshold) {
-  final double droopScore;
-  if (output.length == 1) {
-    droopScore = output.first.clamp(0, 1).toDouble();
-  } else {
-    final double candidate = output[1];
-    droopScore = candidate > 1 || candidate < 0 ? _sigmoid(candidate) : candidate;
-  }
+  final double raw = output.isEmpty ? 0 : output.first;
+  final double droopScore = raw > 1 || raw < 0 ? _sigmoid(raw) : raw;
 
   final bool isPalsy = droopScore >= classifierThreshold;
-  final bool labelsLookStandard = labels.length >= 2 &&
-      labels.first.toLowerCase().contains('normal') &&
-      labels[1].toLowerCase().contains('palsy');
+  final int normalIdx = labels.indexWhere((String value) => value.toLowerCase() == 'normal');
+  final int palsyIdx = labels.indexWhere((String value) => value.toLowerCase() == 'palsy');
 
   final FacePredictionLabel label;
-  if (labelsLookStandard) {
+  if (normalIdx != -1 && palsyIdx != -1) {
     label = isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal;
   } else {
     label = isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal;
@@ -193,4 +205,16 @@ class _ParsedPrediction {
   final double confidence;
   final double droopScore;
   final double thresholdUsed;
+}
+
+class _NormalizePayload {
+  const _NormalizePayload({
+    required this.inputVector,
+    required this.mean,
+    required this.std,
+  });
+
+  final List<double> inputVector;
+  final List<double> mean;
+  final List<double> std;
 }
