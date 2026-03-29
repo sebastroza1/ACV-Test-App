@@ -83,18 +83,32 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
-    if (validItems.length < request.minValidFrames) {
-      return Failure<FaceSeriesAnalysis>(
+    if (validItems.isEmpty) {
+      return const Failure<FaceSeriesAnalysis>(
         AppError(
-          message:
-              'No se lograron suficientes imágenes válidas para ${request.gestureType.name} '
-              '(${validItems.length}/${request.minValidFrames} mínimo)',
+          message: 'No se lograron imágenes válidas para este gesto',
           code: 'face_not_enough_valid_frames',
         ),
       );
     }
 
-    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, validItems, request.imageCount));
+    final List<FaceImageAnalysis> completedItems = List<FaceImageAnalysis>.from(validItems);
+    while (completedItems.length < request.imageCount) {
+      completedItems.add(
+        FaceImageAnalysis(
+          imageIndex: completedItems.length + 1,
+          gestureType: request.gestureType,
+          faceDetected: false,
+          landmarksAvailable: false,
+          predictedLabel: FacePredictionLabel.inconclusive,
+          confidence: 0,
+          droopScore: 0,
+          thresholdUsed: config.classifierThreshold,
+        ),
+      );
+    }
+
+    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, completedItems, request.imageCount));
   }
 
   FaceSeriesAnalysis _buildSeriesSummary(
