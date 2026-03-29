@@ -83,19 +83,25 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
-    if (validItems.length < request.imageCount) {
+    if (validItems.length < request.minValidFrames) {
       return Failure<FaceSeriesAnalysis>(
         AppError(
-          message: 'No se lograron ${request.imageCount} imágenes válidas para ${request.gestureType.name}',
+          message:
+              'No se lograron suficientes imágenes válidas para ${request.gestureType.name} '
+              '(${validItems.length}/${request.minValidFrames} mínimo)',
           code: 'face_not_enough_valid_frames',
         ),
       );
     }
 
-    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, validItems));
+    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, validItems, request.imageCount));
   }
 
-  FaceSeriesAnalysis _buildSeriesSummary(FaceGestureType gestureType, List<FaceImageAnalysis> items) {
+  FaceSeriesAnalysis _buildSeriesSummary(
+    FaceGestureType gestureType,
+    List<FaceImageAnalysis> items,
+    int expectedImages,
+  ) {
     final List<FaceImageAnalysis> valid =
         items.where((FaceImageAnalysis item) => item.predictedLabel != FacePredictionLabel.inconclusive).toList();
 
@@ -114,9 +120,9 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
     return FaceSeriesAnalysis(
       gestureType: gestureType,
-      totalImages: items.length,
+      totalImages: expectedImages,
       validAnalyses: valid.length,
-      inconclusiveCount: items.length - valid.length,
+      inconclusiveCount: expectedImages - valid.length,
       individualResults: items,
       averageConfidence: avgConfidence,
       averageDroopScore: avgScore,

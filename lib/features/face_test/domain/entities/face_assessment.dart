@@ -24,16 +24,18 @@ class FaceCaptureRequest extends Equatable {
     required this.gestureType,
     this.imageCount = 10,
     this.captureIntervalMs = 220,
-    this.maxAttempts = 30,
+    this.maxAttempts = 40,
+    this.minValidFrames = 7,
   });
 
   final FaceGestureType gestureType;
   final int imageCount;
   final int captureIntervalMs;
   final int maxAttempts;
+  final int minValidFrames;
 
   @override
-  List<Object?> get props => <Object?>[gestureType, imageCount, captureIntervalMs, maxAttempts];
+  List<Object?> get props => <Object?>[gestureType, imageCount, captureIntervalMs, maxAttempts, minValidFrames];
 }
 
 class FaceImageAnalysis extends Equatable {
