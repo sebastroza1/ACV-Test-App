@@ -10,13 +10,17 @@ class FaceDetectionStatus extends Equatable {
   const FaceDetectionStatus({
     required this.faceDetected,
     required this.withinGuide,
+    this.isStable = false,
+    this.hint = 'centra tu rostro en la guía',
   });
 
   final bool faceDetected;
   final bool withinGuide;
+  final bool isStable;
+  final String hint;
 
   @override
-  List<Object?> get props => <Object?>[faceDetected, withinGuide];
+  List<Object?> get props => <Object?>[faceDetected, withinGuide, isStable, hint];
 }
 
 class FaceCaptureRequest extends Equatable {
@@ -24,8 +28,8 @@ class FaceCaptureRequest extends Equatable {
     required this.gestureType,
     this.imageCount = 10,
     this.captureIntervalMs = 220,
-    this.maxAttempts = 40,
-    this.minValidFrames = 7,
+    this.maxAttempts = 80,
+    this.minValidFrames = 10,
   });
 
   final FaceGestureType gestureType;

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:google_mlkit_face_mesh_detection/google_mlkit_face_mesh_detection.dart';
@@ -106,6 +107,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final InputImage fullInput = InputImage.fromFilePath(tempFile.path);
       final List<Face> faces = await _faceDetector.processImage(fullInput);
       if (faces.isEmpty) {
+        debugPrint('[face_landmark] no_face_detected');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
         );
@@ -127,6 +129,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       );
 
       if (cropped == null) {
+        debugPrint('[face_landmark] bad_crop');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
@@ -134,6 +137,13 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       final img.Image clahe = _preprocessor.applyClaheLike(cropped);
       final img.Image resized = _preprocessor.resize(clahe, spec.imgSize);
+      final double focus = _preprocessor.focusScore(resized);
+      if (focus < 6.5) {
+        debugPrint('[face_landmark] blurry_frame focus=$focus');
+        return const Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
+        );
+      }
 
       final File meshFile = File('${Directory.systemTemp.path}/face_mesh_${DateTime.now().microsecondsSinceEpoch}.jpg');
       await meshFile.writeAsBytes(_preprocessor.encodeJpg(resized), flush: true);
@@ -143,6 +153,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       await meshFile.delete();
 
       if (meshes.isEmpty) {
+        debugPrint('[face_landmark] no_mesh');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
@@ -150,6 +161,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       final List<FaceMeshPoint> points = meshes.first.points;
       if (points.length != _config.expectedLandmarkCount) {
+        debugPrint('[face_landmark] invalid_landmark_count=${points.length}');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );

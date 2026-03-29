@@ -102,5 +102,24 @@ class FacePreprocessor {
     return img.copyResize(source, width: size, height: size, interpolation: img.Interpolation.average);
   }
 
+  double focusScore(img.Image source) {
+    final img.Image gray = img.grayscale(source);
+    double sum = 0;
+    int count = 0;
+    for (int y = 1; y < gray.height - 1; y++) {
+      for (int x = 1; x < gray.width - 1; x++) {
+        final int c = gray.getPixel(x, y).r.toInt();
+        final int l = gray.getPixel(x - 1, y).r.toInt();
+        final int r = gray.getPixel(x + 1, y).r.toInt();
+        final int u = gray.getPixel(x, y - 1).r.toInt();
+        final int d = gray.getPixel(x, y + 1).r.toInt();
+        final double lap = (l + r + u + d - (4 * c)).abs().toDouble();
+        sum += lap;
+        count++;
+      }
+    }
+    return count == 0 ? 0 : sum / count;
+  }
+
   List<int> encodeJpg(img.Image source) => img.encodeJpg(source, quality: 95);
 }

@@ -83,7 +83,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
 
   Future<void> _captureSeries(Emitter<FaceTestState> emit, FaceGestureType type) async {
     final FaceDetectionStatus status = state.detectionStatus;
-    if (!status.faceDetected || !status.withinGuide) {
+    if (!status.faceDetected || !status.withinGuide || !status.isStable) {
       emit(FaceWaitingForFace(
         cameraController: _cameraDataSource.cameraListenable.value,
         detectionStatus: state.detectionStatus,

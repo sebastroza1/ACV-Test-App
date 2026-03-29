@@ -79,7 +79,9 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  state.detectionStatus.withinGuide ? l10n.t('face_in_guide') : l10n.t('face_out_guide'),
+                  state.detectionStatus.withinGuide
+                      ? '${l10n.t('face_in_guide')} · ${state.detectionStatus.hint}'
+                      : '${l10n.t('face_out_guide')} · ${state.detectionStatus.hint}',
                   textAlign: TextAlign.center,
                 ),
                 if (state is FaceWaitingForFace)
@@ -114,7 +116,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 const SizedBox(height: 12),
                 if (state is FaceCapturingSeries)
                   Text(
-                    '${l10n.t('face_capturing')}...',
+                    '${l10n.t('face_capturing')}... (${state.gestureType.name})',
                     textAlign: TextAlign.center,
                   ),
                 if (latest != null) ...<Widget>[

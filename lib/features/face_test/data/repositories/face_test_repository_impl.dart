@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
 import '../../../../core/utils/app_config.dart';
@@ -77,38 +79,28 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
         if (analysis != null) {
           validItems.add(analysis);
+          debugPrint('[face_capture] valid_frame=${validItems.length}/${request.imageCount}');
         }
-      } catch (_) {}
+      } catch (error) {
+        debugPrint('[face_capture] capture_attempt_error=$error');
+      }
 
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
-    if (validItems.isEmpty) {
-      return const Failure<FaceSeriesAnalysis>(
+    if (validItems.length < request.minValidFrames) {
+      debugPrint('[face_capture] insufficient_valid_frames ${validItems.length}/${request.minValidFrames}');
+      return Failure<FaceSeriesAnalysis>(
         AppError(
-          message: 'No se lograron imágenes válidas para este gesto',
+          message:
+              'No se lograron suficientes imágenes válidas para ${request.gestureType.name} '
+              '(${validItems.length}/${request.minValidFrames})',
           code: 'face_not_enough_valid_frames',
         ),
       );
     }
 
-    final List<FaceImageAnalysis> completedItems = List<FaceImageAnalysis>.from(validItems);
-    while (completedItems.length < request.imageCount) {
-      completedItems.add(
-        FaceImageAnalysis(
-          imageIndex: completedItems.length + 1,
-          gestureType: request.gestureType,
-          faceDetected: false,
-          landmarksAvailable: false,
-          predictedLabel: FacePredictionLabel.inconclusive,
-          confidence: 0,
-          droopScore: 0,
-          thresholdUsed: config.classifierThreshold,
-        ),
-      );
-    }
-
-    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, completedItems, request.imageCount));
+    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, validItems, request.imageCount));
   }
 
   FaceSeriesAnalysis _buildSeriesSummary(
