@@ -127,25 +127,12 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     children: <Widget>[
                       if (state.completedSeries.isNotEmpty)
                         ...state.completedSeries.entries.map(
-                          (MapEntry<FaceGestureType, FaceSeriesAnalysis> entry) => Card(
-                            child: ListTile(
-                              title: Text(_gestureLabel(l10n, entry.key)),
-                              subtitle: Text(
-                                '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, entry.value)} • '
-                                '${_severityLabel(entry.value.severity)}',
-                              ),
-                            ),
-                          ),
+                          (MapEntry<FaceGestureType, FaceSeriesAnalysis> entry) =>
+                              _SeriesResultCard(l10n: l10n, series: entry.value),
                         ),
                       if (latest != null) ...<Widget>[
                         _LatestSeriesSummary(l10n: l10n, series: latest),
-                        ...latest.individualResults.map(
-                          (FaceImageAnalysis item) => ListTile(
-                            dense: true,
-                            title: Text('Imagen ${item.imageIndex}: ${(item.droopScore * 100).toStringAsFixed(1)}%'),
-                            subtitle: Text('${item.predictedLabel.name} • conf ${(item.confidence * 100).toStringAsFixed(1)}%'),
-                          ),
-                        ),
+                        ...latest.individualResults.map(_buildShotTile),
                       ],
                       if (state.finalResult != null)
                         Card(
@@ -198,6 +185,14 @@ class _FaceTestPageState extends State<FaceTestPage> {
   }
 }
 
+Widget _buildShotTile(FaceImageAnalysis item) {
+  return ListTile(
+    dense: true,
+    title: Text('Imagen ${item.imageIndex}: ${(item.droopScore * 100).toStringAsFixed(1)}%'),
+    subtitle: Text('${item.predictedLabel.name} • conf ${(item.confidence * 100).toStringAsFixed(1)}%'),
+  );
+}
+
 String _gestureLabel(AppLocalizations l10n, FaceGestureType type) {
   return switch (type) {
     FaceGestureType.neutral => l10n.t('face_capture_neutral'),
@@ -243,6 +238,29 @@ class _LatestSeriesSummary extends StatelessWidget {
         subtitle: Text(
           '${l10n.t('face_average_percentage')}: ${(series.averageDroopScore * 100).toStringAsFixed(1)}% | '
           '${l10n.t('face_confidence')}: ${(series.averageConfidence * 100).toStringAsFixed(1)}%',
+        ),
+      ),
+    );
+  }
+}
+
+class _SeriesResultCard extends StatelessWidget {
+  const _SeriesResultCard({required this.l10n, required this.series});
+
+  final AppLocalizations l10n;
+  final FaceSeriesAnalysis series;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: ExpansionTile(
+          title: Text(_gestureLabel(l10n, series.gestureType)),
+          subtitle: Text(
+            '${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, series)} • ${_severityLabel(series.severity)}',
+          ),
+          children: series.individualResults.map(_buildShotTile).toList(growable: false),
         ),
       ),
     );
