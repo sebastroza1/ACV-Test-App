@@ -170,9 +170,9 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final double size = spec.imgSize.toDouble();
       final List<double> vector = points
           .expand((FaceMeshPoint point) => <double>[
-                point.x / size,
-                point.y / size,
-                point.z / size,
+                _normalizeMaybePixel(point.x.toDouble(), size),
+                _normalizeMaybePixel(point.y.toDouble(), size),
+                _normalizeDepth(point.z.toDouble(), size),
               ])
           .toList(growable: false);
 
@@ -213,5 +213,22 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   Future<void> dispose() async {
     await _faceDetector.close();
     await _meshDetector.close();
+  }
+
+  double _normalizeMaybePixel(double value, double size) {
+    // train_model.py usa coordenadas normalizadas [0..1] de MediaPipe.
+    // ML Kit puede entregar píxeles o normalizado según plataforma/plugin.
+    if (value.abs() <= 1.5) {
+      return value;
+    }
+    return value / size;
+  }
+
+  double _normalizeDepth(double value, double size) {
+    // Para z, preservamos escala ya-normalizada cuando corresponde.
+    if (value.abs() <= 1.5) {
+      return value;
+    }
+    return value / size;
   }
 }

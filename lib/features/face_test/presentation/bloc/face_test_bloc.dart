@@ -107,10 +107,19 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       ),
     );
 
+    final FaceCaptureRequest activeRequest = FaceCaptureRequest(
+      gestureType: type,
+      imageCount: 10,
+    );
+
+    final Duration timeoutWindow = Duration(
+      seconds: ((activeRequest.maxAttempts * activeRequest.captureIntervalMs) / 1000).ceil() + 25,
+    );
+
     final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(
-      FaceCaptureRequest(gestureType: type, imageCount: 10),
+      activeRequest,
     ).timeout(
-      const Duration(seconds: 45),
+      timeoutWindow,
       onTimeout: () => const Failure<FaceSeriesAnalysis>(
         AppError(message: 'Face capture timeout', code: 'face_capture_timeout'),
       ),
