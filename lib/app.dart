@@ -35,18 +35,19 @@ class AcvTestApp extends StatelessWidget {
           case HomeScreen.routeName:
             return MaterialPageRoute<void>(builder: (_) => const HomeScreen());
           case SpeechTestPage.routeName:
+            final SpeechRoutePayload payload =
+                (settings.arguments as SpeechRoutePayload?) ?? const SpeechRoutePayload();
             return MaterialPageRoute<void>(
               builder: (_) => BlocProvider<SpeechTestBloc>(
                 create: (_) => getIt<SpeechTestBloc>(),
-                child: const SpeechTestPage(),
+                child: SpeechTestPage(payload: payload),
               ),
             );
           case FaceTestPage.routeName:
-            final SpeechRoutePayload payload = settings.arguments! as SpeechRoutePayload;
             return MaterialPageRoute<void>(
               builder: (_) => BlocProvider<FaceTestBloc>(
                 create: (_) => getIt<FaceTestBloc>(),
-                child: FaceTestPage(speechResult: payload),
+                child: const FaceTestPage(),
               ),
             );
           case ArmTestPage.routeName:

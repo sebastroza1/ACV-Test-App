@@ -2,20 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../arm_test/presentation/pages/arm_test_page.dart';
+import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../face_test/presentation/pages/face_test_page.dart';
 import '../../domain/entities/speech_assessment.dart';
 import '../bloc/speech_test_bloc.dart';
 
 class SpeechRoutePayload {
-  const SpeechRoutePayload({required this.assessment});
+  const SpeechRoutePayload({this.faceAssessment});
 
-  final SpeechAssessment assessment;
+  final FaceAssessment? faceAssessment;
 }
 
 class SpeechTestPage extends StatelessWidget {
-  const SpeechTestPage({super.key});
+  const SpeechTestPage({required this.payload, super.key});
 
   static const String routeName = '/speech';
+
+  final SpeechRoutePayload payload;
 
   Future<void> _omit(BuildContext context) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -29,15 +33,16 @@ class SpeechTestPage extends StatelessWidget {
             onPressed: () {
               Navigator.of(dialogContext).pop();
               Navigator.of(context).pushNamed(
-                FaceTestPage.routeName,
-                arguments: const SpeechRoutePayload(
-                  assessment: SpeechAssessment(
+                ArmTestPage.routeName,
+                arguments: ArmRoutePayload(
+                  speechAssessment: const SpeechAssessment(
                     wordsPerMinute: 0,
                     pauseCount: 0,
                     errorRate: 1,
                     score: 0,
                     transcript: '',
                   ),
+                  faceAssessment: _resolvedFaceAssessment(),
                 ),
               );
             },
@@ -99,8 +104,11 @@ class SpeechTestPage extends StatelessWidget {
                       FilledButton.tonal(
                         onPressed: () {
                           Navigator.of(context).pushNamed(
-                            FaceTestPage.routeName,
-                            arguments: SpeechRoutePayload(assessment: state.assessment!),
+                            ArmTestPage.routeName,
+                            arguments: ArmRoutePayload(
+                              speechAssessment: state.assessment!,
+                              faceAssessment: _resolvedFaceAssessment(),
+                            ),
                           );
                         },
                         child: Text(l10n.t('module_continue')),
@@ -113,6 +121,16 @@ class SpeechTestPage extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  FaceAssessment _resolvedFaceAssessment() {
+    return payload.faceAssessment ??
+        const FaceAssessment(
+          predictedLabel: 'inconclusive',
+          confidence: 0,
+          score: 0,
+          controlledFailure: true,
+        );
   }
 }
 

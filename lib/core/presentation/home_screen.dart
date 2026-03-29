@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../features/speech_test/presentation/pages/speech_test_page.dart';
+import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../i18n/app_localizations.dart';
 import '../utils/permission_service.dart';
 
@@ -43,7 +43,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       if (!context.mounted) {
                         return;
                       }
-                      Navigator.of(context).pushNamed(SpeechTestPage.routeName);
+                      Navigator.of(context).pushNamed(FaceTestPage.routeName);
                     }
                   : null,
               child: Text(l10n.t('home_start')),

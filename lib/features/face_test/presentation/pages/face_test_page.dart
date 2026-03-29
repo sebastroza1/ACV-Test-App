@@ -17,11 +17,9 @@ class ArmRoutePayload {
 }
 
 class FaceTestPage extends StatefulWidget {
-  const FaceTestPage({required this.speechResult, super.key});
+  const FaceTestPage({super.key});
 
   static const String routeName = '/face';
-
-  final SpeechRoutePayload speechResult;
 
   @override
   State<FaceTestPage> createState() => _FaceTestPageState();
@@ -176,14 +174,14 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     onPressed: () {
                       final FaceTestResult finalResult = state.finalResult!;
                       Navigator.of(context).pushNamed(
-                        ArmTestPage.routeName,
-                        arguments: ArmRoutePayload(
-                          speechAssessment: widget.speechResult.assessment,
+                        SpeechTestPage.routeName,
+                        arguments: SpeechRoutePayload(
                           faceAssessment: FaceAssessment(
                             predictedLabel: finalResult.finalFaceLabel.name,
                             confidence: finalResult.globalAverageConfidence,
                             score: finalResult.globalAverageScore * 100,
-                            controlledFailure: finalResult.finalFaceLabel == FacePredictionLabel.inconclusive,
+                            controlledFailure:
+                                finalResult.finalFaceLabel == FacePredictionLabel.inconclusive,
                             result: finalResult,
                           ),
                         ),
