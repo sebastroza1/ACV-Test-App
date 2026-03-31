@@ -7,7 +7,7 @@ enum FacePredictionLabel { normal, palsy, inconclusive }
 enum FaceRiskSeverity { none, mild, moderate, high }
 
 class FaceCaptureDiagnostic extends Equatable {
-  const FaceCaptureDiagnostic({
+  FaceCaptureDiagnostic({
     required this.stage,
     required this.success,
     required this.message,

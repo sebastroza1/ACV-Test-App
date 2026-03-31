@@ -10,6 +10,7 @@ import 'package:image/image.dart' as img;
 import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
 import '../../../../core/utils/app_config.dart';
+import '../../domain/entities/face_assessment.dart';
 import '../models/feature_spec.dart';
 import '../processors/face_preprocessor.dart';
 import 'face_capture_data_source.dart';
