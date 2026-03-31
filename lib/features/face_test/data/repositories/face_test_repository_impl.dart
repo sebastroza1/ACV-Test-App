@@ -228,14 +228,15 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                   diagnostics: <FaceCaptureDiagnostic>[diagnostic],
                 );
               },
-              failure: (_) {
+              failure: (AppError error) {
                 analysisErrors++;
                 analyzedCount++;
                 final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
                   stage: 'tflite_predict_failed',
                   success: false,
-                  message: 'Falló la inferencia del modelo',
+                  message: error.message,
                   captureIndex: attempts,
+                  extraData: <String, Object?>{'code': error.code},
                 );
                 _progressController.add(
                   FaceCaptureProgress(
@@ -246,7 +247,8 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                     gestureType: request.gestureType,
                     validCount: validItems.length,
                     failedCount: captureErrors + noFaceErrors + analysisErrors,
-                    lastError: 'Falló la inferencia del modelo',
+                    lastError: _humanReadablePredictError(error),
+                    lastTechnicalMessage: '${error.code}: ${error.message}',
                     latestDiagnostic: diagnostic,
                   ),
                 );
@@ -254,14 +256,15 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
               },
             );
           },
-          failure: (_) async {
+          failure: (AppError error) async {
             analysisErrors++;
             analyzedCount++;
             final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
               stage: 'series_frame_rejected',
               success: false,
-              message: 'Falló FaceMesh',
+              message: error.message,
               captureIndex: attempts,
+              extraData: <String, Object?>{'code': error.code},
             );
             _progressController.add(
               FaceCaptureProgress(
@@ -272,7 +275,8 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                 gestureType: request.gestureType,
                 validCount: validItems.length,
                 failedCount: captureErrors + noFaceErrors + analysisErrors,
-                lastError: 'Falló FaceMesh',
+                lastError: error.message,
+                lastTechnicalMessage: '${error.code}: ${error.message}',
                 latestDiagnostic: diagnostic,
               ),
             );
@@ -480,5 +484,14 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       message: 'Error al analizar capturas faciales.',
       code: 'face_analysis_error',
     );
+  }
+
+  String _humanReadablePredictError(AppError error) {
+    return switch (error.code) {
+      'face_tflite_not_loaded' => 'Modelo no cargado. Falta el archivo .tflite en assets/models',
+      'face_invalid_input_dim' => 'Falló la inferencia por dimensión de entrada inválida',
+      'face_inference_failed' => 'Falló la inferencia del modelo',
+      _ => error.message,
+    };
   }
 }
