@@ -51,6 +51,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   FeatureSpec? _cachedSpec;
   List<String>? _cachedLabels;
   Interpreter? _interpreter;
+  static const List<String> _fallbackModelAssetPaths = <String>[
+    'assets/models/palsy_facemesh_mlp_float32.tflite',
+    'assets/models/modelo_mobila_face/palsy_facemesh_mlp_float32.tflite',
+  ];
 
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
@@ -101,10 +105,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
           thresholdUsed: parsed.thresholdUsed,
         ),
       );
-    } on FlutterError {
-      debugPrint('[face_trace][tflite_predict_failed] flutter_error');
-      return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Modelo TFLite no encontrado o no cargado', code: 'face_tflite_not_loaded'),
+    } on FlutterError catch (error) {
+      debugPrint('[face_trace][tflite_predict_failed] flutter_error=$error');
+      return Failure<FacialDroopPrediction>(
+        AppError(message: error.message ?? 'Modelo TFLite no encontrado o no cargado', code: 'face_tflite_not_loaded'),
       );
     } on ArgumentError {
       debugPrint('[face_trace][tflite_predict_failed] arg_error');
@@ -124,12 +128,29 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return _interpreter!;
     }
 
-    try {
-      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath.replaceFirst('assets/', ''));
-      return _interpreter!;
-    } on ArgumentError {
-      throw FlutterError('TFLite model not found at ${_config.modelAssetPath}');
+    final String configured = _config.modelAssetPath;
+    if (configured.toLowerCase().endsWith('.onnx')) {
+      throw FlutterError(
+        'Modelo ONNX configurado ($configured), pero este datasource usa TFLite. '
+        'Exporta el .tflite con modelo_Mobila_Face/export_mobile_model.py',
+      );
     }
+
+    final List<String> candidates = <String>{configured, ..._fallbackModelAssetPaths}.toList(growable: false);
+    final List<String> tried = <String>[];
+    for (final String candidate in candidates) {
+      final String assetKey = candidate.replaceFirst('assets/', '');
+      tried.add(candidate);
+      try {
+        _interpreter = await Interpreter.fromAsset(assetKey);
+        debugPrint('[face_trace][tflite_model_loaded] asset=$candidate');
+        return _interpreter!;
+      } on ArgumentError {
+        continue;
+      }
+    }
+
+    throw FlutterError('No se encontró un modelo TFLite. Rutas intentadas: ${tried.join(', ')}');
   }
 
   Future<FeatureSpec> _loadFeatureSpec() async {
