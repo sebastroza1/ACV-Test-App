@@ -40,7 +40,14 @@ class _FaceTestPageState extends State<FaceTestPage> {
       appBar: AppBar(title: Text(l10n.t('face_title'))),
       body: Padding(
         padding: const EdgeInsets.all(16),
-        child: BlocBuilder<FaceTestBloc, FaceTestState>(
+        child: BlocConsumer<FaceTestBloc, FaceTestState>(
+          listener: (BuildContext context, FaceTestState state) {
+            if (state.lastError != null && state.lastError!.isNotEmpty) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.lastError!)),
+              );
+            }
+          },
           builder: (BuildContext context, FaceTestState state) {
             if (state is FaceLoading || state is FaceInitial) {
               return const Center(child: CircularProgressIndicator());
@@ -131,11 +138,24 @@ class _FaceTestPageState extends State<FaceTestPage> {
                       LinearProgressIndicator(
                         value: state.total == 0 ? 0 : (state.captureProgress.analyzed / state.total).clamp(0, 1),
                       ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Válidas: ${state.validImagesCount} • Fallidas: ${state.failedImagesCount} • '
+                        'Etapa: ${state.captureProgress.message}',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ],
                   ),
                 if (latest != null) ...<Widget>[
                   Text('${l10n.t('face_average_percentage')}: ${_seriesAverageLabel(l10n, latest)}'),
                   Text(_severityLabel(latest.severity), style: Theme.of(context).textTheme.titleMedium),
+                  if (state.lastTechnicalMessage != null)
+                    Text(
+                      'Debug: ${state.lastTechnicalMessage}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                      textAlign: TextAlign.center,
+                    ),
                 ],
                 Expanded(
                   flex: 3,
@@ -148,7 +168,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                         ),
                       if (latest != null) ...<Widget>[
                         _LatestSeriesSummary(l10n: l10n, series: latest),
-                        ...latest.individualResults.map(_buildShotTile),
+                        ...latest.individualResults.map((FaceImageAnalysis item) => _buildShotTile(item)),
                       ],
                       if (state.finalResult != null)
                         Card(
@@ -206,7 +226,11 @@ Widget _buildShotTile(FaceImageAnalysis item) {
   return ListTile(
     dense: true,
     title: Text('Toma ${item.imageIndex}: ${(item.droopScore * 100).toStringAsFixed(1)}% caída facial'),
-    subtitle: Text('Estado: $status • confianza ${(item.confidence * 100).toStringAsFixed(1)}%'),
+    subtitle: Text(
+      'Estado: $status • confianza ${(item.confidence * 100).toStringAsFixed(1)}% • '
+      'focus ${item.focusScore.toStringAsFixed(2)} • lm ${item.landmarkCount} • thr ${item.thresholdUsed.toStringAsFixed(2)}'
+      '${item.errorMessage != null ? ' • error: ${item.errorMessage}' : ''}',
+    ),
   );
 }
 

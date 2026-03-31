@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:camera/camera.dart';
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_result.dart';
@@ -70,6 +71,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
+            validImagesCount: state.validImagesCount,
+            failedImagesCount: state.failedImagesCount,
+            lastError: state.lastError,
+            lastTechnicalMessage: state.lastTechnicalMessage,
+            seriesDiagnostics: state.seriesDiagnostics,
           ),
         );
       },
@@ -87,6 +93,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
+        validImagesCount: state.validImagesCount,
+        failedImagesCount: state.failedImagesCount,
+        lastError: state.lastError,
+        lastTechnicalMessage: state.lastTechnicalMessage,
+        seriesDiagnostics: state.seriesDiagnostics,
       ),
     );
   }
@@ -96,6 +107,18 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       return;
     }
     final FaceCapturingSeries current = state as FaceCapturingSeries;
+    final Map<FaceGestureType, List<FaceCaptureDiagnostic>> diagnostics =
+        Map<FaceGestureType, List<FaceCaptureDiagnostic>>.from(current.seriesDiagnostics);
+    if (event.progress.gestureType != null && event.progress.latestDiagnostic != null) {
+      final List<FaceCaptureDiagnostic> list =
+          List<FaceCaptureDiagnostic>.from(diagnostics[event.progress.gestureType!] ?? const <FaceCaptureDiagnostic>[]);
+      list.add(event.progress.latestDiagnostic!);
+      diagnostics[event.progress.gestureType!] = list;
+    }
+
+    if (event.progress.lastError != null) {
+      debugPrint('[face_ui_error] ${event.progress.lastError}');
+    }
     emit(
       FaceCapturingSeries(
         gestureType: current.gestureType,
@@ -107,6 +130,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: current.finalResult,
         latestSeries: current.latestSeries,
         captureProgress: event.progress,
+        validImagesCount: event.progress.validCount,
+        failedImagesCount: event.progress.failedCount,
+        lastError: event.progress.lastError,
+        lastTechnicalMessage: event.progress.lastTechnicalMessage ?? event.progress.message,
+        seriesDiagnostics: diagnostics,
       ),
     );
   }
@@ -121,6 +149,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
+        validImagesCount: state.validImagesCount,
+        failedImagesCount: state.failedImagesCount,
+        lastError: 'No se detectó un rostro válido en la guía',
+        lastTechnicalMessage: 'preview_not_within_guide',
+        seriesDiagnostics: state.seriesDiagnostics,
       ));
       return;
     }
@@ -136,6 +169,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'iniciando'),
+        validImagesCount: state.validImagesCount,
+        failedImagesCount: state.failedImagesCount,
+        lastError: null,
+        lastTechnicalMessage: 'capture_started',
+        seriesDiagnostics: state.seriesDiagnostics,
       ),
     );
 
@@ -176,6 +214,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             cameraController: _cameraDataSource.cameraListenable.value,
             detectionStatus: state.detectionStatus,
             captureProgress: state.captureProgress,
+            validImagesCount: state.validImagesCount,
+            failedImagesCount: state.failedImagesCount,
+            lastError: state.lastError,
+            lastTechnicalMessage: 'series_summary_built',
+            seriesDiagnostics: state.seriesDiagnostics,
           ),
         );
       },

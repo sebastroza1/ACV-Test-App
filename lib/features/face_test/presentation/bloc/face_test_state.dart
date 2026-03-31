@@ -8,6 +8,11 @@ sealed class FaceTestState extends Equatable {
     this.finalResult,
     this.latestSeries,
     this.captureProgress = const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: ''),
+    this.validImagesCount = 0,
+    this.failedImagesCount = 0,
+    this.lastError,
+    this.lastTechnicalMessage,
+    this.seriesDiagnostics = const <FaceGestureType, List<FaceCaptureDiagnostic>>{},
   });
 
   final CameraController? cameraController;
@@ -16,6 +21,11 @@ sealed class FaceTestState extends Equatable {
   final FaceTestResult? finalResult;
   final FaceSeriesAnalysis? latestSeries;
   final FaceCaptureProgress captureProgress;
+  final int validImagesCount;
+  final int failedImagesCount;
+  final String? lastError;
+  final String? lastTechnicalMessage;
+  final Map<FaceGestureType, List<FaceCaptureDiagnostic>> seriesDiagnostics;
 
   @override
   List<Object?> get props => <Object?>[
@@ -25,6 +35,11 @@ sealed class FaceTestState extends Equatable {
         finalResult,
         latestSeries,
         captureProgress,
+        validImagesCount,
+        failedImagesCount,
+        lastError,
+        lastTechnicalMessage,
+        seriesDiagnostics,
       ];
 }
 
@@ -44,6 +59,11 @@ class FaceCameraReady extends FaceTestState {
     required super.finalResult,
     required super.latestSeries,
     required super.captureProgress,
+    required super.validImagesCount,
+    required super.failedImagesCount,
+    required super.lastError,
+    required super.lastTechnicalMessage,
+    required super.seriesDiagnostics,
   });
 }
 
@@ -55,6 +75,11 @@ class FaceWaitingForFace extends FaceTestState {
     required super.finalResult,
     required super.latestSeries,
     required super.captureProgress,
+    required super.validImagesCount,
+    required super.failedImagesCount,
+    required super.lastError,
+    required super.lastTechnicalMessage,
+    required super.seriesDiagnostics,
   });
 }
 
@@ -69,6 +94,11 @@ class FaceCapturingSeries extends FaceTestState {
     required super.finalResult,
     required super.latestSeries,
     required super.captureProgress,
+    required super.validImagesCount,
+    required super.failedImagesCount,
+    required super.lastError,
+    required super.lastTechnicalMessage,
+    required super.seriesDiagnostics,
   });
 
   final FaceGestureType gestureType;
@@ -86,6 +116,11 @@ class FaceCapturingSeries extends FaceTestState {
         finalResult,
         latestSeries,
         captureProgress,
+        validImagesCount,
+        failedImagesCount,
+        lastError,
+        lastTechnicalMessage,
+        seriesDiagnostics,
       ];
 }
 
@@ -97,6 +132,11 @@ class FaceSeriesCompleted extends FaceTestState {
     required super.cameraController,
     required super.detectionStatus,
     required super.captureProgress,
+    required super.validImagesCount,
+    required super.failedImagesCount,
+    required super.lastError,
+    required super.lastTechnicalMessage,
+    required super.seriesDiagnostics,
   });
 }
 

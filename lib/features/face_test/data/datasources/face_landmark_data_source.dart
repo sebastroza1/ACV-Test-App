@@ -19,11 +19,27 @@ class FaceLandmarkExtractionResult {
     required this.faceDetected,
     required this.landmarksAvailable,
     required this.vector,
+    this.boundingBox,
+    this.cropSize,
+    this.focusScore = 0,
+    this.blurPassed = false,
+    this.landmarkCount = 0,
+    this.vectorLengthValid = false,
+    this.errorMessage,
+    this.diagnostics = const <FaceCaptureDiagnostic>[],
   });
 
   final bool faceDetected;
   final bool landmarksAvailable;
   final List<double> vector;
+  final RectMetrics? boundingBox;
+  final SizeMetrics? cropSize;
+  final double focusScore;
+  final bool blurPassed;
+  final int landmarkCount;
+  final bool vectorLengthValid;
+  final String? errorMessage;
+  final List<FaceCaptureDiagnostic> diagnostics;
 }
 
 abstract class FaceLandmarkDataSource {
@@ -78,7 +94,34 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
   @override
   Future<AppResult<FaceLandmarkExtractionResult>> extractLandmarks(FaceFrame frame) async {
+    final Stopwatch stopwatch = Stopwatch()..start();
+    final List<FaceCaptureDiagnostic> diagnostics = <FaceCaptureDiagnostic>[];
+    void addDiagnostic({
+      required String stage,
+      required bool success,
+      required String message,
+      required Map<String, Object?> extraData,
+    }) {
+      final FaceCaptureDiagnostic diagnostic = FaceCaptureDiagnostic(
+        stage: stage,
+        success: success,
+        message: message,
+        expressionType: FaceGestureType.neutral,
+        captureIndex: 0,
+        elapsedMs: stopwatch.elapsedMilliseconds,
+        extraData: extraData,
+      );
+      diagnostics.add(diagnostic);
+      debugPrint('[face_trace][$stage] success=$success message=$message extra=$extraData');
+    }
+
     if (!frame.hasImageData) {
+      addDiagnostic(
+        stage: 'decode_failed',
+        success: false,
+        message: 'bytes vacíos',
+        extraData: <String, Object?>{},
+      );
       return const Success<FaceLandmarkExtractionResult>(
         FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
       );
@@ -95,21 +138,46 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
+      addDiagnostic(
+        stage: 'decode_failed',
+        success: false,
+        message: 'Error de preprocesamiento de imagen',
+        extraData: <String, Object?>{},
+      );
       return const Failure<FaceLandmarkExtractionResult>(
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
     }
+    final img.Image oriented = _preprocessor.normalizeOrientation(decoded);
+    addDiagnostic(
+      stage: 'decode_success',
+      success: true,
+      message: 'Imagen decodificada y orientada',
+      extraData: <String, Object?>{'width': oriented.width, 'height': oriented.height, 'rotationDegrees': frame.rotationDegrees},
+    );
 
     File? tempFile;
     try {
       tempFile = File('${Directory.systemTemp.path}/face_full_${DateTime.now().microsecondsSinceEpoch}.jpg');
-      await tempFile.writeAsBytes(_preprocessor.encodeJpg(decoded), flush: true);
+      await tempFile.writeAsBytes(_preprocessor.encodeJpg(oriented), flush: true);
       final InputImage fullInput = InputImage.fromFilePath(tempFile.path);
       final List<Face> faces = await _faceDetector.processImage(fullInput);
       if (faces.isEmpty) {
         debugPrint('[face_landmark] no_face_detected');
-        return const Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
+        addDiagnostic(
+          stage: 'no_face_in_still',
+          success: false,
+          message: 'No se detectó rostro en still',
+          extraData: <String, Object?>{},
+        );
+        return Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(
+            faceDetected: false,
+            landmarksAvailable: false,
+            vector: const <double>[],
+            errorMessage: 'No se detectó rostro en la imagen capturada',
+            diagnostics: diagnostics,
+          ),
         );
       }
 
@@ -119,29 +187,92 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         return areaA >= areaB ? a : b;
       });
 
+      addDiagnostic(
+        stage: 'face_detected_still',
+        success: true,
+        message: 'Rostro detectado',
+        extraData: <String, Object?>{
+          'left': largestFace.boundingBox.left,
+          'top': largestFace.boundingBox.top,
+          'width': largestFace.boundingBox.width,
+          'height': largestFace.boundingBox.height,
+        },
+      );
+
       final img.Image? cropped = _preprocessor.cropSquareWithPadding(
-        decoded,
+        oriented,
         x: largestFace.boundingBox.left.floor(),
         y: largestFace.boundingBox.top.floor(),
         width: largestFace.boundingBox.width.floor(),
         height: largestFace.boundingBox.height.floor(),
-        padRatio: 0.40,
+        padRatio: _config.faceCropPaddingRatio,
       );
 
       if (cropped == null) {
         debugPrint('[face_landmark] bad_crop');
-        return const Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
+        addDiagnostic(
+          stage: 'crop_failed',
+          success: false,
+          message: 'No se pudo recortar el rostro',
+          extraData: <String, Object?>{},
+        );
+        return Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(
+            faceDetected: true,
+            landmarksAvailable: false,
+            vector: const <double>[],
+            errorMessage: 'No se pudo recortar el rostro',
+            diagnostics: diagnostics,
+          ),
         );
       }
+      addDiagnostic(
+        stage: 'crop_success',
+        success: true,
+        message: 'Recorte OK',
+        extraData: <String, Object?>{'cropWidth': cropped.width, 'cropHeight': cropped.height},
+      );
 
       final img.Image clahe = _preprocessor.applyClaheLike(cropped);
+      addDiagnostic(
+        stage: 'clahe_success',
+        success: true,
+        message: 'CLAHE-like aplicado',
+        extraData: <String, Object?>{},
+      );
       final img.Image resized = _preprocessor.resize(clahe, spec.imgSize);
+      addDiagnostic(
+        stage: 'resize_success',
+        success: true,
+        message: 'Resize aplicado',
+        extraData: <String, Object?>{'imgSize': spec.imgSize},
+      );
       final double focus = _preprocessor.focusScore(resized);
-      if (focus < 6.5) {
+      addDiagnostic(
+        stage: 'blur_score',
+        success: true,
+        message: 'Focus score calculado',
+        extraData: <String, Object?>{'focusScore': focus, 'minFocus': _config.blurMinFocusScore},
+      );
+      if (focus < _config.blurMinFocusScore) {
         debugPrint('[face_landmark] blurry_frame focus=$focus');
-        return const Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
+        addDiagnostic(
+          stage: 'blur_rejected',
+          success: false,
+          message: 'Imagen borrosa',
+          extraData: <String, Object?>{'focusScore': focus},
+        );
+        return Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(
+            faceDetected: true,
+            landmarksAvailable: false,
+            vector: const <double>[],
+            cropSize: SizeMetrics(width: cropped.width, height: cropped.height),
+            focusScore: focus,
+            blurPassed: false,
+            errorMessage: 'Imagen borrosa',
+            diagnostics: diagnostics,
+          ),
         );
       }
 
@@ -149,21 +280,58 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       await meshFile.writeAsBytes(_preprocessor.encodeJpg(resized), flush: true);
 
       final InputImage meshInput = InputImage.fromFilePath(meshFile.path);
+      addDiagnostic(
+        stage: 'facemesh_started',
+        success: true,
+        message: 'FaceMesh iniciado',
+        extraData: <String, Object?>{},
+      );
       final List<FaceMesh> meshes = await _meshDetector.processImage(meshInput);
       await meshFile.delete();
 
       if (meshes.isEmpty) {
         debugPrint('[face_landmark] no_mesh');
-        return const Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
+        addDiagnostic(
+          stage: 'facemesh_failed',
+          success: false,
+          message: 'Falló FaceMesh',
+          extraData: <String, Object?>{},
+        );
+        return Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(
+            faceDetected: true,
+            landmarksAvailable: false,
+            vector: const <double>[],
+            cropSize: SizeMetrics(width: cropped.width, height: cropped.height),
+            focusScore: focus,
+            blurPassed: true,
+            errorMessage: 'Falló FaceMesh',
+            diagnostics: diagnostics,
+          ),
         );
       }
 
       final List<FaceMeshPoint> points = meshes.first.points;
       if (points.length != _config.expectedLandmarkCount) {
         debugPrint('[face_landmark] invalid_landmark_count=${points.length}');
-        return const Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
+        addDiagnostic(
+          stage: 'landmarks_invalid_count',
+          success: false,
+          message: 'Cantidad de landmarks inválida',
+          extraData: <String, Object?>{'landmarkCount': points.length},
+        );
+        return Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(
+            faceDetected: true,
+            landmarksAvailable: false,
+            vector: const <double>[],
+            cropSize: SizeMetrics(width: cropped.width, height: cropped.height),
+            focusScore: focus,
+            blurPassed: true,
+            landmarkCount: points.length,
+            errorMessage: 'Cantidad de landmarks inválida',
+            diagnostics: diagnostics,
+          ),
         );
       }
 
@@ -177,15 +345,49 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           .toList(growable: false);
 
       if (vector.length != spec.vectorLength) {
+        addDiagnostic(
+          stage: 'vector_invalid_length',
+          success: false,
+          message: 'Vector inválido',
+          extraData: <String, Object?>{'vectorLength': vector.length, 'expected': spec.vectorLength},
+        );
         return const Failure<FaceLandmarkExtractionResult>(
           AppError(message: 'Dimensión de entrada inválida', code: 'face_invalid_input_dim'),
         );
       }
 
+      addDiagnostic(
+        stage: 'normalization_success',
+        success: true,
+        message: 'Vector 1404 listo',
+        extraData: <String, Object?>{'vectorLength': vector.length},
+      );
       return Success<FaceLandmarkExtractionResult>(
-        FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: true, vector: vector),
+        FaceLandmarkExtractionResult(
+          faceDetected: true,
+          landmarksAvailable: true,
+          vector: vector,
+          boundingBox: RectMetrics(
+            left: largestFace.boundingBox.left,
+            top: largestFace.boundingBox.top,
+            width: largestFace.boundingBox.width,
+            height: largestFace.boundingBox.height,
+          ),
+          cropSize: SizeMetrics(width: cropped.width, height: cropped.height),
+          focusScore: focus,
+          blurPassed: true,
+          landmarkCount: points.length,
+          vectorLengthValid: true,
+          diagnostics: diagnostics,
+        ),
       );
     } catch (_) {
+      addDiagnostic(
+        stage: 'facemesh_failed',
+        success: false,
+        message: 'Error al extraer FaceMesh',
+        extraData: <String, Object?>{},
+      );
       return const Failure<FaceLandmarkExtractionResult>(
         AppError(message: 'Error al extraer FaceMesh', code: 'face_mesh_failed'),
       );

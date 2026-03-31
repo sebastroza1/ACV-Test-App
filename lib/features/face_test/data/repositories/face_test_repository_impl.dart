@@ -56,52 +56,139 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     int analysisErrors = 0;
     int capturedCount = 0;
     int analyzedCount = 0;
+    final List<FaceCaptureDiagnostic> seriesDiagnostics = <FaceCaptureDiagnostic>[];
+
+    FaceCaptureDiagnostic buildDiagnostic({
+      required String stage,
+      required bool success,
+      required String message,
+      required int captureIndex,
+      Map<String, Object?> extraData = const <String, Object?>{},
+    }) {
+      final FaceCaptureDiagnostic diagnostic = FaceCaptureDiagnostic(
+        stage: stage,
+        success: success,
+        message: message,
+        expressionType: request.gestureType,
+        captureIndex: captureIndex,
+        elapsedMs: DateTime.now().millisecondsSinceEpoch,
+        extraData: extraData,
+      );
+      seriesDiagnostics.add(diagnostic);
+      debugPrint('[face_trace][$stage] success=$success capture=$captureIndex msg=$message extra=$extraData');
+      return diagnostic;
+    }
 
     while (validItems.length < request.imageCount && attempts < request.maxAttempts) {
       attempts++;
       try {
+        buildDiagnostic(stage: 'capture_started', success: true, message: 'Iniciando captura still', captureIndex: attempts);
         final FaceFrame captured = await cameraDataSource.captureStill();
         if (!captured.hasImageData) {
           captureErrors++;
+          final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+            stage: 'capture_failed',
+            success: false,
+            message: 'Bytes vacíos en captura',
+            captureIndex: attempts,
+          );
           _progressController.add(
-            FaceCaptureProgress(captured: capturedCount, analyzed: analyzedCount, target: request.imageCount, message: 'error_captura'),
+            FaceCaptureProgress(
+              captured: capturedCount,
+              analyzed: analyzedCount,
+              target: request.imageCount,
+              message: 'error_captura',
+              gestureType: request.gestureType,
+              validCount: validItems.length,
+              failedCount: captureErrors + noFaceErrors + analysisErrors,
+              lastError: 'Error de captura',
+              latestDiagnostic: diagnostic,
+            ),
           );
           continue;
         }
+        buildDiagnostic(stage: 'capture_success', success: true, message: 'Captura still exitosa', captureIndex: attempts);
         capturedCount++;
+        final FaceCaptureDiagnostic capturedDiag = buildDiagnostic(
+          stage: 'capture_success',
+          success: true,
+          message: 'Imagen capturada',
+          captureIndex: attempts,
+        );
         _progressController.add(
           FaceCaptureProgress(
             captured: capturedCount,
             analyzed: analyzedCount,
             target: request.imageCount,
             message: 'capturada',
+            gestureType: request.gestureType,
+            validCount: validItems.length,
+            failedCount: captureErrors + noFaceErrors + analysisErrors,
+            latestDiagnostic: capturedDiag,
           ),
         );
         final AppResult<FaceLandmarkExtractionResult> landmarkResult = await landmarkDataSource.extractLandmarks(captured);
 
         final FaceImageAnalysis? analysis = await landmarkResult.when(
           success: (FaceLandmarkExtractionResult landmarks) async {
+            seriesDiagnostics.addAll(
+              landmarks.diagnostics.map(
+                (FaceCaptureDiagnostic item) => FaceCaptureDiagnostic(
+                  stage: item.stage,
+                  success: item.success,
+                  message: item.message,
+                  expressionType: request.gestureType,
+                  captureIndex: attempts,
+                  elapsedMs: item.elapsedMs,
+                  extraData: item.extraData,
+                ),
+              ),
+            );
             if (!landmarks.faceDetected || !landmarks.landmarksAvailable) {
               if (!landmarks.faceDetected) {
                 noFaceErrors++;
                 analyzedCount++;
+                final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+                  stage: 'series_frame_rejected',
+                  success: false,
+                  message: landmarks.errorMessage ?? 'No se detectó rostro en la imagen capturada',
+                  captureIndex: attempts,
+                );
                 _progressController.add(
                   FaceCaptureProgress(
                     captured: capturedCount,
                     analyzed: analyzedCount,
                     target: request.imageCount,
                     message: 'sin_rostro',
+                    gestureType: request.gestureType,
+                    validCount: validItems.length,
+                    failedCount: captureErrors + noFaceErrors + analysisErrors,
+                    lastError: 'No se detectó rostro en la imagen capturada',
+                    lastTechnicalMessage: landmarks.errorMessage,
+                    latestDiagnostic: diagnostic,
                   ),
                 );
               } else {
                 analysisErrors++;
                 analyzedCount++;
+                final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+                  stage: 'series_frame_rejected',
+                  success: false,
+                  message: landmarks.errorMessage ?? 'Frame descartado durante análisis',
+                  captureIndex: attempts,
+                );
                 _progressController.add(
                   FaceCaptureProgress(
                     captured: capturedCount,
                     analyzed: analyzedCount,
                     target: request.imageCount,
                     message: 'descartada',
+                    gestureType: request.gestureType,
+                    validCount: validItems.length,
+                    failedCount: captureErrors + noFaceErrors + analysisErrors,
+                    lastError: landmarks.errorMessage ?? 'Imagen descartada',
+                    lastTechnicalMessage: 'focus=${landmarks.focusScore} landmarks=${landmarks.landmarkCount}',
+                    latestDiagnostic: diagnostic,
                   ),
                 );
               }
@@ -111,26 +198,56 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
             final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(landmarks.vector);
             return predictionResult.when(
               success: (FacialDroopPrediction prediction) {
+                final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+                  stage: 'series_frame_accepted',
+                  success: true,
+                  message: 'Frame aceptado con inferencia',
+                  captureIndex: attempts,
+                  extraData: <String, Object?>{
+                    'droopScore': prediction.droopScore,
+                    'threshold': prediction.thresholdUsed,
+                    'landmarks': landmarks.landmarkCount,
+                  },
+                );
                 return FaceImageAnalysis(
                   imageIndex: validItems.length + 1,
                   gestureType: request.gestureType,
+                  timestamp: DateTime.now(),
                   faceDetected: true,
                   landmarksAvailable: true,
+                  boundingBox: landmarks.boundingBox,
+                  cropSize: landmarks.cropSize,
+                  focusScore: landmarks.focusScore,
+                  blurPassed: landmarks.blurPassed,
+                  landmarkCount: landmarks.landmarkCount,
+                  vectorLengthValid: landmarks.vectorLengthValid,
                   predictedLabel: prediction.label,
                   confidence: prediction.confidence,
                   droopScore: prediction.droopScore,
                   thresholdUsed: prediction.thresholdUsed,
+                  diagnostics: <FaceCaptureDiagnostic>[diagnostic],
                 );
               },
               failure: (_) {
                 analysisErrors++;
                 analyzedCount++;
+                final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+                  stage: 'tflite_predict_failed',
+                  success: false,
+                  message: 'Falló la inferencia del modelo',
+                  captureIndex: attempts,
+                );
                 _progressController.add(
                   FaceCaptureProgress(
                     captured: capturedCount,
                     analyzed: analyzedCount,
                     target: request.imageCount,
                     message: 'error_analisis',
+                    gestureType: request.gestureType,
+                    validCount: validItems.length,
+                    failedCount: captureErrors + noFaceErrors + analysisErrors,
+                    lastError: 'Falló la inferencia del modelo',
+                    latestDiagnostic: diagnostic,
                   ),
                 );
                 return null;
@@ -140,12 +257,23 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
           failure: (_) async {
             analysisErrors++;
             analyzedCount++;
+            final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+              stage: 'series_frame_rejected',
+              success: false,
+              message: 'Falló FaceMesh',
+              captureIndex: attempts,
+            );
             _progressController.add(
               FaceCaptureProgress(
                 captured: capturedCount,
                 analyzed: analyzedCount,
                 target: request.imageCount,
                 message: 'error_analisis',
+                gestureType: request.gestureType,
+                validCount: validItems.length,
+                failedCount: captureErrors + noFaceErrors + analysisErrors,
+                lastError: 'Falló FaceMesh',
+                latestDiagnostic: diagnostic,
               ),
             );
             return null;
@@ -155,12 +283,22 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         if (analysis != null) {
           analyzedCount++;
           validItems.add(analysis);
+          final FaceCaptureDiagnostic diagnostic = buildDiagnostic(
+            stage: 'series_frame_accepted',
+            success: true,
+            message: 'Frame agregado a la serie',
+            captureIndex: attempts,
+          );
           _progressController.add(
             FaceCaptureProgress(
               captured: capturedCount,
               analyzed: analyzedCount,
               target: request.imageCount,
               message: 'analizada',
+              gestureType: request.gestureType,
+              validCount: validItems.length,
+              failedCount: captureErrors + noFaceErrors + analysisErrors,
+              latestDiagnostic: diagnostic,
             ),
           );
           debugPrint('[face_capture] valid_frame=${validItems.length}/${request.imageCount}');
@@ -208,6 +346,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         : avgScore >= config.classifierThreshold
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
+    debugPrint('[face_trace][series_summary_built] gesture=${gestureType.name} valid=${valid.length} score=$avgScore label=${label.name}');
 
     return FaceSeriesAnalysis(
       gestureType: gestureType,
@@ -253,6 +392,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
     final FaceRiskSeverity severity = _severityFromScore(globalScore);
     final bool droopDetected = finalLabel == FacePredictionLabel.palsy;
+    debugPrint('[face_trace][final_result_built] score=$globalScore confidence=$globalConfidence label=${finalLabel.name}');
 
     return Success<FaceTestResult>(
       FaceTestResult(

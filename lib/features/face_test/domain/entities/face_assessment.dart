@@ -6,21 +6,78 @@ enum FacePredictionLabel { normal, palsy, inconclusive }
 
 enum FaceRiskSeverity { none, mild, moderate, high }
 
+class FaceCaptureDiagnostic extends Equatable {
+  const FaceCaptureDiagnostic({
+    required this.stage,
+    required this.success,
+    required this.message,
+    required this.expressionType,
+    required this.captureIndex,
+    required this.elapsedMs,
+    this.extraData = const <String, Object?>{},
+    DateTime? timestamp,
+  }) : timestamp = timestamp ?? DateTime.now();
+
+  final String stage;
+  final bool success;
+  final String message;
+  final FaceGestureType expressionType;
+  final int captureIndex;
+  final int elapsedMs;
+  final DateTime timestamp;
+  final Map<String, Object?> extraData;
+
+  @override
+  List<Object?> get props => <Object?>[
+        stage,
+        success,
+        message,
+        expressionType,
+        captureIndex,
+        elapsedMs,
+        timestamp,
+        extraData,
+      ];
+}
+
 class FaceCaptureProgress extends Equatable {
   const FaceCaptureProgress({
     required this.captured,
     required this.analyzed,
     required this.target,
     required this.message,
+    this.gestureType,
+    this.validCount = 0,
+    this.failedCount = 0,
+    this.lastError,
+    this.lastTechnicalMessage,
+    this.latestDiagnostic,
   });
 
   final int captured;
   final int analyzed;
   final int target;
   final String message;
+  final FaceGestureType? gestureType;
+  final int validCount;
+  final int failedCount;
+  final String? lastError;
+  final String? lastTechnicalMessage;
+  final FaceCaptureDiagnostic? latestDiagnostic;
 
   @override
-  List<Object?> get props => <Object?>[captured, analyzed, target, message];
+  List<Object?> get props => <Object?>[
+        captured,
+        analyzed,
+        target,
+        message,
+        gestureType,
+        validCount,
+        failedCount,
+        lastError,
+        lastTechnicalMessage,
+        latestDiagnostic,
+      ];
 }
 
 class FaceDetectionStatus extends Equatable {
@@ -63,22 +120,40 @@ class FaceImageAnalysis extends Equatable {
   const FaceImageAnalysis({
     required this.imageIndex,
     required this.gestureType,
+    required this.timestamp,
     required this.faceDetected,
     required this.landmarksAvailable,
+    required this.boundingBox,
+    required this.cropSize,
+    required this.focusScore,
+    required this.blurPassed,
+    required this.landmarkCount,
+    required this.vectorLengthValid,
     required this.predictedLabel,
     required this.confidence,
     required this.droopScore,
     required this.thresholdUsed,
+    this.errorMessage,
+    this.diagnostics = const <FaceCaptureDiagnostic>[],
   });
 
   final int imageIndex;
   final FaceGestureType gestureType;
+  final DateTime timestamp;
   final bool faceDetected;
   final bool landmarksAvailable;
+  final RectMetrics? boundingBox;
+  final SizeMetrics? cropSize;
+  final double focusScore;
+  final bool blurPassed;
+  final int landmarkCount;
+  final bool vectorLengthValid;
   final FacePredictionLabel predictedLabel;
   final double confidence;
   final double droopScore;
   final double thresholdUsed;
+  final String? errorMessage;
+  final List<FaceCaptureDiagnostic> diagnostics;
 
   bool get isConclusive => predictedLabel != FacePredictionLabel.inconclusive;
 
@@ -86,13 +161,49 @@ class FaceImageAnalysis extends Equatable {
   List<Object?> get props => <Object?>[
         imageIndex,
         gestureType,
+        timestamp,
         faceDetected,
         landmarksAvailable,
+        boundingBox,
+        cropSize,
+        focusScore,
+        blurPassed,
+        landmarkCount,
+        vectorLengthValid,
         predictedLabel,
         confidence,
         droopScore,
         thresholdUsed,
+        errorMessage,
+        diagnostics,
       ];
+}
+
+class RectMetrics extends Equatable {
+  const RectMetrics({
+    required this.left,
+    required this.top,
+    required this.width,
+    required this.height,
+  });
+
+  final double left;
+  final double top;
+  final double width;
+  final double height;
+
+  @override
+  List<Object?> get props => <Object?>[left, top, width, height];
+}
+
+class SizeMetrics extends Equatable {
+  const SizeMetrics({required this.width, required this.height});
+
+  final int width;
+  final int height;
+
+  @override
+  List<Object?> get props => <Object?>[width, height];
 }
 
 class FaceSeriesAnalysis extends Equatable {

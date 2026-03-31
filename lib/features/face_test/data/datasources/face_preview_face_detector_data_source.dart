@@ -42,6 +42,7 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
   }
 
   Future<void> _onFrame(FacePreviewFrame frame) async {
+    debugPrint('[face_trace][preview_frame_received] size=${frame.previewSize.width}x${frame.previewSize.height}');
     if (_running) {
       return;
     }
@@ -103,6 +104,9 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
           isStable: stable,
           hint: hint,
         ),
+      );
+      debugPrint(
+        '[face_trace][face_detected_preview] detected=true within=${centered && !tooSmall && !tooLarge && !extremeRoll} stable=$stable hint=$hint',
       );
     } catch (_) {
       _controller.add(const FaceDetectionStatus(faceDetected: false, withinGuide: false, hint: 'reintentando detección'));

@@ -66,6 +66,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       return;
     }
 
+    debugPrint('[face_trace][camera_init] start');
     final List<CameraDescription> cameras = await availableCameras();
     final CameraDescription selected = cameras.firstWhere(
       (CameraDescription camera) => camera.lensDirection == CameraLensDirection.front,
@@ -80,6 +81,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     );
 
     await controller.initialize();
+    debugPrint('[face_trace][camera_init] success lens=${selected.lensDirection.name} orientation=${selected.sensorOrientation}');
     _controller = controller;
     _controllerNotifier.value = controller;
     await _startStreaming(controller);
@@ -147,6 +149,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
         rotationDegrees: controller.description.sensorOrientation,
       );
     } catch (_) {
+      debugPrint('[face_trace][capture_failed] exception');
       return const FaceFrame(bytes: <int>[]);
     } finally {
       if (!_streaming && controller.value.isInitialized) {

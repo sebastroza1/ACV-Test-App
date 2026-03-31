@@ -85,12 +85,14 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final List<double> normalized = _config.runInBackgroundIsolate
           ? await compute(_normalizePayload, _NormalizePayload(inputVector: inputVector, mean: spec.mean, std: spec.std))
           : _normalizeVector(inputVector, spec.mean, spec.std);
+      debugPrint('[face_trace][normalization_success] vector=${normalized.length}');
 
       final Interpreter interpreter = await _loadInterpreter();
       final List<List<double>> output = List<List<double>>.generate(1, (_) => <double>[0], growable: false);
       interpreter.run(<List<double>>[normalized], output);
 
       final _ParsedPrediction parsed = _parsePrediction(output.first, labels, spec.classifierThreshold);
+      debugPrint('[face_trace][tflite_predict_success] score=${parsed.droopScore} threshold=${parsed.thresholdUsed}');
       return Success<FacialDroopPrediction>(
         FacialDroopPrediction(
           label: parsed.label,
@@ -100,14 +102,17 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         ),
       );
     } on FlutterError {
+      debugPrint('[face_trace][tflite_predict_failed] flutter_error');
       return const Failure<FacialDroopPrediction>(
         AppError(message: 'Modelo TFLite no encontrado o no cargado', code: 'face_tflite_not_loaded'),
       );
     } on ArgumentError {
+      debugPrint('[face_trace][tflite_predict_failed] arg_error');
       return const Failure<FacialDroopPrediction>(
         AppError(message: 'Error de dimensión de input para TFLite', code: 'face_invalid_input_dim'),
       );
     } catch (_) {
+      debugPrint('[face_trace][tflite_predict_failed] unknown');
       return const Failure<FacialDroopPrediction>(
         AppError(message: 'Facial droop inference failed', code: 'face_inference_failed'),
       );

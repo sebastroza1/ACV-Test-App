@@ -64,6 +64,8 @@ class FaceConfig {
     required this.expectedLandmarkCount,
     required this.expectedVectorLength,
     required this.runInBackgroundIsolate,
+    required this.blurMinFocusScore,
+    required this.faceCropPaddingRatio,
   });
 
   factory FaceConfig.fromJson(Map<String, dynamic> json) => FaceConfig(
@@ -80,6 +82,8 @@ class FaceConfig {
         expectedVectorLength: json['expectedVectorLength'] as int? ?? 1404,
         runInBackgroundIsolate:
             json['runInBackgroundIsolate'] as bool? ?? true,
+        blurMinFocusScore: (json['blurMinFocusScore'] as num? ?? 6.5).toDouble(),
+        faceCropPaddingRatio: (json['faceCropPaddingRatio'] as num? ?? 0.40).toDouble(),
       );
 
   final double classifierThreshold;
@@ -90,6 +94,8 @@ class FaceConfig {
   final int expectedLandmarkCount;
   final int expectedVectorLength;
   final bool runInBackgroundIsolate;
+  final double blurMinFocusScore;
+  final double faceCropPaddingRatio;
 }
 
 class ArmConfig {

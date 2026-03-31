@@ -14,7 +14,9 @@
     "featureSpecAssetPath": "assets/models/feature_spec.json",
     "expectedLandmarkCount": 468,
     "expectedVectorLength": 1404,
-    "runInBackgroundIsolate": true
+    "runInBackgroundIsolate": true,
+    "blurMinFocusScore": 6.5,
+    "faceCropPaddingRatio": 0.4
   },
   "arm": {
     "windowSeconds": 10,
