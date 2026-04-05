@@ -67,7 +67,9 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             minFaceSize: 0.12,
           ),
         ),
-        _meshDetector = FaceMeshDetector(option: FaceMeshDetectorOptions.faceMesh);
+        _meshDetector = FaceMeshDetector(option: FaceMeshDetectorOptions.faceMesh) {
+    debugPrint('[FACE_MESH] face_mesh_initialized');
+  }
 
   final FaceConfig _config;
   final FacePreprocessor _preprocessor;
@@ -87,27 +89,30 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     final FeatureSpec spec;
     try {
       spec = await _loadFeatureSpec();
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_MESH] feature_spec_load_failed error=$error');
       return const Failure<FaceLandmarkExtractionResult>(
-        AppError(message: 'Feature spec inválido o no encontrado', code: 'face_feature_spec_invalid'),
+        AppError(message: 'Error cargando feature_spec.json', code: 'face_feature_spec_invalid'),
       );
     }
 
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
+      debugPrint('[FACE_ERROR][FACE_ANALYSIS] image_preprocessing_failed');
       return const Failure<FaceLandmarkExtractionResult>(
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
     }
 
     File? tempFile;
+    File? meshFile;
     try {
       tempFile = File('${Directory.systemTemp.path}/face_full_${DateTime.now().microsecondsSinceEpoch}.jpg');
       await tempFile.writeAsBytes(_preprocessor.encodeJpg(decoded), flush: true);
       final InputImage fullInput = InputImage.fromFilePath(tempFile.path);
       final List<Face> faces = await _faceDetector.processImage(fullInput);
       if (faces.isEmpty) {
-        debugPrint('[face_landmark] no_face_detected');
+        debugPrint('[FACE_ERROR][FACE_MESH] no_face_detected_in_still');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
         );
@@ -129,31 +134,21 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       );
 
       if (cropped == null) {
-        debugPrint('[face_landmark] bad_crop');
+        debugPrint('[FACE_ERROR][FACE_MESH] crop_failed');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
       }
 
-      final img.Image clahe = _preprocessor.applyClaheLike(cropped);
-      final img.Image resized = _preprocessor.resize(clahe, spec.imgSize);
-      final double focus = _preprocessor.focusScore(resized);
-      if (focus < 6.5) {
-        debugPrint('[face_landmark] blurry_frame focus=$focus');
-        return const Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
-        );
-      }
-
-      final File meshFile = File('${Directory.systemTemp.path}/face_mesh_${DateTime.now().microsecondsSinceEpoch}.jpg');
+      final img.Image resized = _preprocessor.resize(cropped, spec.imgSize);
+      meshFile = File('${Directory.systemTemp.path}/face_mesh_${DateTime.now().microsecondsSinceEpoch}.jpg');
       await meshFile.writeAsBytes(_preprocessor.encodeJpg(resized), flush: true);
 
       final InputImage meshInput = InputImage.fromFilePath(meshFile.path);
       final List<FaceMesh> meshes = await _meshDetector.processImage(meshInput);
-      await meshFile.delete();
 
       if (meshes.isEmpty) {
-        debugPrint('[face_landmark] no_mesh');
+        debugPrint('[FACE_ERROR][FACE_MESH] landmarks_not_detected');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
@@ -161,14 +156,14 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       final List<FaceMeshPoint> points = meshes.first.points;
       if (points.length != _config.expectedLandmarkCount) {
-        debugPrint('[face_landmark] invalid_landmark_count=${points.length}');
+        debugPrint('[FACE_ERROR][FACE_MESH] invalid_landmark_count got=${points.length} expected=${_config.expectedLandmarkCount}');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
       }
 
       final double size = spec.imgSize.toDouble();
-      final List<double> vector = points
+      final List<double> baseVector = points
           .expand((FaceMeshPoint point) => <double>[
                 _normalizeMaybePixel(point.x.toDouble(), size),
                 _normalizeMaybePixel(point.y.toDouble(), size),
@@ -176,20 +171,29 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
               ])
           .toList(growable: false);
 
+      final List<double> vector = baseVector.length == spec.vectorLength
+          ? baseVector
+          : baseVector.take(spec.vectorLength).toList(growable: false);
+
       if (vector.length != spec.vectorLength) {
+        debugPrint('[FACE_ERROR][FACE_ANALYSIS] feature_build_failed got=${vector.length} expected=${spec.vectorLength}');
         return const Failure<FaceLandmarkExtractionResult>(
-          AppError(message: 'Dimensión de entrada inválida', code: 'face_invalid_input_dim'),
+          AppError(message: 'Error construyendo features faciales', code: 'face_invalid_input_dim'),
         );
       }
 
       return Success<FaceLandmarkExtractionResult>(
         FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: true, vector: vector),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_MESH] extract_landmarks_failed error=$error');
       return const Failure<FaceLandmarkExtractionResult>(
-        AppError(message: 'Error al extraer FaceMesh', code: 'face_mesh_failed'),
+        AppError(message: 'Error al extraer landmarks faciales', code: 'face_mesh_failed'),
       );
     } finally {
+      if (meshFile != null && await meshFile.exists()) {
+        await meshFile.delete();
+      }
       if (tempFile != null && await tempFile.exists()) {
         await tempFile.delete();
       }
@@ -213,11 +217,10 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   Future<void> dispose() async {
     await _faceDetector.close();
     await _meshDetector.close();
+    debugPrint('[FACE_MESH] face_mesh_disposed');
   }
 
   double _normalizeMaybePixel(double value, double size) {
-    // train_model.py usa coordenadas normalizadas [0..1] de MediaPipe.
-    // ML Kit puede entregar píxeles o normalizado según plataforma/plugin.
     if (value.abs() <= 1.5) {
       return value;
     }
@@ -225,7 +228,6 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   }
 
   double _normalizeDepth(double value, double size) {
-    // Para z, preservamos escala ya-normalizada cuando corresponde.
     if (value.abs() <= 1.5) {
       return value;
     }

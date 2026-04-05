@@ -37,7 +37,7 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
         label: FacePredictionLabel.normal,
         confidence: 0.86,
         droopScore: 0.22,
-        thresholdUsed: 0.5,
+        thresholdUsed: 0.37,
       ),
     );
   }
@@ -49,35 +49,36 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   final FaceConfig _config;
 
   FeatureSpec? _cachedSpec;
-  List<String>? _cachedLabels;
   Interpreter? _interpreter;
 
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
     final FeatureSpec spec;
-    final List<String> labels;
     try {
       spec = await _loadFeatureSpec();
-      labels = await _loadLabels();
     } on FlutterError {
+      debugPrint('[FACE_ERROR][FACE_MODEL] feature_spec_not_found path=${_config.featureSpecAssetPath}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Spec o labels no encontrados en assets', code: 'face_spec_or_labels_missing'),
+        AppError(message: 'Error cargando feature_spec.json', code: 'face_spec_missing'),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_MODEL] invalid_feature_spec error=$error');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Spec inválido', code: 'face_feature_spec_invalid'),
+        AppError(message: 'Error leyendo configuración del modelo facial', code: 'face_feature_spec_invalid'),
       );
     }
 
     if (!spec.isConsistent) {
+      debugPrint('[FACE_ERROR][FACE_MODEL] inconsistent_feature_spec vector=${spec.vectorLength} mean=${spec.mean.length} std=${spec.std.length}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Feature specification is inconsistent', code: 'face_feature_spec_invalid'),
+        AppError(message: 'feature_spec.json inconsistente', code: 'face_feature_spec_invalid'),
       );
     }
 
     if (inputVector.length != spec.vectorLength) {
+      debugPrint('[FACE_ERROR][FACE_MODEL] invalid_feature_vector got=${inputVector.length} expected=${spec.vectorLength}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Invalid landmark vector length', code: 'face_invalid_vector'),
+        AppError(message: 'Error construyendo features faciales', code: 'face_invalid_vector'),
       );
     }
 
@@ -90,7 +91,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final List<List<double>> output = List<List<double>>.generate(1, (_) => <double>[0], growable: false);
       interpreter.run(<List<double>>[normalized], output);
 
-      final _ParsedPrediction parsed = _parsePrediction(output.first, labels, spec.classifierThreshold);
+      final _ParsedPrediction parsed = _parsePrediction(output.first, spec.classifierThreshold);
+      debugPrint(
+        '[FACE_ANALYSIS][FACE_MODEL] image_score=${parsed.droopScore.toStringAsFixed(4)} threshold=${parsed.thresholdUsed.toStringAsFixed(4)} label=${parsed.label.name}',
+      );
       return Success<FacialDroopPrediction>(
         FacialDroopPrediction(
           label: parsed.label,
@@ -100,16 +104,19 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         ),
       );
     } on FlutterError {
+      debugPrint('[FACE_ERROR][FACE_MODEL] tflite_not_loaded path=${_config.modelAssetPath}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Modelo TFLite no encontrado o no cargado', code: 'face_tflite_not_loaded'),
+        AppError(message: 'Error cargando modelo facial', code: 'face_tflite_not_loaded'),
       );
-    } on ArgumentError {
+    } on ArgumentError catch (error) {
+      debugPrint('[FACE_ERROR][FACE_MODEL] tflite_input_error error=$error');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Error de dimensión de input para TFLite', code: 'face_invalid_input_dim'),
+        AppError(message: 'Error normalizando o dimensionando features', code: 'face_invalid_input_dim'),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_MODEL] inference_failed error=$error');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Facial droop inference failed', code: 'face_inference_failed'),
+        AppError(message: 'Error ejecutando inferencia del modelo facial', code: 'face_inference_failed'),
       );
     }
   }
@@ -119,8 +126,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return _interpreter!;
     }
 
+    debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath}');
     try {
-      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath.replaceFirst('assets/', ''));
+      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
+      debugPrint('[FACE_MODEL] model_loaded_successfully');
       return _interpreter!;
     } on ArgumentError {
       throw FlutterError('TFLite model not found');
@@ -131,25 +140,13 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
+    debugPrint('[FACE_MODEL] loading_feature_spec path=${_config.featureSpecAssetPath}');
     final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
     _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+    debugPrint(
+      '[FACE_MODEL] feature_spec_loaded vector=${_cachedSpec!.vectorLength} threshold=${_cachedSpec!.classifierThreshold.toStringAsFixed(3)}',
+    );
     return _cachedSpec!;
-  }
-
-  Future<List<String>> _loadLabels() async {
-    if (_cachedLabels != null) {
-      return _cachedLabels!;
-    }
-    final String rawLabels = await rootBundle.loadString(_config.labelsAssetPath);
-    _cachedLabels = rawLabels
-        .split('\n')
-        .map((String line) => line.trim())
-        .where((String line) => line.isNotEmpty)
-        .toList(growable: false);
-    if (_cachedLabels!.isEmpty) {
-      throw const FormatException('labels empty');
-    }
-    return _cachedLabels!;
   }
 }
 
@@ -168,23 +165,14 @@ List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<
   );
 }
 
-_ParsedPrediction _parsePrediction(List<double> output, List<String> labels, double classifierThreshold) {
+_ParsedPrediction _parsePrediction(List<double> output, double classifierThreshold) {
   final double raw = output.isEmpty ? 0 : output.first;
   final double droopScore = raw > 1 || raw < 0 ? _sigmoid(raw) : raw;
 
   final bool isPalsy = droopScore >= classifierThreshold;
-  final int normalIdx = labels.indexWhere((String value) => value.toLowerCase() == 'normal');
-  final int palsyIdx = labels.indexWhere((String value) => value.toLowerCase() == 'palsy');
-
-  final FacePredictionLabel label;
-  if (normalIdx != -1 && palsyIdx != -1) {
-    label = isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal;
-  } else {
-    label = isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal;
-  }
 
   return _ParsedPrediction(
-    label: label,
+    label: isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal,
     confidence: droopScore.clamp(0, 1).toDouble(),
     droopScore: droopScore.clamp(0, 1).toDouble(),
     thresholdUsed: classifierThreshold,

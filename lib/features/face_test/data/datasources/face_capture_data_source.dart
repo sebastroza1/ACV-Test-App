@@ -5,6 +5,7 @@ import 'dart:ui' show Size;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class FaceFrame {
   const FaceFrame({
@@ -66,12 +67,20 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       return;
     }
 
+    debugPrint('[FACE_CAMERA] requesting_camera_permission');
+    final PermissionStatus status = await Permission.camera.request();
+    debugPrint('[FACE_CAMERA] camera_permission_status=$status');
+    if (!status.isGranted) {
+      throw CameraException('face_camera_permission_denied', 'Camera permission denied.');
+    }
+
     final List<CameraDescription> cameras = await availableCameras();
     final CameraDescription selected = cameras.firstWhere(
       (CameraDescription camera) => camera.lensDirection == CameraLensDirection.front,
       orElse: () => cameras.first,
     );
 
+    debugPrint('[FACE_CAMERA] initializing_front_camera name=${selected.name}');
     final CameraController controller = CameraController(
       selected,
       ResolutionPreset.medium,
@@ -82,6 +91,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     await controller.initialize();
     _controller = controller;
     _controllerNotifier.value = controller;
+    debugPrint('[FACE_CAMERA] camera_initialized');
     await _startStreaming(controller);
   }
 
@@ -120,6 +130,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
   Future<FaceFrame> captureStill() async {
     final CameraController? controller = _controller;
     if (controller == null) {
+      debugPrint('[FACE_ERROR][FACE_CAMERA] capture_requested_without_controller');
       return const FaceFrame(bytes: <int>[]);
     }
 
@@ -146,13 +157,16 @@ class CameraFaceDataSource implements FaceCameraDataSource {
         height: controller.value.previewSize?.height.toInt(),
         rotationDegrees: controller.description.sensorOrientation,
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_CAMERA] capture_failed error=$error');
       return const FaceFrame(bytes: <int>[]);
     } finally {
       if (!_streaming && controller.value.isInitialized) {
         try {
           await _startStreaming(controller);
-        } catch (_) {}
+        } catch (error) {
+          debugPrint('[FACE_ERROR][FACE_CAMERA] stream_restart_failed error=$error');
+        }
       }
       _capturing = false;
     }
@@ -160,6 +174,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
 
   @override
   Future<void> dispose() async {
+    debugPrint('[FACE_CAMERA] disposing_camera_resources');
     if (_streaming && _controller != null) {
       await _controller!.stopImageStream();
       _streaming = false;
@@ -168,6 +183,7 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     _controller = null;
     _controllerNotifier.value = null;
     await _previewController.close();
+    debugPrint('[FACE_CAMERA] camera_resources_released');
   }
 
   InputImageRotation _rotationFromController(int orientation) {

@@ -38,6 +38,7 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
   @override
   Stream<FaceDetectionStatus> watchFaceDetection() {
     _subscription ??= _cameraDataSource.previewFrames().listen(_onFrame);
+    debugPrint('[FACE_MESH] preview_detector_initialized');
     return _controller.stream;
   }
 
@@ -96,15 +97,20 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
         hint = 'mantén el rostro quieto';
       }
 
+      final bool withinGuide = centered && !tooSmall && !tooLarge && !extremeRoll;
+      if (withinGuide) {
+        debugPrint('[FACE_MESH] preview_face_detected_centered stable=$stable');
+      }
       _controller.add(
         FaceDetectionStatus(
           faceDetected: true,
-          withinGuide: centered && !tooSmall && !tooLarge && !extremeRoll,
+          withinGuide: withinGuide,
           isStable: stable,
           hint: hint,
         ),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_MESH] preview_detection_failed error=$error');
       _controller.add(const FaceDetectionStatus(faceDetected: false, withinGuide: false, hint: 'reintentando detección'));
     } finally {
       _running = false;
@@ -125,6 +131,7 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
 
   @override
   Future<void> dispose() async {
+    debugPrint('[FACE_MESH] disposing_preview_detector');
     await _subscription?.cancel();
     await _detector.close();
     await _controller.close();
