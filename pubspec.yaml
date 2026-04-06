@@ -34,4 +34,4 @@ flutter:
   assets:
     - assets/i18n/
     - assets/config/
-    - assets/models/
+    - artifacts/

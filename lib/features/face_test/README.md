@@ -1,30 +1,14 @@
-# Face Test Module
+# Face Test Pipeline (Facial droop)
 
-Módulo `face_test` implementado con Clean Architecture + BLoC + get_it.
+Pipeline implementado en móvil:
 
-## Pipeline real implementado (fiel al contrato `modelo_Mobila_Face`)
-1. Detección de rostro (ML Kit) y selección de rostro más grande.
-2. Recorte cuadrado con padding 0.40.
-3. CLAHE-like por tiles sobre escala de grises.
-4. Resize a `img_size` desde `feature_spec.json`.
-5. FaceMesh 468 (XYZ completos).
-6. Flatten a 1404 y normalización con `mean/std` del spec.
-7. Inferencia real con TFLite float32.
-8. Interpretación con `labels.txt` y `classifier_threshold` del spec.
+1. Captura de imagen desde cámara frontal.
+2. Preprocesamiento ligero (crop + resize según `img_size`).
+3. Detección de landmarks con ML Kit FaceMesh.
+4. Construcción del vector geométrico.
+5. Carga de `artifacts/feature_spec.json`.
+6. Normalización con `mean` y `std`.
+7. Inferencia con `artifacts/palsy_facemesh_mobile.tflite`.
+8. Score de caída facial y decisión por threshold (`classifier_threshold_mobile` cuando existe).
 
-## Flujo funcional
-- 10 capturas válidas por gesto (`neutral`, `smile`, `angry`).
-- Reintentos automáticos ante fallas de rostro/landmarks.
-- Resultado por imagen, promedio por gesto y consolidado global.
-- Severidad: sin indicios / leve / moderada / alta.
-
-## Modelo móvil
-La app espera `assets/models/palsy_facemesh_mlp_float32.tflite`.
-
-Si aún no existe, exportar desde la raíz del repo con:
-
-```bash
-python modelo_Mobila_Face/export_mobile_model.py
-```
-
-Luego copiar el `.tflite` generado a `assets/models/`.
+Este módulo **no** realiza reconocimiento de identidad ni clasificación de emociones.

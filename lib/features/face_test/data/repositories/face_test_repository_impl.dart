@@ -35,10 +35,12 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
   @override
   Future<AppResult<void>> initializeCamera() async {
     try {
+      debugPrint('[FACE_CAMERA] initializing_face_camera');
       await cameraDataSource.initializeFrontCamera();
       return const Success<void>(null);
-    } catch (_) {
-      return const Failure<void>(AppError(message: 'Unable to initialize face camera', code: 'face_camera_init_failed'));
+    } catch (error) {
+      debugPrint('[FACE_ERROR][FACE_CAMERA] initialize_failed error=$error');
+      return const Failure<void>(AppError(message: 'No fue posible iniciar la cámara facial', code: 'face_camera_init_failed'));
     }
   }
 
@@ -47,70 +49,94 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
   @override
   Future<AppResult<FaceSeriesAnalysis>> captureAndAnalyzeSeries(FaceCaptureRequest request) async {
-    // gestureType representa SOLO la condición de captura (neutral/feliz/enojado).
-    // El modelo siempre predice caída facial (normal/palsy), nunca emoción.
     final List<FaceImageAnalysis> validItems = <FaceImageAnalysis>[];
     int attempts = 0;
     int captureErrors = 0;
     int noFaceErrors = 0;
     int analysisErrors = 0;
+    int pipelineMismatchErrors = 0;
     int capturedCount = 0;
     int analyzedCount = 0;
 
+    debugPrint('[FACE_ANALYSIS] start_capture_series gesture=${request.gestureType.name} target=${request.imageCount}');
+    _progressController.add(
+      FaceCaptureProgress(captured: 0, analyzed: 0, target: request.imageCount, message: 'capture_started'),
+    );
+
     while (validItems.length < request.imageCount && attempts < request.maxAttempts) {
       attempts++;
+      final int remainingAttempts = request.maxAttempts - attempts + 1;
+      final int possibleValid = validItems.length + remainingAttempts;
+      if (possibleValid < request.minValidFrames) {
+        debugPrint('[FACE_ERROR][FACE_ANALYSIS] abort_reason=insufficient_possible_valid attempts=$attempts valid=${validItems.length} remaining=$remainingAttempts');
+        break;
+      }
       try {
         final FaceFrame captured = await cameraDataSource.captureStill();
         if (!captured.hasImageData) {
           captureErrors++;
           _progressController.add(
-            FaceCaptureProgress(captured: capturedCount, analyzed: analyzedCount, target: request.imageCount, message: 'error_captura'),
+            FaceCaptureProgress(captured: capturedCount, analyzed: analyzedCount, target: request.imageCount, message: 'capture_failed'),
           );
           continue;
         }
+
         capturedCount++;
+        debugPrint('[FACE_CAMERA] image_captured index=$capturedCount/${request.imageCount}');
         _progressController.add(
           FaceCaptureProgress(
             captured: capturedCount,
             analyzed: analyzedCount,
             target: request.imageCount,
-            message: 'capturada',
+            message: 'captured_$capturedCount',
+          ),
+        );
+        _progressController.add(
+          FaceCaptureProgress(
+            captured: capturedCount,
+            analyzed: analyzedCount,
+            target: request.imageCount,
+            message: 'analyzing_$capturedCount',
           ),
         );
         final AppResult<FaceLandmarkExtractionResult> landmarkResult = await landmarkDataSource.extractLandmarks(captured);
 
         final FaceImageAnalysis? analysis = await landmarkResult.when(
           success: (FaceLandmarkExtractionResult landmarks) async {
-            if (!landmarks.faceDetected || !landmarks.landmarksAvailable) {
-              if (!landmarks.faceDetected) {
-                noFaceErrors++;
-                analyzedCount++;
-                _progressController.add(
-                  FaceCaptureProgress(
-                    captured: capturedCount,
-                    analyzed: analyzedCount,
-                    target: request.imageCount,
-                    message: 'sin_rostro',
-                  ),
-                );
-              } else {
-                analysisErrors++;
-                analyzedCount++;
-                _progressController.add(
-                  FaceCaptureProgress(
-                    captured: capturedCount,
-                    analyzed: analyzedCount,
-                    target: request.imageCount,
-                    message: 'descartada',
-                  ),
-                );
-              }
+            if (!landmarks.faceDetected) {
+              noFaceErrors++;
+              analyzedCount++;
+              debugPrint('[FACE_ERROR][FACE_MESH] no_face_detected_on_image index=$capturedCount');
+              _progressController.add(
+                FaceCaptureProgress(
+                  captured: capturedCount,
+                  analyzed: analyzedCount,
+                  target: request.imageCount,
+                  message: 'no_face_$capturedCount',
+                ),
+              );
+              return null;
+            }
+
+            if (!landmarks.landmarksAvailable) {
+              analysisErrors++;
+              analyzedCount++;
+              debugPrint('[FACE_ERROR][FACE_MESH] landmarks_missing_on_image index=$capturedCount');
+              _progressController.add(
+                FaceCaptureProgress(
+                  captured: capturedCount,
+                  analyzed: analyzedCount,
+                  target: request.imageCount,
+                  message: 'landmarks_failed_$capturedCount',
+                ),
+              );
               return null;
             }
 
             final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(landmarks.vector);
             return predictionResult.when(
               success: (FacialDroopPrediction prediction) {
+                debugPrint('[FACE_ANALYSIS] score_image_$capturedCount=${prediction.droopScore.toStringAsFixed(4)}');
                 return FaceImageAnalysis(
                   imageIndex: validItems.length + 1,
                   gestureType: request.gestureType,
@@ -122,30 +148,35 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                   thresholdUsed: prediction.thresholdUsed,
                 );
               },
-              failure: (_) {
+              failure: (AppError error) {
                 analysisErrors++;
+                if (error.code == 'face_pipeline_mismatch') {
+                  pipelineMismatchErrors++;
+                }
                 analyzedCount++;
+                debugPrint('[FACE_ERROR][FACE_MODEL] inference_failed index=$capturedCount code=${error.code}');
                 _progressController.add(
                   FaceCaptureProgress(
                     captured: capturedCount,
                     analyzed: analyzedCount,
                     target: request.imageCount,
-                    message: 'error_analisis',
+                    message: 'inference_failed_$capturedCount',
                   ),
                 );
                 return null;
               },
             );
           },
-          failure: (_) async {
+          failure: (AppError error) async {
             analysisErrors++;
             analyzedCount++;
+            debugPrint('[FACE_ERROR][FACE_ANALYSIS] landmark_pipeline_failed index=$capturedCount code=${error.code}');
             _progressController.add(
               FaceCaptureProgress(
                 captured: capturedCount,
                 analyzed: analyzedCount,
                 target: request.imageCount,
-                message: 'error_analisis',
+                message: 'analysis_failed_$capturedCount',
               ),
             );
             return null;
@@ -160,32 +191,33 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
               captured: capturedCount,
               analyzed: analyzedCount,
               target: request.imageCount,
-              message: 'analizada',
+              message: 'analyzed_${analysis.imageIndex}',
             ),
           );
-          debugPrint('[face_capture] valid_frame=${validItems.length}/${request.imageCount}');
         }
       } catch (error) {
-        debugPrint('[face_capture] capture_attempt_error=$error');
+        debugPrint('[FACE_ERROR][FACE_CAMERA] capture_attempt_error=$error');
         captureErrors++;
       }
 
+      debugPrint('[FACE_ANALYSIS] valid_frames_count=${validItems.length} failed_frames_count=${captureErrors + noFaceErrors + analysisErrors} attempts=$attempts/${request.maxAttempts}');
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
     if (validItems.length < request.minValidFrames) {
-      debugPrint('[face_capture] insufficient_valid_frames ${validItems.length}/${request.minValidFrames}');
+      debugPrint('[FACE_ERROR][FACE_ANALYSIS] abort_reason=insufficient_valid_frames ${validItems.length}/${request.minValidFrames} capture=$captureErrors noface=$noFaceErrors analysis=$analysisErrors');
       final AppError failure = _buildCaptureFailure(
         captureErrors: captureErrors,
         noFaceErrors: noFaceErrors,
-        analysisErrors: analysisErrors,
-      );
-      return Failure<FaceSeriesAnalysis>(
-        failure,
-      );
+          analysisErrors: analysisErrors,
+          pipelineMismatchErrors: pipelineMismatchErrors,
+        );
+      return Failure<FaceSeriesAnalysis>(failure);
     }
 
-    return Success<FaceSeriesAnalysis>(_buildSeriesSummary(request.gestureType, validItems, request.imageCount));
+    final FaceSeriesAnalysis summary = _buildSeriesSummary(request.gestureType, validItems, request.imageCount);
+    debugPrint('[FACE_ANALYSIS] block_average gesture=${request.gestureType.name} avg=${summary.averageDroopScore.toStringAsFixed(4)} valid=${summary.validAnalyses}');
+    return Success<FaceSeriesAnalysis>(summary);
   }
 
   FaceSeriesAnalysis _buildSeriesSummary(
@@ -208,6 +240,17 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         : avgScore >= config.classifierThreshold
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
+
+    if (valid.isNotEmpty) {
+      final double minScore = valid.map((FaceImageAnalysis e) => e.droopScore).reduce((double a, double b) => a < b ? a : b);
+      final double maxScore = valid.map((FaceImageAnalysis e) => e.droopScore).reduce((double a, double b) => a > b ? a : b);
+      final bool saturated = minScore >= 0.995;
+      final bool almostFlat = (maxScore - minScore).abs() < 0.005;
+      if (saturated || almostFlat) {
+        debugPrint('[FACE_ERROR] suspicious_score_distribution gesture=${gestureType.name} min=$minScore max=$maxScore count=${valid.length}');
+        debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=suspicious_score_distribution');
+      }
+    }
 
     return FaceSeriesAnalysis(
       gestureType: gestureType,
@@ -254,6 +297,8 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     final FaceRiskSeverity severity = _severityFromScore(globalScore);
     final bool droopDetected = finalLabel == FacePredictionLabel.palsy;
 
+    debugPrint('[FACE_ANALYSIS] final_summary global=${globalScore.toStringAsFixed(4)} label=${finalLabel.name}');
+
     return Success<FaceTestResult>(
       FaceTestResult(
         neutralSeriesResult: neutralSeries,
@@ -272,6 +317,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
 
   @override
   Future<void> disposeCamera() async {
+    debugPrint('[FACE_UI] releasing_face_resources');
     await previewFaceDetectorDataSource.dispose();
     await landmarkDataSource.dispose();
     await cameraDataSource.dispose();
@@ -323,7 +369,14 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     required int captureErrors,
     required int noFaceErrors,
     required int analysisErrors,
+    required int pipelineMismatchErrors,
   }) {
+    if (pipelineMismatchErrors > 0 && pipelineMismatchErrors >= analysisErrors - pipelineMismatchErrors) {
+      return const AppError(
+        message: 'No fue posible analizar correctamente esta captura. Se detectó inconsistencia en el pipeline facial.',
+        code: 'face_pipeline_mismatch',
+      );
+    }
     if (captureErrors >= noFaceErrors && captureErrors >= analysisErrors) {
       return const AppError(
         message: 'Error al capturar imagen. Reintenta enfocando el rostro.',
