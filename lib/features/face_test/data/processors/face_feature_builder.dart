@@ -28,23 +28,36 @@ class FeatureBuildOutput {
 class FaceFeatureBuilder {
   const FaceFeatureBuilder();
   static const int _expectedLandmarkCount = 478;
-  static const int _noseTipIndex = 1;
-  static const int _foreheadIndex = 10;
-  static const int _chinIndex = 152;
+  static const int _leftEyeOuter = 33;
+  static const int _leftEyeInner = 133;
+  static const int _rightEyeInner = 362;
+  static const int _rightEyeOuter = 263;
+  static const int _leftMouth = 61;
+  static const int _rightMouth = 291;
+  static const int _upperLip = 13;
+  static const int _lowerLip = 14;
+  static const int _noseTip = 1;
+  static const int _chin = 152;
+  static const int _forehead = 10;
+  static const int _leftBrowOuter = 70;
+  static const int _rightBrowOuter = 300;
+  static const int _leftCheek = 234;
+  static const int _rightCheek = 454;
+  static const int _leftEyeTop = 159;
+  static const int _leftEyeBottom = 145;
+  static const int _rightEyeTop = 386;
+  static const int _rightEyeBottom = 374;
+  static const int _leftBrowMid = 105;
+  static const int _rightBrowMid = 334;
+  static const int _leftMouthUp = 40;
+  static const int _leftMouthDown = 91;
+  static const int _rightMouthUp = 270;
+  static const int _rightMouthDown = 321;
+  static const int _noseLeft = 98;
+  static const int _noseRight = 327;
+  static const int _jawLeft = 172;
+  static const int _jawRight = 397;
   static const double _epsilon = 1e-6;
-
-  // 45 distancias geométricas usadas por el pipeline mobile compatible.
-  static const List<List<int>> _distancePairs45 = <List<int>>[
-    <int>[33, 263], <int>[133, 362], <int>[159, 386], <int>[145, 374], <int>[70, 300],
-    <int>[63, 293], <int>[105, 334], <int>[66, 296], <int>[55, 285], <int>[46, 276],
-    <int>[50, 280], <int>[52, 282], <int>[61, 291], <int>[40, 270], <int>[39, 269],
-    <int>[37, 267], <int>[0, 17], <int>[13, 14], <int>[78, 308], <int>[95, 324],
-    <int>[88, 318], <int>[178, 402], <int>[87, 317], <int>[84, 314], <int>[181, 405],
-    <int>[146, 375], <int>[91, 321], <int>[172, 397], <int>[136, 365], <int>[150, 379],
-    <int>[149, 378], <int>[127, 356], <int>[234, 454], <int>[58, 288], <int>[93, 323],
-    <int>[132, 361], <int>[152, 10], <int>[2, 152], <int>[4, 94], <int>[5, 195],
-    <int>[61, 13], <int>[291, 14], <int>[159, 145], <int>[386, 374], <int>[468, 473],
-  ];
 
   FeatureBuildOutput buildFeaturesDetailed({
     required List<FaceMeshPoint> points,
@@ -58,17 +71,15 @@ class FaceFeatureBuilder {
     final List<List<double>> landmarksRaw = points
         .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
         .toList(growable: false);
-    final List<List<double>> landmarksNormalized = points
-        .map((FaceMeshPoint p) => _normalizePoint(p, imageSize))
-        .toList(growable: false);
+    final List<_Vec3> normalized478 = normalizeLandmarks(points);
+    final List<List<double>> landmarksNormalized =
+        normalized478.map((final _Vec3 p) => <double>[p.x, p.y, p.z]).toList(growable: false);
 
     if (expectedLength != 1001) {
       throw FaceFeatureBuilderException(
         'Longitud de features no soportada: $expectedLength (solo 1001 para pipeline training-compatible).',
       );
     }
-
-    final List<_Vec3> normalized478 = normalizeLandmarks(points);
 
     final List<double> blockLandmarksXY = <double>[];
     for (final _Vec3 p in normalized478) {
@@ -117,24 +128,6 @@ class FaceFeatureBuilder {
     return _Vec3(x, y, z);
   }
 
-  _Vec3 _normalizedTrainingPoint(FaceMeshPoint point, List<FaceMeshPoint> allPoints) {
-    final _Vec3 nose = _toVec(allPoints[_noseTipIndex]);
-    final _Vec3 forehead = _toVec(allPoints[_foreheadIndex]);
-    final _Vec3 chin = _toVec(allPoints[_chinIndex]);
-
-    final double scale = _distance2D(forehead, chin);
-    if (scale <= _epsilon) {
-      throw const FaceFeatureBuilderException('Escala inválida FOREHEAD-CHIN para normalización.');
-    }
-
-    final _Vec3 current = _toVec(point);
-    return _Vec3(
-      (current.x - nose.x) / scale,
-      (current.y - nose.y) / scale,
-      (current.z - nose.z) / scale,
-    );
-  }
-
   _Vec3 _toVec(FaceMeshPoint p) => _Vec3(p.x.toDouble(), p.y.toDouble(), p.z.toDouble());
 
   double _distance2D(_Vec3 a, _Vec3 b) {
@@ -147,12 +140,19 @@ class FaceFeatureBuilder {
     if (points.length != _expectedLandmarkCount) {
       throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks FaceMesh.');
     }
-    return points.map((FaceMeshPoint p) => _normalizedTrainingPoint(p, points)).toList(growable: false);
+    final List<_Vec3> raw = points.map(_toVec).toList(growable: false);
+    final _Vec3 center = raw[_noseTip];
+    final List<_Vec3> centered = raw
+        .map((final _Vec3 p) => _Vec3(p.x - center.x, p.y - center.y, p.z - center.z))
+        .toList(growable: false);
+    final double scale = _distance2D(centered[_forehead], centered[_chin]) + _epsilon;
+    return centered
+        .map((final _Vec3 p) => _Vec3(p.x / scale, p.y / scale, p.z / scale))
+        .toList(growable: false);
   }
 
   double safeRatio(double numerator, double denominator, {double eps = _epsilon}) {
-    final double den = denominator.abs() < eps ? (denominator.isNegative ? -eps : eps) : denominator;
-    return numerator / den;
+    return numerator / (denominator + eps);
   }
 
   double safeAngleDeg(_Vec3 a, _Vec3 b) {
@@ -164,15 +164,83 @@ class FaceFeatureBuilder {
     if (normalized478.length != _expectedLandmarkCount) {
       throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks normalizados.');
     }
-    final List<double> features = <double>[];
-    for (final List<int> pair in _distancePairs45) {
-      final _Vec3 a = normalized478[pair.first];
-      final _Vec3 b = normalized478[pair.last];
-      final double dx = a.x - b.x;
-      final double dy = a.y - b.y;
-      features.add(math.sqrt((dx * dx) + (dy * dy)));
-    }
-    return features;
+    double dist(int a, int b) => _distance2D(normalized478[a], normalized478[b]);
+    double x(int i) => normalized478[i].x;
+    double y(int i) => normalized478[i].y;
+
+    final double interocular = dist(_leftEyeOuter, _rightEyeOuter);
+    final double mouthWidth = dist(_leftMouth, _rightMouth);
+    final double faceHeight = dist(_forehead, _chin);
+    final double browWidth = dist(_leftBrowOuter, _rightBrowOuter);
+    final double cheekWidth = dist(_leftCheek, _rightCheek);
+    final double jawWidth = dist(_jawLeft, _jawRight);
+    final double noseWidth = dist(_noseLeft, _noseRight);
+
+    final double leftEyeWidth = dist(_leftEyeOuter, _leftEyeInner);
+    final double rightEyeWidth = dist(_rightEyeOuter, _rightEyeInner);
+    final double leftEyeOpen = dist(_leftEyeTop, _leftEyeBottom);
+    final double rightEyeOpen = dist(_rightEyeTop, _rightEyeBottom);
+
+    final double leftMouthOpen = dist(_leftMouthUp, _leftMouthDown);
+    final double rightMouthOpen = dist(_rightMouthUp, _rightMouthDown);
+    final double mouthLineAngle = safeAngleDeg(normalized478[_leftMouth], normalized478[_rightMouth]);
+
+    final double leftMouthToNose = dist(_leftMouth, _noseTip);
+    final double rightMouthToNose = dist(_rightMouth, _noseTip);
+
+    final double leftBrowEye = dist(_leftBrowMid, _leftEyeTop);
+    final double rightBrowEye = dist(_rightBrowMid, _rightEyeTop);
+
+    final double leftCheekJaw = dist(_leftCheek, _jawLeft);
+    final double rightCheekJaw = dist(_rightCheek, _jawRight);
+
+    return <double>[
+      interocular,
+      mouthWidth,
+      faceHeight,
+      browWidth,
+      cheekWidth,
+      jawWidth,
+      noseWidth,
+      (y(_leftMouth) - y(_rightMouth)).abs(),
+      (y(_leftEyeOuter) - y(_rightEyeOuter)).abs(),
+      (y(_leftEyeInner) - y(_rightEyeInner)).abs(),
+      (y(_leftBrowOuter) - y(_rightBrowOuter)).abs(),
+      (y(_leftBrowMid) - y(_rightBrowMid)).abs(),
+      (y(_leftCheek) - y(_rightCheek)).abs(),
+      (x(_leftMouth).abs() - x(_rightMouth).abs()).abs(),
+      (x(_leftEyeOuter).abs() - x(_rightEyeOuter).abs()).abs(),
+      (x(_leftBrowOuter).abs() - x(_rightBrowOuter).abs()).abs(),
+      (x(_leftCheek).abs() - x(_rightCheek).abs()).abs(),
+      (x(_jawLeft).abs() - x(_jawRight).abs()).abs(),
+      leftEyeWidth,
+      rightEyeWidth,
+      (leftEyeWidth - rightEyeWidth).abs(),
+      leftEyeOpen,
+      rightEyeOpen,
+      (leftEyeOpen - rightEyeOpen).abs(),
+      safeRatio(leftEyeOpen, leftEyeWidth),
+      safeRatio(rightEyeOpen, rightEyeWidth),
+      (safeRatio(leftEyeOpen, leftEyeWidth) - safeRatio(rightEyeOpen, rightEyeWidth)).abs(),
+      leftMouthOpen,
+      rightMouthOpen,
+      (leftMouthOpen - rightMouthOpen).abs(),
+      mouthLineAngle,
+      y(_upperLip),
+      y(_lowerLip),
+      (y(_upperLip) - y(_lowerLip)).abs(),
+      leftMouthToNose,
+      rightMouthToNose,
+      (leftMouthToNose - rightMouthToNose).abs(),
+      safeRatio(leftMouthToNose, mouthWidth),
+      safeRatio(rightMouthToNose, mouthWidth),
+      leftBrowEye,
+      rightBrowEye,
+      (leftBrowEye - rightBrowEye).abs(),
+      leftCheekJaw,
+      rightCheekJaw,
+      (leftCheekJaw - rightCheekJaw).abs(),
+    ];
   }
 }
 

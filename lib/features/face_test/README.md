@@ -116,3 +116,17 @@ No hace reconocimiento de identidad ni análisis de emociones.
 4. Revisar logs de normalización (min/max/mean, NaN/Inf, out-of-range).
 5. Validar que `img_size` del spec coincide con el flujo de crop+resize.
 6. Validar que el threshold final usado es el esperado (`classifier_threshold_mobile` vs config).
+
+## Cambio clave aplicado para equivalencia con entrenamiento
+
+Se corrigió el builder para replicar **1:1** la estructura de `symmetry_features(...)`:
+
+- `normalize_landmarks`: centra en `NOSE_TIP` y escala por `||FOREHEAD-CHIN|| + 1e-6`.
+- `safe_ratio`: `a / (b + 1e-6)`.
+- `safe_angle_deg`: `degrees(atan2(dy, dx))`.
+- Vector final exacto:
+  - `ptsn[:, :2].flatten()` = `956`,
+  - `45` geométricas en el mismo orden del script,
+  - total `1001`.
+
+Antes de esta corrección, el bloque geométrico se estaba construyendo con una formulación de distancias no alineada con `symmetry_features(...)`.
