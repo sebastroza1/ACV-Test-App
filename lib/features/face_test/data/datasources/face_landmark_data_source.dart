@@ -129,10 +129,11 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         );
       }
 
-      final List<double> vector = _featureBuilder.buildFeatures(
+      final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
         points: first.points!,
         expectedLength: spec.vectorLength,
       );
+      final List<double> vector = built.vector;
 
       if (vector.length != spec.vectorLength) {
         debugPrint('[FACE_ERROR] feature_build_failed got=${vector.length} expected=${spec.vectorLength}');
@@ -142,7 +143,11 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       }
 
       debugPrint('[FACE_MESH] landmarks_ok');
+      built.blocks.forEach((String name, List<double> values) {
+        debugPrint('[FACE_FEATURES] feature_block=$name length=${values.length} first=${values.take(3).toList()}');
+      });
       debugPrint('[FACE_FEATURES] features_ready length=${vector.length} first=${vector.take(5).toList()}');
+      await _exportDebugFeatureBlocks(built);
 
       return Success<FaceLandmarkExtractionResult>(
         FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: true, vector: vector),
@@ -182,6 +187,28 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     return cropped ?? source;
   }
 
+
+
+  Future<void> _exportDebugFeatureBlocks(FeatureBuildOutput built) async {
+    try {
+      final Directory outDir = Directory('/storage/emulated/0/Download');
+      if (!await outDir.exists()) {
+        return;
+      }
+      final File file = File('${outDir.path}/debug_features.json');
+      final Map<String, dynamic> payload = <String, dynamic>{
+        'timestamp': DateTime.now().toIso8601String(),
+        'landmarks_raw': built.landmarksRaw,
+        'landmarks_normalized': built.landmarksRaw,
+        'feature_blocks': built.blocks,
+        'features_raw': built.vector,
+      };
+      await file.writeAsString(jsonEncode(payload), flush: true);
+      debugPrint('[FACE_FEATURES] exported_feature_blocks path=${file.path}');
+    } catch (error) {
+      debugPrint('[FACE_ERROR] export_feature_blocks_failed error=$error');
+    }
+  }
 
   Future<void> _exportDebugImage(List<int> imageBytes) async {
     try {

@@ -11,10 +11,17 @@ class FaceFeatureBuilderException implements Exception {
   String toString() => message;
 }
 
+class FeatureBuildOutput {
+  const FeatureBuildOutput({required this.vector, required this.blocks, required this.landmarksRaw});
+
+  final List<double> vector;
+  final Map<String, List<double>> blocks;
+  final List<List<double>> landmarksRaw;
+}
+
 class FaceFeatureBuilder {
   const FaceFeatureBuilder();
 
-  // Pares simétricos izquierda/derecha en FaceMesh para rasgos faciales.
   static const List<List<int>> _symmetryPairs = <List<int>>[
     <int>[33, 263],
     <int>[133, 362],
@@ -50,7 +57,7 @@ class FaceFeatureBuilder {
     <int>[149, 378],
   ];
 
-  List<double> buildFeatures({
+  FeatureBuildOutput buildFeaturesDetailed({
     required List<FaceMeshPoint> points,
     required int expectedLength,
   }) {
@@ -58,12 +65,23 @@ class FaceFeatureBuilder {
       throw const FaceFeatureBuilderException('Se esperaban 468 landmarks FaceMesh.');
     }
 
+    final List<List<double>> landmarksRaw = points
+        .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
+        .toList(growable: false);
+
     if (expectedLength == 1404) {
-      return points
+      final List<double> vector = points
           .expand(
             (FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()],
           )
           .toList(growable: false);
+      return FeatureBuildOutput(
+        vector: vector,
+        blocks: <String, List<double>>{
+          'legacy_xyz': vector,
+        },
+        landmarksRaw: landmarksRaw,
+      );
     }
 
     if (expectedLength != 1001) {
@@ -72,36 +90,50 @@ class FaceFeatureBuilder {
       );
     }
 
-    final List<double> features = <double>[];
-
-    // 936 = 468 * 2: coordenadas x/y crudas de FaceMesh (escala normalizada MP).
+    final List<double> blockLandmarksXY = <double>[];
     for (final FaceMeshPoint point in points) {
       final _Vec3 p = _vec(point);
-      features
+      blockLandmarksXY
         ..add(p.x)
         ..add(p.y);
     }
 
-    // 64 + 1 = 65 features geométricas de asimetría para llegar a 1001.
+    final List<double> blockAsymmetry = <double>[];
     for (final List<int> pair in _symmetryPairs) {
       final _Vec3 left = _vec(points[pair.first]);
       final _Vec3 right = _vec(points[pair.last]);
-      features
+      blockAsymmetry
         ..add((left.y - right.y).abs())
         ..add((left.z - right.z).abs());
     }
 
     final _Vec3 mouthLeft = _vec(points[61]);
     final _Vec3 mouthRight = _vec(points[291]);
-    features.add(math.atan2(mouthRight.y - mouthLeft.y, mouthRight.x - mouthLeft.x));
+    final List<double> blockMouthAngle = <double>[
+      math.atan2(mouthRight.y - mouthLeft.y, mouthRight.x - mouthLeft.x),
+    ];
 
-    if (features.length != expectedLength) {
+    final List<double> vector = <double>[
+      ...blockLandmarksXY,
+      ...blockAsymmetry,
+      ...blockMouthAngle,
+    ];
+
+    if (vector.length != expectedLength) {
       throw FaceFeatureBuilderException(
-        'Longitud de features generada inválida: ${features.length}, esperada: $expectedLength.',
+        'Longitud de features generada inválida: ${vector.length}, esperada: $expectedLength.',
       );
     }
 
-    return features;
+    return FeatureBuildOutput(
+      vector: vector,
+      blocks: <String, List<double>>{
+        'landmarks_xy': blockLandmarksXY,
+        'symmetry_yz': blockAsymmetry,
+        'mouth_angle': blockMouthAngle,
+      },
+      landmarksRaw: landmarksRaw,
+    );
   }
 
   _Vec3 _vec(FaceMeshPoint p) => _Vec3(p.x.toDouble(), p.y.toDouble(), p.z.toDouble());
@@ -113,5 +145,4 @@ class _Vec3 {
   final double x;
   final double y;
   final double z;
-
 }

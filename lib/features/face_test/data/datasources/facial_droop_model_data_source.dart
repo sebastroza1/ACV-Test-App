@@ -103,9 +103,18 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final _Stats normalizedStats = _stats(normalized);
       debugPrint('[FACE_NORMALIZATION] normalized_vector_stats min=${normalizedStats.min.toStringAsFixed(4)} max=${normalizedStats.max.toStringAsFixed(4)} mean=${normalizedStats.mean.toStringAsFixed(4)}');
 
+      final bool severeMismatch = normalizedStats.max.abs() > 30 || normalizedStats.min.abs() > 30;
       if (normalizedStats.max > 20 || normalizedStats.min < -20) {
         debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
         debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_out_of_range');
+      }
+      if (severeMismatch) {
+        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=true');
+        return const Failure<FacialDroopPrediction>(
+          AppError(message: 'Pipeline de features inválido (input fuera de distribución).', code: 'face_pipeline_mismatch'),
+        );
+      } else {
+        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=false');
       }
 
       final Interpreter interpreter = await _loadInterpreter();
@@ -181,16 +190,23 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         return;
       }
       final File file = File('${outDir.path}/debug_features.json');
-      await file.writeAsString(
-        jsonEncode(<String, dynamic>{
-          'timestamp': DateTime.now().toIso8601String(),
-          'features_raw': featuresRaw,
-          'features_normalized': featuresNormalized,
-          'output_raw': outputRaw,
-          'final_score': finalScore,
-        }),
-        flush: true,
-      );
+      Map<String, dynamic> payload = <String, dynamic>{};
+      if (await file.exists()) {
+        final String existing = await file.readAsString();
+        if (existing.trim().isNotEmpty) {
+          payload = jsonDecode(existing) as Map<String, dynamic>;
+        }
+      }
+      payload.addAll(<String, dynamic>{
+        'timestamp': DateTime.now().toIso8601String(),
+        'features_raw': featuresRaw,
+        'features_normalized': featuresNormalized,
+        'features_raw_stats': _stats(featuresRaw).toJson(),
+        'features_normalized_stats': _stats(featuresNormalized).toJson(),
+        'output_raw_tensor': outputRaw,
+        'final_score': finalScore,
+      });
+      await file.writeAsString(jsonEncode(payload), flush: true);
       debugPrint('[FACE_FEATURES] exported_debug_features path=${file.path}');
     } catch (error) {
       debugPrint('[FACE_ERROR] export_debug_features_failed error=$error');
@@ -366,4 +382,6 @@ class _Stats {
   final double min;
   final double max;
   final double mean;
+
+  Map<String, double> toJson() => <String, double>{'min': min, 'max': max, 'mean': mean};
 }

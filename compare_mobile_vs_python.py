@@ -1,13 +1,5 @@
 #!/usr/bin/env python3
-"""Diagnóstico cruzado Flutter vs Python para pipeline Face.
-
-Uso:
-  python compare_mobile_vs_python.py \
-    --debug-json /storage/emulated/0/Download/debug_features.json \
-    --image /storage/emulated/0/Download/debug_face_image.jpg \
-    --spec artifacts/feature_spec.json \
-    --model artifacts/palsy_facemesh_mobile.tflite
-"""
+"""Diagnóstico cruzado Flutter vs Python para pipeline Face."""
 
 from __future__ import annotations
 
@@ -15,7 +7,7 @@ import argparse
 import json
 import math
 from pathlib import Path
-from typing import Iterable, List, Tuple
+from typing import Dict, Iterable, List, Tuple
 
 import numpy as np
 
@@ -48,43 +40,41 @@ SYMMETRY_PAIRS = [
 ]
 
 
-def stats(values: Iterable[float]) -> Tuple[float, float, float]:
-    arr = np.array(list(values), dtype=np.float64)
-    return float(arr.min()), float(arr.max()), float(arr.mean())
-
-
-def build_features_from_landmarks(points_xyz: np.ndarray, expected_length: int) -> np.ndarray:
+def build_feature_blocks(points_xyz: np.ndarray, expected_length: int) -> Tuple[Dict[str, np.ndarray], np.ndarray]:
     if points_xyz.shape != (468, 3):
         raise ValueError(f"Landmarks inválidos: {points_xyz.shape}, esperado (468,3)")
 
     if expected_length == 1404:
-        return points_xyz.flatten().astype(np.float32)
+        vec = points_xyz.flatten().astype(np.float32)
+        return {'legacy_xyz': vec}, vec
 
     if expected_length != 1001:
         raise ValueError(f"Longitud no soportada: {expected_length}")
 
-    features: List[float] = []
-
-    # 936 = 468*2 coordenadas x/y crudas de FaceMesh.
     xy = np.empty((468 * 2,), dtype=np.float32)
     xy[0::2] = points_xyz[:, 0]
     xy[1::2] = points_xyz[:, 1]
-    features = xy.tolist()
 
+    asym: List[float] = []
     for left, right in SYMMETRY_PAIRS:
         l = points_xyz[left]
         r = points_xyz[right]
-        features.append(abs(float(l[1] - r[1])))
-        features.append(abs(float(l[2] - r[2])))
+        asym.append(abs(float(l[1] - r[1])))
+        asym.append(abs(float(l[2] - r[2])))
 
     mouth_left = points_xyz[61]
     mouth_right = points_xyz[291]
-    features.append(float(math.atan2(mouth_right[1] - mouth_left[1], mouth_right[0] - mouth_left[0])))
+    mouth = np.array([float(math.atan2(mouth_right[1] - mouth_left[1], mouth_right[0] - mouth_left[0]))], dtype=np.float32)
 
-    if len(features) != expected_length:
-        raise ValueError(f"Feature length inválida: {len(features)} != {expected_length}")
-
-    return np.array(features, dtype=np.float32)
+    blocks = {
+        'landmarks_xy': xy.astype(np.float32),
+        'symmetry_yz': np.array(asym, dtype=np.float32),
+        'mouth_angle': mouth,
+    }
+    vector = np.concatenate([blocks['landmarks_xy'], blocks['symmetry_yz'], blocks['mouth_angle']]).astype(np.float32)
+    if vector.shape[0] != expected_length:
+        raise ValueError(f"Feature length inválida: {vector.shape[0]} != {expected_length}")
+    return blocks, vector
 
 
 def extract_landmarks_with_mediapipe(image_path: Path, img_size: int) -> np.ndarray:
@@ -114,8 +104,7 @@ def extract_landmarks_with_mediapipe(image_path: Path, img_size: int) -> np.ndar
     if len(lm) != 468:
         raise RuntimeError(f"Landmark count inválido: {len(lm)}")
 
-    points = np.array([[p.x, p.y, p.z] for p in lm], dtype=np.float32)
-    return points
+    return np.array([[p.x, p.y, p.z] for p in lm], dtype=np.float32)
 
 
 def normalize(features: np.ndarray, mean: np.ndarray, std: np.ndarray) -> np.ndarray:
@@ -138,8 +127,7 @@ def run_tflite(interpreter, vector: np.ndarray) -> np.ndarray:
     output_details = interpreter.get_output_details()[0]
     interpreter.set_tensor(input_details['index'], vector[np.newaxis, :].astype(np.float32))
     interpreter.invoke()
-    out = interpreter.get_tensor(output_details['index'])
-    return np.array(out, dtype=np.float32).reshape(-1)
+    return np.array(interpreter.get_tensor(output_details['index']), dtype=np.float32).reshape(-1)
 
 
 def main():
@@ -150,7 +138,7 @@ def main():
     parser.add_argument('--model', default='artifacts/palsy_facemesh_mobile.tflite')
     args = parser.parse_args()
 
-    debug_json = json.loads(Path(args.debug_json).read_text(encoding='utf-8'))
+    flutter = json.loads(Path(args.debug_json).read_text(encoding='utf-8'))
     spec = json.loads(Path(args.spec).read_text(encoding='utf-8'))
 
     feature_dim = int(spec['feature_dim'])
@@ -158,36 +146,45 @@ def main():
     std = np.array(spec['std'], dtype=np.float32)
     img_size = int(spec.get('img_size', 256))
 
-    flutter_raw = np.array(debug_json['features_raw'], dtype=np.float32)
-    flutter_norm = np.array(debug_json['features_normalized'], dtype=np.float32)
+    flutter_raw = np.array(flutter['features_raw'], dtype=np.float32)
+    flutter_norm = np.array(flutter['features_normalized'], dtype=np.float32)
+    flutter_blocks = {k: np.array(v, dtype=np.float32) for k, v in flutter.get('feature_blocks', {}).items()}
 
     points = extract_landmarks_with_mediapipe(Path(args.image), img_size)
-    python_raw = build_features_from_landmarks(points, feature_dim)
+    py_blocks, python_raw = build_feature_blocks(points, feature_dim)
     python_norm = normalize(python_raw, mean, std)
 
     diff_mean_raw, diff_max_raw, corr_raw = compare_vectors(python_raw, flutter_raw)
     diff_mean_norm, diff_max_norm, corr_norm = compare_vectors(python_norm, flutter_norm)
+    print('[FACE_COMPARE] python_vs_flutter_diff_mean=', diff_mean_norm)
+    print('[FACE_COMPARE] python_vs_flutter_diff_max=', diff_max_norm)
+    print('[FACE_COMPARE] python_vs_flutter_corr=', corr_norm)
 
-    print('[FACE_COMPARE] python_vs_flutter_diff_mean_raw =', diff_mean_raw)
-    print('[FACE_COMPARE] python_vs_flutter_diff_max_raw  =', diff_max_raw)
-    print('[FACE_COMPARE] python_vs_flutter_corr_raw      =', corr_raw)
-    print('[FACE_COMPARE] python_vs_flutter_diff_mean_norm=', diff_mean_norm)
-    print('[FACE_COMPARE] python_vs_flutter_diff_max_norm =', diff_max_norm)
-    print('[FACE_COMPARE] python_vs_flutter_corr_norm     =', corr_norm)
+    mismatch_block = None
+    for name, py_block in py_blocks.items():
+        fl_block = flutter_blocks.get(name)
+        if fl_block is None:
+            print(f'[FACE_COMPARE] python_vs_flutter_block_diff block={name} status=missing_in_flutter')
+            mismatch_block = mismatch_block or name
+            continue
+        b_mean, b_max, b_corr = compare_vectors(py_block, fl_block)
+        print(f'[FACE_COMPARE] python_vs_flutter_block_diff block={name} diff_mean={b_mean} diff_max={b_max} corr={b_corr}')
+        if mismatch_block is None and b_max > 1e-3:
+            mismatch_block = name
 
     intr = _load_tflite_interpreter(args.model)
     out_py = run_tflite(intr, python_norm)
     out_fl = run_tflite(intr, flutter_norm)
 
-    print('[FACE_MODEL] output_python_features =', out_py.tolist())
-    print('[FACE_MODEL] output_flutter_features =', out_fl.tolist())
+    print('[FACE_MODEL] output_python_features=', out_py.tolist())
+    print('[FACE_MODEL] output_flutter_features=', out_fl.tolist())
 
-    if np.allclose(out_py, out_fl, atol=1e-5) and np.allclose(out_py, np.ones_like(out_py), atol=1e-3):
-        print('DIAGNOSIS: posible problema de modelo/export (salida saturada en ambos casos).')
-    elif not np.allclose(out_py, out_fl, atol=1e-3):
-        print('DIAGNOSIS: posible mismatch de pipeline móvil (features distintas).')
+    if mismatch_block is not None or diff_max_norm > 1e-3:
+        print(f'CONCLUSION=PIPELINE_MISMATCH first_block={mismatch_block}')
+    elif np.allclose(out_py, np.ones_like(out_py), atol=1e-3) and np.allclose(out_fl, np.ones_like(out_fl), atol=1e-3):
+        print('CONCLUSION=MODEL_EXPORT_MISMATCH')
     else:
-        print('DIAGNOSIS: modelo y pipeline parecen consistentes en esta muestra.')
+        print('CONCLUSION=MATCH_OK')
 
 
 if __name__ == '__main__':
