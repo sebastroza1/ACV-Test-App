@@ -63,12 +63,13 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     );
 
     while (validItems.length < request.imageCount && attempts < request.maxAttempts) {
-      if ((captureErrors + noFaceErrors + analysisErrors) > config.maxImageFailuresPerBlock) {
-        debugPrint('[FACE_ERROR][FACE_ANALYSIS] too_many_failures aborting_block failures=${captureErrors + noFaceErrors + analysisErrors}');
+      attempts++;
+      final int remainingAttempts = request.maxAttempts - attempts + 1;
+      final int possibleValid = validItems.length + remainingAttempts;
+      if (possibleValid < request.minValidFrames) {
+        debugPrint('[FACE_ERROR][FACE_ANALYSIS] abort_reason=insufficient_possible_valid attempts=$attempts valid=${validItems.length} remaining=$remainingAttempts');
         break;
       }
-
-      attempts++;
       try {
         final FaceFrame captured = await cameraDataSource.captureStill();
         if (!captured.hasImageData) {
@@ -87,6 +88,14 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
             analyzed: analyzedCount,
             target: request.imageCount,
             message: 'captured_$capturedCount',
+          ),
+        );
+        _progressController.add(
+          FaceCaptureProgress(
+            captured: capturedCount,
+            analyzed: analyzedCount,
+            target: request.imageCount,
+            message: 'analyzing_$capturedCount',
           ),
         );
         final AppResult<FaceLandmarkExtractionResult> landmarkResult = await landmarkDataSource.extractLandmarks(captured);
@@ -187,11 +196,12 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         captureErrors++;
       }
 
+      debugPrint('[FACE_ANALYSIS] valid_frames_count=${validItems.length} failed_frames_count=${captureErrors + noFaceErrors + analysisErrors} attempts=$attempts/${request.maxAttempts}');
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
     if (validItems.length < request.minValidFrames) {
-      debugPrint('[FACE_ERROR][FACE_ANALYSIS] insufficient_valid_frames ${validItems.length}/${request.minValidFrames}');
+      debugPrint('[FACE_ERROR][FACE_ANALYSIS] abort_reason=insufficient_valid_frames ${validItems.length}/${request.minValidFrames} capture=$captureErrors noface=$noFaceErrors analysis=$analysisErrors');
       final AppError failure = _buildCaptureFailure(
         captureErrors: captureErrors,
         noFaceErrors: noFaceErrors,
@@ -354,12 +364,6 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     required int noFaceErrors,
     required int analysisErrors,
   }) {
-    if ((captureErrors + noFaceErrors + analysisErrors) > config.maxImageFailuresPerBlock) {
-      return const AppError(
-        message: 'Se abortó el bloque por demasiados errores de captura/análisis.',
-        code: 'face_too_many_failures',
-      );
-    }
     if (captureErrors >= noFaceErrors && captureErrors >= analysisErrors) {
       return const AppError(
         message: 'Error al capturar imagen. Reintenta enfocando el rostro.',

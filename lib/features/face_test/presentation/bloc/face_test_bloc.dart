@@ -127,7 +127,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     }
 
     final FaceDetectionStatus status = state.detectionStatus;
-    if (!status.faceDetected || !status.withinGuide) {
+    if (!status.faceDetected || !status.withinGuide || !status.isStable) {
       debugPrint('[FACE_UI] capture_blocked_face_not_centered');
       emit(FaceWaitingForFace(
         cameraController: _cameraDataSource.cameraListenable.value,
@@ -158,6 +158,8 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     final FaceCaptureRequest activeRequest = FaceCaptureRequest(
       gestureType: type,
       imageCount: 10,
+      maxAttempts: 18,
+      minValidFrames: 8,
     );
 
     final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(activeRequest);

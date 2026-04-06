@@ -252,6 +252,10 @@ class _FaceTestPageState extends State<FaceTestPage> {
       final String index = raw.split('_').last;
       return l10n.t('face_feedback_image_captured').replaceFirst('{index}', index);
     }
+    if (raw.startsWith('analyzing_')) {
+      final String index = raw.split('_').last;
+      return l10n.t('face_feedback_analyzing').replaceFirst('{index}', index);
+    }
     if (raw.startsWith('capture_failed')) {
       return l10n.t('face_feedback_capture_failed');
     }

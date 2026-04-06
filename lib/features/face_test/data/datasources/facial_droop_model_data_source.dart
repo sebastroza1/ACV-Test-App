@@ -102,8 +102,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         );
       }
 
-      final List<double> rawOutput = List<double>.filled(outputElements, 0);
-      interpreter.run(<List<double>>[normalized], rawOutput);
+      final Object modelOutput = _buildOutputContainer(outputShape);
+      interpreter.run(<List<double>>[normalized], modelOutput);
+      final List<double> rawOutput = _flattenOutput(modelOutput);
+      debugPrint('[FACE_OUTPUT] inference_score_raw=$rawOutput');
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
@@ -112,7 +114,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       );
 
       debugPrint(
-        '[FACE_OUTPUT] raw=$rawOutput score=${parsed.droopScore.toStringAsFixed(4)} threshold=${parsed.thresholdUsed.toStringAsFixed(4)} label=${parsed.label.name}',
+        '[FACE_OUTPUT] inference_score_final=${parsed.droopScore.toStringAsFixed(4)} threshold=${parsed.thresholdUsed.toStringAsFixed(4)} label=${parsed.label.name}',
       );
 
       return Success<FacialDroopPrediction>(
@@ -168,6 +170,30 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     );
     return _cachedSpec!;
   }
+}
+
+
+Object _buildOutputContainer(List<int> shape) {
+  if (shape.length == 2 && shape[0] == 1 && shape[1] == 1) {
+    return List<List<double>>.generate(1, (_) => List<double>.filled(1, 0), growable: false);
+  }
+  if (shape.length == 2 && shape[0] == 1) {
+    return List<List<double>>.generate(1, (_) => List<double>.filled(shape[1], 0), growable: false);
+  }
+  if (shape.length == 1) {
+    return List<double>.filled(shape[0], 0);
+  }
+  throw FormatException('unsupported output shape: $shape');
+}
+
+List<double> _flattenOutput(Object output) {
+  if (output is List<double>) {
+    return output;
+  }
+  if (output is List<List<double>>) {
+    return output.expand((List<double> row) => row).toList(growable: false);
+  }
+  throw const FormatException('unsupported output object type');
 }
 
 List<double> _normalizePayload(_NormalizePayload payload) {

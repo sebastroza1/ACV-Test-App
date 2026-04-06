@@ -7,6 +7,7 @@ import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 
 import '../../domain/entities/face_assessment.dart';
 import 'face_capture_data_source.dart';
+import 'face_preview_context.dart';
 
 abstract class FacePreviewFaceDetectorDataSource {
   Stream<FaceDetectionStatus> watchFaceDetection();
@@ -15,8 +16,9 @@ abstract class FacePreviewFaceDetectorDataSource {
 }
 
 class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorDataSource {
-  MlKitFacePreviewFaceDetectorDataSource({required FaceCameraDataSource cameraDataSource})
+  MlKitFacePreviewFaceDetectorDataSource({required FaceCameraDataSource cameraDataSource, required FacePreviewContext previewContext})
       : _cameraDataSource = cameraDataSource,
+        _previewContext = previewContext,
         _detector = FaceDetector(
           options: FaceDetectorOptions(
             performanceMode: FaceDetectorMode.fast,
@@ -28,6 +30,7 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
         );
 
   final FaceCameraDataSource _cameraDataSource;
+  final FacePreviewContext _previewContext;
   final FaceDetector _detector;
   final StreamController<FaceDetectionStatus> _controller = StreamController<FaceDetectionStatus>.broadcast();
 
@@ -50,12 +53,14 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
     try {
       final InputImage? inputImage = createInputImageFromPreviewFrame(frame);
       if (inputImage == null) {
+        _previewContext.clear();
         _controller.add(const FaceDetectionStatus(faceDetected: false, withinGuide: false, hint: 'acerca el rostro'));
         return;
       }
       final List<Face> faces = await _detector.processImage(inputImage);
       if (faces.isEmpty) {
         _recentBoxes.clear();
+        _previewContext.clear();
         _controller.add(const FaceDetectionStatus(faceDetected: false, withinGuide: false, hint: 'acerca el rostro'));
         return;
       }
@@ -98,6 +103,15 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
       }
 
       final bool withinGuide = centered && !tooSmall && !tooLarge && !extremeRoll;
+      _previewContext.update(
+        normalizedFaceRect: Rect.fromLTWH(
+          (box.left / imageSize.width).clamp(0, 1).toDouble(),
+          (box.top / imageSize.height).clamp(0, 1).toDouble(),
+          (box.width / imageSize.width).clamp(0, 1).toDouble(),
+          (box.height / imageSize.height).clamp(0, 1).toDouble(),
+        ),
+        stable: stable,
+      );
       if (withinGuide) {
         debugPrint('[FACE_MESH] preview_face_detected_centered stable=$stable');
       }
@@ -111,6 +125,7 @@ class MlKitFacePreviewFaceDetectorDataSource implements FacePreviewFaceDetectorD
       );
     } catch (error) {
       debugPrint('[FACE_ERROR][FACE_MESH] preview_detection_failed error=$error');
+      _previewContext.clear();
       _controller.add(const FaceDetectionStatus(faceDetected: false, withinGuide: false, hint: 'reintentando detección'));
     } finally {
       _running = false;
