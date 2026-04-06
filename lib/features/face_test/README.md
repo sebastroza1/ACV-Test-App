@@ -130,3 +130,24 @@ Se corrigió el builder para replicar **1:1** la estructura de `symmetry_feature
   - total `1001`.
 
 Antes de esta corrección, el bloque geométrico se estaba construyendo con una formulación de distancias no alineada con `symmetry_features(...)`.
+
+## Validación empírica (imagen fija vs pipeline mobile)
+
+Se agregó el script `validate_mobile_pipeline.py` para validar una imagen fija y emitir:
+
+- `detected_landmark_count_first_pass`
+- `detected_landmark_count_second_pass`
+- `feature_vector_length`
+- `raw_features_first_20`
+- `normalized_features_first_20`
+- `normalized_vector_min`
+- `normalized_vector_max`
+- `normalized_vector_mean_abs`
+- `nan_count`
+- `inf_count`
+- `raw_tflite_output`
+- `final_score`
+- `threshold_used`
+- `final_label`
+
+Incluye además flags de diagnóstico para espejo/rotación/crop y hash de imagen de entrada.
