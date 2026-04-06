@@ -10,6 +10,7 @@ import '../../features/face_test/data/datasources/face_capture_data_source.dart'
 import '../../features/face_test/data/datasources/face_landmark_data_source.dart';
 import '../../features/face_test/data/datasources/face_preview_face_detector_data_source.dart';
 import '../../features/face_test/data/datasources/facial_droop_model_data_source.dart';
+import '../../features/face_test/data/processors/face_feature_builder.dart';
 import '../../features/face_test/data/processors/face_preprocessor.dart';
 import '../../features/face_test/data/repositories/face_test_repository_impl.dart';
 import '../../features/face_test/domain/repositories/face_test_repository.dart';
@@ -53,8 +54,11 @@ Future<void> configureDependencies() async {
           : MlKitFacePreviewFaceDetectorDataSource(cameraDataSource: getIt()),
     )
     ..registerLazySingleton<FacePreprocessor>(FacePreprocessor.new)
+    ..registerLazySingleton<FaceFeatureBuilder>(FaceFeatureBuilder.new)
     ..registerLazySingleton<FaceLandmarkDataSource>(
-      () => config.useMocks ? MockFaceLandmarkDataSource(config.face) : MlKitFaceLandmarkDataSource(config.face, getIt()),
+      () => config.useMocks
+          ? MockFaceLandmarkDataSource(config.face)
+          : MlKitFaceLandmarkDataSource(config.face, getIt(), getIt()),
     )
     ..registerLazySingleton<FacialDroopModelDataSource>(
       () => config.useMocks ? MockFacialDroopModelDataSource() : TfliteFacialDroopModelDataSource(config.face),

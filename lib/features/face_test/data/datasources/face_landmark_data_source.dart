@@ -11,6 +11,7 @@ import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
 import '../../../../core/utils/app_config.dart';
 import '../models/feature_spec.dart';
+import '../processors/face_feature_builder.dart';
 import '../processors/face_preprocessor.dart';
 import 'face_capture_data_source.dart';
 
@@ -57,7 +58,7 @@ class MockFaceLandmarkDataSource implements FaceLandmarkDataSource {
 }
 
 class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
-  MlKitFaceLandmarkDataSource(this._config, this._preprocessor)
+  MlKitFaceLandmarkDataSource(this._config, this._preprocessor, this._featureBuilder)
       : _faceDetector = FaceDetector(
           options: FaceDetectorOptions(
             performanceMode: FaceDetectorMode.fast,
@@ -68,11 +69,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           ),
         ),
         _meshDetector = FaceMeshDetector(option: FaceMeshDetectorOptions.faceMesh) {
-    debugPrint('[FACE_MESH] face_mesh_initialized');
+    debugPrint('[FACE_MODEL] face_mesh_initialized');
   }
 
   final FaceConfig _config;
   final FacePreprocessor _preprocessor;
+  final FaceFeatureBuilder _featureBuilder;
   final FaceDetector _faceDetector;
   final FaceMeshDetector _meshDetector;
 
@@ -90,7 +92,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     try {
       spec = await _loadFeatureSpec();
     } catch (error) {
-      debugPrint('[FACE_ERROR][FACE_MESH] feature_spec_load_failed error=$error');
+      debugPrint('[FACE_ERROR] feature_spec_load_failed error=$error');
       return const Failure<FaceLandmarkExtractionResult>(
         AppError(message: 'Error cargando feature_spec.json', code: 'face_feature_spec_invalid'),
       );
@@ -98,7 +100,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
-      debugPrint('[FACE_ERROR][FACE_ANALYSIS] image_preprocessing_failed');
+      debugPrint('[FACE_ERROR] image_preprocessing_failed');
       return const Failure<FaceLandmarkExtractionResult>(
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
@@ -112,7 +114,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final InputImage fullInput = InputImage.fromFilePath(tempFile.path);
       final List<Face> faces = await _faceDetector.processImage(fullInput);
       if (faces.isEmpty) {
-        debugPrint('[FACE_ERROR][FACE_MESH] no_face_detected_in_still');
+        debugPrint('[FACE_ERROR] no_face_detected_in_still');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
         );
@@ -134,7 +136,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       );
 
       if (cropped == null) {
-        debugPrint('[FACE_ERROR][FACE_MESH] crop_failed');
+        debugPrint('[FACE_ERROR] crop_failed');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
@@ -148,7 +150,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final List<FaceMesh> meshes = await _meshDetector.processImage(meshInput);
 
       if (meshes.isEmpty) {
-        debugPrint('[FACE_ERROR][FACE_MESH] landmarks_not_detected');
+        debugPrint('[FACE_ERROR] landmarks_not_detected');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
@@ -156,37 +158,36 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       final List<FaceMeshPoint> points = meshes.first.points;
       if (points.length != _config.expectedLandmarkCount) {
-        debugPrint('[FACE_ERROR][FACE_MESH] invalid_landmark_count got=${points.length} expected=${_config.expectedLandmarkCount}');
+        debugPrint('[FACE_ERROR] invalid_landmark_count got=${points.length} expected=${_config.expectedLandmarkCount}');
         return const Success<FaceLandmarkExtractionResult>(
           FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: false, vector: <double>[]),
         );
       }
 
-      final double size = spec.imgSize.toDouble();
-      final List<double> baseVector = points
-          .expand((FaceMeshPoint point) => <double>[
-                _normalizeMaybePixel(point.x.toDouble(), size),
-                _normalizeMaybePixel(point.y.toDouble(), size),
-                _normalizeDepth(point.z.toDouble(), size),
-              ])
-          .toList(growable: false);
-
-      final List<double> vector = baseVector.length == spec.vectorLength
-          ? baseVector
-          : baseVector.take(spec.vectorLength).toList(growable: false);
+      final List<double> vector = _featureBuilder.buildFeatures(
+        points: points,
+        expectedLength: spec.vectorLength,
+      );
 
       if (vector.length != spec.vectorLength) {
-        debugPrint('[FACE_ERROR][FACE_ANALYSIS] feature_build_failed got=${vector.length} expected=${spec.vectorLength}');
+        debugPrint('[FACE_ERROR] feature_build_failed got=${vector.length} expected=${spec.vectorLength}');
         return const Failure<FaceLandmarkExtractionResult>(
           AppError(message: 'Error construyendo features faciales', code: 'face_invalid_input_dim'),
         );
       }
 
+      debugPrint('[FACE_FEATURES] features_ready length=${vector.length} first=${vector.take(5).toList()}');
+
       return Success<FaceLandmarkExtractionResult>(
         FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: true, vector: vector),
       );
+    } on FaceFeatureBuilderException catch (error) {
+      debugPrint('[FACE_ERROR] feature_builder_failed error=$error');
+      return Failure<FaceLandmarkExtractionResult>(
+        AppError(message: error.message, code: 'face_feature_builder_failed'),
+      );
     } catch (error) {
-      debugPrint('[FACE_ERROR][FACE_MESH] extract_landmarks_failed error=$error');
+      debugPrint('[FACE_ERROR] extract_landmarks_failed error=$error');
       return const Failure<FaceLandmarkExtractionResult>(
         AppError(message: 'Error al extraer landmarks faciales', code: 'face_mesh_failed'),
       );
@@ -217,20 +218,6 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   Future<void> dispose() async {
     await _faceDetector.close();
     await _meshDetector.close();
-    debugPrint('[FACE_MESH] face_mesh_disposed');
-  }
-
-  double _normalizeMaybePixel(double value, double size) {
-    if (value.abs() <= 1.5) {
-      return value;
-    }
-    return value / size;
-  }
-
-  double _normalizeDepth(double value, double size) {
-    if (value.abs() <= 1.5) {
-      return value;
-    }
-    return value / size;
+    debugPrint('[FACE_MODEL] face_mesh_disposed');
   }
 }

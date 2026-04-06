@@ -226,6 +226,16 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
 
+    if (valid.isNotEmpty) {
+      final double minScore = valid.map((FaceImageAnalysis e) => e.droopScore).reduce((double a, double b) => a < b ? a : b);
+      final double maxScore = valid.map((FaceImageAnalysis e) => e.droopScore).reduce((double a, double b) => a > b ? a : b);
+      final bool saturated = minScore >= 0.995;
+      final bool almostFlat = (maxScore - minScore).abs() < 0.005;
+      if (saturated || almostFlat) {
+        debugPrint('[FACE_OUTPUT] warning_suspicious_distribution gesture=${gestureType.name} min=$minScore max=$maxScore count=${valid.length}');
+      }
+    }
+
     return FaceSeriesAnalysis(
       gestureType: gestureType,
       totalImages: expectedImages,
