@@ -10,7 +10,8 @@ class FeatureSpec {
 
   factory FeatureSpec.fromJson(Map<String, dynamic> json) {
     final int resolvedVectorLength =
-        (json['input_dim'] ?? json['vectorLength'] ?? json['vector_length'] ?? 1404) as int;
+        (json['feature_dim'] ?? json['input_dim'] ?? json['vectorLength'] ?? json['vector_length'] ?? 1404) as int;
+
     final List<double> meanValues = _parseList(
       json['mean'] as List<dynamic>? ?? List<dynamic>.filled(resolvedVectorLength, 0),
     );
@@ -18,14 +19,24 @@ class FeatureSpec {
       json['std'] as List<dynamic>? ?? List<dynamic>.filled(resolvedVectorLength, 1),
     );
 
-    final List<String> labels = (json['labels'] as List<dynamic>? ?? const <dynamic>[])
-        .map((dynamic item) => item.toString())
-        .toList(growable: false);
+    final dynamic rawLabels = json['labels'];
+    final List<String> labels = switch (rawLabels) {
+      final List<dynamic> value => value.map((dynamic item) => item.toString()).toList(growable: false),
+      final Map<String, dynamic> value => (value.entries.toList()
+            ..sort((MapEntry<String, dynamic> a, MapEntry<String, dynamic> b) =>
+                int.parse(a.key).compareTo(int.parse(b.key))))
+          .map((MapEntry<String, dynamic> item) => item.value.toString())
+          .toList(growable: false),
+      _ => const <String>['normal', 'palsy'],
+    };
+
+    final num? mobileThreshold = json['classifier_threshold_mobile'] as num?;
+    final num? genericThreshold = json['classifier_threshold'] as num?;
+    final num? camelThreshold = json['classifierThreshold'] as num?;
 
     return FeatureSpec(
       vectorLength: resolvedVectorLength,
-      classifierThreshold: ((json['classifier_threshold'] ?? json['classifierThreshold'] ?? 0.5) as num)
-          .toDouble(),
+      classifierThreshold: (mobileThreshold ?? genericThreshold ?? camelThreshold ?? 0.5).toDouble(),
       mean: meanValues,
       std: stdValues,
       labels: labels,

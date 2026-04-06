@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:camera/camera.dart';
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_result.dart';
@@ -50,10 +51,12 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   StreamSubscription<FaceCaptureProgress>? _captureProgressSub;
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
+    debugPrint('[FACE_UI] initialize_face_test');
     emit(const FaceLoading());
     final AppResult<void> init = await _startFaceCameraUseCase();
     await init.when(
       success: (_) async {
+        debugPrint('[FACE_UI] camera_initialized_and_listeners_started');
         _previewSub?.cancel();
         _previewSub = _detectFaceInPreviewUseCase().listen(
           (FaceDetectionStatus detection) => add(FaceDetectedInPreviewChanged(detection)),
@@ -73,11 +76,17 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           ),
         );
       },
-      failure: (error) async => emit(FaceError(error.message)),
+      failure: (error) async {
+        debugPrint('[FACE_ERROR][FACE_UI] initialize_failed code=${error.code} message=${error.message}');
+        emit(FaceError(error.message));
+      },
     );
   }
 
   void _onPreviewDetectionChanged(FaceDetectedInPreviewChanged event, Emitter<FaceTestState> emit) {
+    if (event.status.faceDetected && event.status.withinGuide) {
+      debugPrint('[FACE_UI] preview_face_centered');
+    }
     final FaceDetectionStatus status = event.status;
     emit(
       FaceCameraReady(
@@ -112,8 +121,14 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   }
 
   Future<void> _captureSeries(Emitter<FaceTestState> emit, FaceGestureType type) async {
+    if (state is FaceCapturingSeries) {
+      debugPrint('[FACE_UI] ignored_capture_request_already_processing');
+      return;
+    }
+
     final FaceDetectionStatus status = state.detectionStatus;
-    if (!status.faceDetected || !status.withinGuide) {
+    if (!status.faceDetected || !status.withinGuide || !status.isStable) {
+      debugPrint('[FACE_UI] capture_blocked_face_not_centered');
       emit(FaceWaitingForFace(
         cameraController: _cameraDataSource.cameraListenable.value,
         detectionStatus: state.detectionStatus,
@@ -125,6 +140,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       return;
     }
 
+    debugPrint('[FACE_UI] start_block_capture gesture=${type.name}');
     emit(
       FaceCapturingSeries(
         gestureType: type,
@@ -135,13 +151,15 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         detectionStatus: state.detectionStatus,
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
-        captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'iniciando'),
+        captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
       ),
     );
 
     final FaceCaptureRequest activeRequest = FaceCaptureRequest(
       gestureType: type,
       imageCount: 10,
+      maxAttempts: 18,
+      minValidFrames: 8,
     );
 
     final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(activeRequest);
@@ -179,12 +197,16 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           ),
         );
       },
-      failure: (error) async => emit(FaceError(error.message)),
+      failure: (error) async {
+        debugPrint('[FACE_ERROR][FACE_UI] capture_series_failed code=${error.code} message=${error.message}');
+        emit(FaceError(error.message));
+      },
     );
   }
 
   @override
   Future<void> close() async {
+    debugPrint('[FACE_UI] disposing_face_bloc');
     await _previewSub?.cancel();
     await _captureProgressSub?.cancel();
     await _disposeFaceCameraUseCase();

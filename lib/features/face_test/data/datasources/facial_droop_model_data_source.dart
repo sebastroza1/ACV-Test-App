@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -37,7 +38,7 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
         label: FacePredictionLabel.normal,
         confidence: 0.86,
         droopScore: 0.22,
-        thresholdUsed: 0.5,
+        thresholdUsed: 0.37,
       ),
     );
   }
@@ -49,48 +50,112 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   final FaceConfig _config;
 
   FeatureSpec? _cachedSpec;
-  List<String>? _cachedLabels;
   Interpreter? _interpreter;
 
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
     final FeatureSpec spec;
-    final List<String> labels;
     try {
       spec = await _loadFeatureSpec();
-      labels = await _loadLabels();
     } on FlutterError {
+      debugPrint('[FACE_ERROR] feature_spec_not_found path=${_config.featureSpecAssetPath}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Spec o labels no encontrados en assets', code: 'face_spec_or_labels_missing'),
+        AppError(message: 'Error cargando feature_spec.json', code: 'face_spec_missing'),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR] invalid_feature_spec error=$error');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Spec inválido', code: 'face_feature_spec_invalid'),
+        AppError(message: 'Error leyendo configuración del modelo facial', code: 'face_feature_spec_invalid'),
       );
     }
 
     if (!spec.isConsistent) {
+      debugPrint('[FACE_ERROR] inconsistent_feature_spec vector=${spec.vectorLength} mean=${spec.mean.length} std=${spec.std.length}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Feature specification is inconsistent', code: 'face_feature_spec_invalid'),
+        AppError(message: 'feature_spec.json inconsistente', code: 'face_feature_spec_invalid'),
       );
     }
 
     if (inputVector.length != spec.vectorLength) {
+      debugPrint('[FACE_ERROR] invalid_feature_vector got=${inputVector.length} expected=${spec.vectorLength}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Invalid landmark vector length', code: 'face_invalid_vector'),
+        AppError(message: 'Error construyendo features faciales', code: 'face_invalid_vector'),
       );
     }
 
     try {
+      final _Stats rawStats = _stats(inputVector);
+      debugPrint('[FACE_FEATURES] feature_vector_stats min=${rawStats.min.toStringAsFixed(4)} max=${rawStats.max.toStringAsFixed(4)} mean=${rawStats.mean.toStringAsFixed(4)}');
+
       final List<double> normalized = _config.runInBackgroundIsolate
           ? await compute(_normalizePayload, _NormalizePayload(inputVector: inputVector, mean: spec.mean, std: spec.std))
           : _normalizeVector(inputVector, spec.mean, spec.std);
 
-      final Interpreter interpreter = await _loadInterpreter();
-      final List<List<double>> output = List<List<double>>.generate(1, (_) => <double>[0], growable: false);
-      interpreter.run(<List<double>>[normalized], output);
+      final int nanCount = normalized.where((double v) => v.isNaN).length;
+      final int infCount = normalized.where((double v) => v.isInfinite).length;
+      debugPrint('[FACE_NORMALIZATION] nan_count=$nanCount inf_count=$infCount');
+      if (nanCount > 0 || infCount > 0) {
+        return const Failure<FacialDroopPrediction>(
+          AppError(message: 'Features normalizados inválidos (NaN/Inf)', code: 'face_invalid_normalized_values'),
+        );
+      }
 
-      final _ParsedPrediction parsed = _parsePrediction(output.first, labels, spec.classifierThreshold);
+      final _Stats normalizedStats = _stats(normalized);
+      debugPrint('[FACE_NORMALIZATION] normalized_vector_stats min=${normalizedStats.min.toStringAsFixed(4)} max=${normalizedStats.max.toStringAsFixed(4)} mean=${normalizedStats.mean.toStringAsFixed(4)}');
+
+      final bool severeMismatch = normalizedStats.max.abs() > 30 || normalizedStats.min.abs() > 30;
+      final bool criticalMismatch = normalizedStats.max.abs() > 100 || normalizedStats.min.abs() > 100;
+      if (normalizedStats.max > 20 || normalizedStats.min < -20) {
+        debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
+        debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_out_of_range');
+      }
+      if (criticalMismatch) {
+        debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_critical');
+      }
+      if (severeMismatch) {
+        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=true');
+        return const Failure<FacialDroopPrediction>(
+          AppError(message: 'Pipeline de features inválido (input fuera de distribución).', code: 'face_pipeline_mismatch'),
+        );
+      } else {
+        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=false');
+      }
+
+      final Interpreter interpreter = await _loadInterpreter();
+      final Tensor inputTensor = interpreter.getInputTensor(0);
+      final Tensor outputTensor = interpreter.getOutputTensor(0);
+      debugPrint('[FACE_MODEL] input_shape=${inputTensor.shape} output_shape=${outputTensor.shape} output_type=${outputTensor.type}');
+
+      final List<int> outputShape = outputTensor.shape;
+      final int outputElements = outputShape.fold<int>(1, (int acc, int e) => acc * e);
+      if (outputElements <= 0) {
+        return const Failure<FacialDroopPrediction>(
+          AppError(message: 'Salida inválida del modelo TFLite', code: 'face_invalid_output_shape'),
+        );
+      }
+
+      final Object modelOutput = _buildOutputContainer(outputShape);
+      interpreter.run(<List<double>>[normalized], modelOutput);
+      final List<double> rawOutput = _flattenOutput(modelOutput);
+      debugPrint('[FACE_MODEL] output_raw_tensor=$rawOutput');
+
+      final _ParsedPrediction parsed = _parseOutput(
+        rawOutput: rawOutput,
+        labels: spec.labels,
+        threshold: spec.classifierThreshold,
+      );
+
+      debugPrint(
+        '[FACE_OUTPUT] final_score=${parsed.droopScore.toStringAsFixed(4)} output_interpretation=${parsed.interpretation} threshold=${parsed.thresholdUsed.toStringAsFixed(4)}',
+      );
+
+      await _exportDebugFeatures(
+        featuresRaw: inputVector,
+        featuresNormalized: normalized,
+        outputRaw: rawOutput,
+        finalScore: parsed.droopScore,
+      );
+
       return Success<FacialDroopPrediction>(
         FacialDroopPrediction(
           label: parsed.label,
@@ -100,17 +165,57 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         ),
       );
     } on FlutterError {
+      debugPrint('[FACE_ERROR] tflite_not_loaded path=${_config.modelAssetPath}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Modelo TFLite no encontrado o no cargado', code: 'face_tflite_not_loaded'),
+        AppError(message: 'Error cargando modelo facial', code: 'face_tflite_not_loaded'),
       );
-    } on ArgumentError {
+    } on ArgumentError catch (error) {
+      debugPrint('[FACE_ERROR] tflite_input_error error=$error');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Error de dimensión de input para TFLite', code: 'face_invalid_input_dim'),
+        AppError(message: 'Error normalizando o dimensionando features', code: 'face_invalid_input_dim'),
       );
-    } catch (_) {
+    } catch (error) {
+      debugPrint('[FACE_ERROR] inference_failed error=$error');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'Facial droop inference failed', code: 'face_inference_failed'),
+        AppError(message: 'Error ejecutando inferencia del modelo facial', code: 'face_inference_failed'),
       );
+    }
+  }
+
+  Future<void> _exportDebugFeatures({
+    required List<double> featuresRaw,
+    required List<double> featuresNormalized,
+    required List<double> outputRaw,
+    required double finalScore,
+  }) async {
+    try {
+      final Directory outDir = Directory('/storage/emulated/0/Download');
+      if (!await outDir.exists()) {
+        return;
+      }
+      final File file = File('${outDir.path}/debug_features.json');
+      Map<String, dynamic> payload = <String, dynamic>{};
+      if (await file.exists()) {
+        final String existing = await file.readAsString();
+        if (existing.trim().isNotEmpty) {
+          payload = jsonDecode(existing) as Map<String, dynamic>;
+        }
+      }
+      payload.addAll(<String, dynamic>{
+        'timestamp': DateTime.now().toIso8601String(),
+        'features_raw': featuresRaw,
+        'features_normalized': featuresNormalized,
+        'feature_vector_stats': _stats(featuresRaw).toJson(),
+        'normalized_vector_stats': _stats(featuresNormalized).toJson(),
+        'features_raw_stats': _stats(featuresRaw).toJson(),
+        'features_normalized_stats': _stats(featuresNormalized).toJson(),
+        'output_raw_tensor': outputRaw,
+        'final_score': finalScore,
+      });
+      await file.writeAsString(jsonEncode(payload), flush: true);
+      debugPrint('[FACE_FEATURES] exported_debug_features path=${file.path}');
+    } catch (error) {
+      debugPrint('[FACE_ERROR] export_debug_features_failed error=$error');
     }
   }
 
@@ -119,8 +224,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return _interpreter!;
     }
 
+    debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath}');
     try {
-      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath.replaceFirst('assets/', ''));
+      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
+      debugPrint('[FACE_MODEL] model_loaded_successfully');
       return _interpreter!;
     } on ArgumentError {
       throw FlutterError('TFLite model not found');
@@ -131,26 +238,37 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
+    debugPrint('[FACE_MODEL] loading_feature_spec path=${_config.featureSpecAssetPath}');
     final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
     _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+    debugPrint(
+      '[FACE_MODEL] feature_spec_loaded vector=${_cachedSpec!.vectorLength} threshold=${_cachedSpec!.classifierThreshold.toStringAsFixed(3)} mean=${_cachedSpec!.mean.length} std=${_cachedSpec!.std.length}',
+    );
     return _cachedSpec!;
   }
+}
 
-  Future<List<String>> _loadLabels() async {
-    if (_cachedLabels != null) {
-      return _cachedLabels!;
-    }
-    final String rawLabels = await rootBundle.loadString(_config.labelsAssetPath);
-    _cachedLabels = rawLabels
-        .split('\n')
-        .map((String line) => line.trim())
-        .where((String line) => line.isNotEmpty)
-        .toList(growable: false);
-    if (_cachedLabels!.isEmpty) {
-      throw const FormatException('labels empty');
-    }
-    return _cachedLabels!;
+Object _buildOutputContainer(List<int> shape) {
+  if (shape.length == 2 && shape[0] == 1 && shape[1] == 1) {
+    return List<List<double>>.generate(1, (_) => List<double>.filled(1, 0), growable: false);
   }
+  if (shape.length == 2 && shape[0] == 1) {
+    return List<List<double>>.generate(1, (_) => List<double>.filled(shape[1], 0), growable: false);
+  }
+  if (shape.length == 1) {
+    return List<double>.filled(shape[0], 0);
+  }
+  throw FormatException('unsupported output shape: $shape');
+}
+
+List<double> _flattenOutput(Object output) {
+  if (output is List<double>) {
+    return output;
+  }
+  if (output is List<List<double>>) {
+    return output.expand((List<double> row) => row).toList(growable: false);
+  }
+  throw const FormatException('unsupported output object type');
 }
 
 List<double> _normalizePayload(_NormalizePayload payload) {
@@ -161,34 +279,77 @@ List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<
   return List<double>.generate(
     inputVector.length,
     (int index) {
-      final double divisor = std[index] == 0 ? 1 : std[index];
+      final double divisor = std[index];
+      if (divisor == 0) {
+        throw const FormatException('std contains zero value');
+      }
       return (inputVector[index] - mean[index]) / divisor;
     },
     growable: false,
   );
 }
 
-_ParsedPrediction _parsePrediction(List<double> output, List<String> labels, double classifierThreshold) {
-  final double raw = output.isEmpty ? 0 : output.first;
-  final double droopScore = raw > 1 || raw < 0 ? _sigmoid(raw) : raw;
+_Stats _stats(List<double> values) {
+  final double minV = values.reduce(math.min);
+  final double maxV = values.reduce(math.max);
+  final double meanV = values.fold<double>(0, (double a, double b) => a + b) / values.length;
+  return _Stats(min: minV, max: maxV, mean: meanV);
+}
 
-  final bool isPalsy = droopScore >= classifierThreshold;
-  final int normalIdx = labels.indexWhere((String value) => value.toLowerCase() == 'normal');
-  final int palsyIdx = labels.indexWhere((String value) => value.toLowerCase() == 'palsy');
-
-  final FacePredictionLabel label;
-  if (normalIdx != -1 && palsyIdx != -1) {
-    label = isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal;
-  } else {
-    label = isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal;
+_ParsedPrediction _parseOutput({
+  required List<double> rawOutput,
+  required List<String> labels,
+  required double threshold,
+}) {
+  if (rawOutput.isEmpty) {
+    throw const FormatException('empty output tensor');
   }
 
-  return _ParsedPrediction(
-    label: label,
-    confidence: droopScore.clamp(0, 1).toDouble(),
-    droopScore: droopScore.clamp(0, 1).toDouble(),
-    thresholdUsed: classifierThreshold,
-  );
+  if (rawOutput.length == 1) {
+    final double value = rawOutput.first;
+    final bool alreadyProbability = value >= 0 && value <= 1;
+    final double prob = alreadyProbability ? value : _sigmoid(value);
+    final bool isPalsy = prob >= threshold;
+    return _ParsedPrediction(
+      label: isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal,
+      confidence: prob,
+      droopScore: prob,
+      thresholdUsed: threshold,
+      interpretation: alreadyProbability ? 'probability' : 'logit_sigmoid',
+    );
+  }
+
+  if (rawOutput.length == 2) {
+    final int palsyIndex = labels.indexWhere((String item) => item.toLowerCase() == 'palsy');
+    final int normalIndex = labels.indexWhere((String item) => item.toLowerCase() == 'normal');
+    if (palsyIndex == -1 || normalIndex == -1) {
+      throw const FormatException('labels map for output[2] is invalid');
+    }
+
+    final bool looksProbabilities = rawOutput.every((double value) => value >= 0 && value <= 1) &&
+        (rawOutput[0] + rawOutput[1] - 1).abs() < 0.05;
+
+    final List<double> probs = looksProbabilities ? rawOutput : _softmax(rawOutput);
+    final double prob = probs[palsyIndex];
+    final bool isPalsy = prob >= threshold;
+
+    return _ParsedPrediction(
+      label: isPalsy ? FacePredictionLabel.palsy : FacePredictionLabel.normal,
+      confidence: prob,
+      droopScore: prob,
+      thresholdUsed: threshold,
+      interpretation: looksProbabilities ? 'softmax_probability' : 'softmax_from_logits',
+    );
+  }
+
+  throw FormatException('unsupported output tensor length: ${rawOutput.length}');
+}
+
+List<double> _softmax(List<double> values) {
+  final double maxVal = values.reduce(math.max);
+  final List<double> exps = values.map((double v) => math.exp(v - maxVal)).toList(growable: false);
+  final double sum = exps.fold<double>(0, (double a, double b) => a + b);
+  return exps.map((double e) => e / sum).toList(growable: false);
 }
 
 double _sigmoid(double value) => 1 / (1 + math.exp(-value));
@@ -199,12 +360,14 @@ class _ParsedPrediction {
     required this.confidence,
     required this.droopScore,
     required this.thresholdUsed,
+    required this.interpretation,
   });
 
   final FacePredictionLabel label;
   final double confidence;
   final double droopScore;
   final double thresholdUsed;
+  final String interpretation;
 }
 
 class _NormalizePayload {
@@ -217,4 +380,14 @@ class _NormalizePayload {
   final List<double> inputVector;
   final List<double> mean;
   final List<double> std;
+}
+
+class _Stats {
+  const _Stats({required this.min, required this.max, required this.mean});
+
+  final double min;
+  final double max;
+  final double mean;
+
+  Map<String, double> toJson() => <String, double>{'min': min, 'max': max, 'mean': mean};
 }
