@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -83,11 +84,25 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     }
 
     try {
+      final _Stats rawStats = _stats(inputVector);
+      debugPrint('[FACE_FEATURES] raw_stats min=${rawStats.min.toStringAsFixed(4)} max=${rawStats.max.toStringAsFixed(4)} mean=${rawStats.mean.toStringAsFixed(4)}');
+
       final List<double> normalized = _config.runInBackgroundIsolate
           ? await compute(_normalizePayload, _NormalizePayload(inputVector: inputVector, mean: spec.mean, std: spec.std))
           : _normalizeVector(inputVector, spec.mean, spec.std);
 
-      debugPrint('[FACE_FEATURES] normalized_length=${normalized.length} sample=${normalized.take(6).toList()}');
+      if (normalized.any((double v) => v.isNaN || v.isInfinite)) {
+        return const Failure<FacialDroopPrediction>(
+          AppError(message: 'Features normalizados inválidos (NaN/Inf)', code: 'face_invalid_normalized_values'),
+        );
+      }
+
+      final _Stats normalizedStats = _stats(normalized);
+      debugPrint('[FACE_FEATURES] normalized_stats min=${normalizedStats.min.toStringAsFixed(4)} max=${normalizedStats.max.toStringAsFixed(4)} mean=${normalizedStats.mean.toStringAsFixed(4)}');
+
+      if (normalizedStats.max > 20 || normalizedStats.min < -20) {
+        debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
+      }
 
       final Interpreter interpreter = await _loadInterpreter();
       final Tensor inputTensor = interpreter.getInputTensor(0);
@@ -105,7 +120,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final Object modelOutput = _buildOutputContainer(outputShape);
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
-      debugPrint('[FACE_OUTPUT] inference_score_raw=$rawOutput');
+      debugPrint('[FACE_MODEL] output_raw=$rawOutput');
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
@@ -114,7 +129,14 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       );
 
       debugPrint(
-        '[FACE_OUTPUT] inference_score_final=${parsed.droopScore.toStringAsFixed(4)} threshold=${parsed.thresholdUsed.toStringAsFixed(4)} label=${parsed.label.name}',
+        '[FACE_OUTPUT] final_score=${parsed.droopScore.toStringAsFixed(4)} interpretation=${parsed.interpretation} threshold=${parsed.thresholdUsed.toStringAsFixed(4)}',
+      );
+
+      await _exportDebugFeatures(
+        featuresRaw: inputVector,
+        featuresNormalized: normalized,
+        outputRaw: rawOutput,
+        finalScore: parsed.droopScore,
       );
 
       return Success<FacialDroopPrediction>(
@@ -140,6 +162,34 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return const Failure<FacialDroopPrediction>(
         AppError(message: 'Error ejecutando inferencia del modelo facial', code: 'face_inference_failed'),
       );
+    }
+  }
+
+  Future<void> _exportDebugFeatures({
+    required List<double> featuresRaw,
+    required List<double> featuresNormalized,
+    required List<double> outputRaw,
+    required double finalScore,
+  }) async {
+    try {
+      final Directory outDir = Directory('/storage/emulated/0/Download');
+      if (!await outDir.exists()) {
+        return;
+      }
+      final File file = File('${outDir.path}/debug_features.json');
+      await file.writeAsString(
+        jsonEncode(<String, dynamic>{
+          'timestamp': DateTime.now().toIso8601String(),
+          'features_raw': featuresRaw,
+          'features_normalized': featuresNormalized,
+          'output_raw': outputRaw,
+          'final_score': finalScore,
+        }),
+        flush: true,
+      );
+      debugPrint('[FACE_FEATURES] exported_debug_features path=${file.path}');
+    } catch (error) {
+      debugPrint('[FACE_ERROR] export_debug_features_failed error=$error');
     }
   }
 
@@ -172,7 +222,6 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   }
 }
 
-
 Object _buildOutputContainer(List<int> shape) {
   if (shape.length == 2 && shape[0] == 1 && shape[1] == 1) {
     return List<List<double>>.generate(1, (_) => List<double>.filled(1, 0), growable: false);
@@ -204,11 +253,21 @@ List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<
   return List<double>.generate(
     inputVector.length,
     (int index) {
-      final double divisor = std[index] == 0 ? 1 : std[index];
+      final double divisor = std[index];
+      if (divisor == 0) {
+        throw const FormatException('std contains zero value');
+      }
       return (inputVector[index] - mean[index]) / divisor;
     },
     growable: false,
   );
+}
+
+_Stats _stats(List<double> values) {
+  final double minV = values.reduce(math.min);
+  final double maxV = values.reduce(math.max);
+  final double meanV = values.fold<double>(0, (double a, double b) => a + b) / values.length;
+  return _Stats(min: minV, max: maxV, mean: meanV);
 }
 
 _ParsedPrediction _parseOutput({
@@ -230,6 +289,7 @@ _ParsedPrediction _parseOutput({
       confidence: prob,
       droopScore: prob,
       thresholdUsed: threshold,
+      interpretation: alreadyProbability ? 'probability' : 'logit_sigmoid',
     );
   }
 
@@ -252,6 +312,7 @@ _ParsedPrediction _parseOutput({
       confidence: prob,
       droopScore: prob,
       thresholdUsed: threshold,
+      interpretation: looksProbabilities ? 'softmax_probability' : 'softmax_from_logits',
     );
   }
 
@@ -273,12 +334,14 @@ class _ParsedPrediction {
     required this.confidence,
     required this.droopScore,
     required this.thresholdUsed,
+    required this.interpretation,
   });
 
   final FacePredictionLabel label;
   final double confidence;
   final double droopScore;
   final double thresholdUsed;
+  final String interpretation;
 }
 
 class _NormalizePayload {
@@ -291,4 +354,12 @@ class _NormalizePayload {
   final List<double> inputVector;
   final List<double> mean;
   final List<double> std;
+}
+
+class _Stats {
+  const _Stats({required this.min, required this.max, required this.mean});
+
+  final double min;
+  final double max;
+  final double mean;
 }

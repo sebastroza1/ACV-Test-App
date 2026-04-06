@@ -109,6 +109,8 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       );
     }
 
+    await _exportDebugImage(frame.bytes);
+
     try {
       _FaceDetectionAttemptResult first = await _attemptExtract(decoded, spec, tag: 'base');
       if (!first.faceDetected) {
@@ -178,6 +180,21 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       padRatio: 0.45,
     );
     return cropped ?? source;
+  }
+
+
+  Future<void> _exportDebugImage(List<int> imageBytes) async {
+    try {
+      final Directory outDir = Directory('/storage/emulated/0/Download');
+      if (!await outDir.exists()) {
+        return;
+      }
+      final File file = File('${outDir.path}/debug_face_image.jpg');
+      await file.writeAsBytes(imageBytes, flush: true);
+      debugPrint('[FACE_FEATURES] exported_debug_image path=${file.path}');
+    } catch (error) {
+      debugPrint('[FACE_ERROR] export_debug_image_failed error=$error');
+    }
   }
 
   Future<_FaceDetectionAttemptResult> _attemptExtract(

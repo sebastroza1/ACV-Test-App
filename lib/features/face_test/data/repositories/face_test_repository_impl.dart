@@ -242,7 +242,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       final bool saturated = minScore >= 0.995;
       final bool almostFlat = (maxScore - minScore).abs() < 0.005;
       if (saturated || almostFlat) {
-        debugPrint('[FACE_OUTPUT] warning_suspicious_distribution gesture=${gestureType.name} min=$minScore max=$maxScore count=${valid.length}');
+        debugPrint('[FACE_ERROR] suspicious_distribution_detected gesture=${gestureType.name} min=$minScore max=$maxScore count=${valid.length}');
       }
     }
 
