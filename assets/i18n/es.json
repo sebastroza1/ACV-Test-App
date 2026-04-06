@@ -64,5 +64,13 @@
   "face_series_distribution": "Distribución de resultados",
   "face_inconclusive": "No concluyente",
   "face_no_valid_model_output": "No hay inferencia válida del modelo ONNX en este dispositivo.",
-  "face_no_valid_data_short": "Sin datos válidos"
+  "face_no_valid_data_short": "Sin datos válidos",
+  "face_feedback_capturing": "Capturando imágenes...",
+  "face_feedback_image_captured": "Imagen {index} de 10 capturada",
+  "face_feedback_capture_failed": "Fallo al capturar una imagen.",
+  "face_feedback_no_face": "No se detectó rostro en una captura, reintentando...",
+  "face_feedback_landmarks_failed": "Error detectando landmarks en la imagen {index}",
+  "face_feedback_analyze_failed": "Error al analizar imagen {index}",
+  "face_feedback_analysis_done": "Análisis completado",
+  "face_feedback_analyzing": "Analizando imagen {index} de 10"
 }

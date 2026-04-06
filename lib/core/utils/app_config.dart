@@ -59,37 +59,36 @@ class FaceConfig {
     required this.classifierThreshold,
     required this.minConfidence,
     required this.modelAssetPath,
-    required this.labelsAssetPath,
     required this.featureSpecAssetPath,
     required this.expectedLandmarkCount,
     required this.expectedVectorLength,
     required this.runInBackgroundIsolate,
+    required this.maxImageFailuresPerBlock,
   });
 
   factory FaceConfig.fromJson(Map<String, dynamic> json) => FaceConfig(
         classifierThreshold:
-            (json['classifierThreshold'] as num? ?? 0.5).toDouble(),
+            (json['classifierThreshold'] as num? ?? 0.37).toDouble(),
         minConfidence: (json['minConfidence'] as num? ?? 0.55).toDouble(),
         modelAssetPath: json['modelAssetPath'] as String? ??
-            'assets/models/palsy_facemesh_mlp_float32.tflite',
-        labelsAssetPath:
-            json['labelsAssetPath'] as String? ?? 'assets/models/labels.txt',
+            'artifacts/palsy_facemesh_mobile.tflite',
         featureSpecAssetPath: json['featureSpecAssetPath'] as String? ??
-            'assets/models/feature_spec.json',
+            'artifacts/feature_spec.json',
         expectedLandmarkCount: json['expectedLandmarkCount'] as int? ?? 468,
-        expectedVectorLength: json['expectedVectorLength'] as int? ?? 1404,
+        expectedVectorLength: json['expectedVectorLength'] as int? ?? 1001,
         runInBackgroundIsolate:
             json['runInBackgroundIsolate'] as bool? ?? true,
+        maxImageFailuresPerBlock: json['maxImageFailuresPerBlock'] as int? ?? 4,
       );
 
   final double classifierThreshold;
   final double minConfidence;
   final String modelAssetPath;
-  final String labelsAssetPath;
   final String featureSpecAssetPath;
   final int expectedLandmarkCount;
   final int expectedVectorLength;
   final bool runInBackgroundIsolate;
+  final int maxImageFailuresPerBlock;
 }
 
 class ArmConfig {
