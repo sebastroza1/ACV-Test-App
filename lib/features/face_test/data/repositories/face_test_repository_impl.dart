@@ -436,4 +436,80 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       failure: (AppError error) async => Failure<Map<String, dynamic>>(error),
     );
   }
+
+  Future<AppResult<Map<String, dynamic>>> compareAgainstTrainingReference({
+    required FaceFrame frame,
+    required List<double> trainingRawFirst20,
+    required List<double> trainingNormalizedFirst20,
+    required double trainingScore,
+    required String trainingLabel,
+  }) async {
+    final AppResult<TrainingCompatiblePipelineDebug> extraction =
+        await landmarkDataSource.compareTrainingCompatiblePipeline(frame);
+
+    return extraction.when(
+      success: (TrainingCompatiblePipelineDebug debug) async {
+        final AppResult<FaceLandmarkExtractionResult> landmarksResult = await landmarkDataSource.extractLandmarks(frame);
+        return landmarksResult.when(
+          success: (FaceLandmarkExtractionResult landmarks) async {
+            final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(landmarks.vector);
+            return predictionResult.when(
+              success: (FacialDroopPrediction prediction) {
+                final List<double> rawFirst20 = debug.first20RawFeatures;
+                final List<double> normalizedFirst20 = debug.first20NormalizedFeatures;
+
+                final List<double> rawDiff = _absDiff(rawFirst20, trainingRawFirst20);
+                final List<double> normalizedDiff = _absDiff(normalizedFirst20, trainingNormalizedFirst20);
+
+                final bool landmarkMismatch =
+                    debug.detectedLandmarkCountSecondPass != config.expectedLandmarkCount;
+                final bool featureMismatch = debug.featureLength != config.expectedVectorLength;
+                final bool scoreMismatch = (prediction.droopScore - trainingScore).abs() > 1e-3;
+                final bool labelMismatch = prediction.label.name != trainingLabel;
+                final bool rawVectorMismatch = rawDiff.any((double v) => v > 1e-3);
+                final bool normalizedVectorMismatch = normalizedDiff.any((double v) => v > 1e-3);
+
+                return Success<Map<String, dynamic>>(
+                  <String, dynamic>{
+                    'pipeline_version': 'face_training_compatible_v2',
+                    'landmark_count': debug.detectedLandmarkCountSecondPass,
+                    'feature_length': debug.featureLength,
+                    'raw_features_first_20': rawFirst20,
+                    'normalized_features_first_20': normalizedFirst20,
+                    'score': prediction.droopScore,
+                    'threshold': prediction.thresholdUsed,
+                    'label': prediction.label.name,
+                    'absolute_diff_first_20_raw': rawDiff,
+                    'absolute_diff_first_20_normalized': normalizedDiff,
+                    'mismatch_flags': <String, bool>{
+                      'landmark_count_mismatch': landmarkMismatch,
+                      'feature_length_mismatch': featureMismatch,
+                      'raw_first20_mismatch': rawVectorMismatch,
+                      'normalized_first20_mismatch': normalizedVectorMismatch,
+                      'score_mismatch': scoreMismatch,
+                      'label_mismatch': labelMismatch,
+                    },
+                    'reference': <String, dynamic>{
+                      'score': trainingScore,
+                      'label': trainingLabel,
+                      'raw_features_first_20': trainingRawFirst20,
+                      'normalized_features_first_20': trainingNormalizedFirst20,
+                    },
+                  },
+                );
+              },
+              failure: (AppError error) => Failure<Map<String, dynamic>>(error),
+            );
+          },
+          failure: (AppError error) async => Failure<Map<String, dynamic>>(error),
+        );
+      },
+      failure: (AppError error) async => Failure<Map<String, dynamic>>(error),
+    );
+  }
+
+  List<double> _absDiff(List<double> a, List<double> b) {
+    final int length = a.length < b.length ? a.length : b.length;
+    return List<double>.generate(length, (int index) => (a[index] - b[index]).abs(), growable: false);
+  }
 }

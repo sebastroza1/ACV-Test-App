@@ -68,9 +68,7 @@ class FaceFeatureBuilder {
       );
     }
 
-    final List<_Vec3> normalized478 = points
-        .map((FaceMeshPoint p) => _normalizedTrainingPoint(p, points))
-        .toList(growable: false);
+    final List<_Vec3> normalized478 = normalizeLandmarks(points);
 
     final List<double> blockLandmarksXY = <double>[];
     for (final _Vec3 p in normalized478) {
@@ -79,14 +77,7 @@ class FaceFeatureBuilder {
         ..add(p.y);
     }
 
-    final List<double> blockGeometry45 = <double>[];
-    for (final List<int> pair in _distancePairs45) {
-      final _Vec3 a = normalized478[pair.first];
-      final _Vec3 b = normalized478[pair.last];
-      final double dx = a.x - b.x;
-      final double dy = a.y - b.y;
-      blockGeometry45.add(math.sqrt((dx * dx) + (dy * dy)));
-    }
+    final List<double> blockGeometry45 = symmetryFeatures(normalized478);
 
     final List<double> vector = <double>[
       ...blockLandmarksXY,
@@ -150,6 +141,38 @@ class FaceFeatureBuilder {
     final double dx = a.x - b.x;
     final double dy = a.y - b.y;
     return math.sqrt((dx * dx) + (dy * dy));
+  }
+
+  List<_Vec3> normalizeLandmarks(List<FaceMeshPoint> points) {
+    if (points.length != _expectedLandmarkCount) {
+      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks FaceMesh.');
+    }
+    return points.map((FaceMeshPoint p) => _normalizedTrainingPoint(p, points)).toList(growable: false);
+  }
+
+  double safeRatio(double numerator, double denominator, {double eps = _epsilon}) {
+    final double den = denominator.abs() < eps ? (denominator.isNegative ? -eps : eps) : denominator;
+    return numerator / den;
+  }
+
+  double safeAngleDeg(_Vec3 a, _Vec3 b) {
+    final double angleRad = math.atan2((b.y - a.y), (b.x - a.x));
+    return angleRad * (180 / math.pi);
+  }
+
+  List<double> symmetryFeatures(List<_Vec3> normalized478) {
+    if (normalized478.length != _expectedLandmarkCount) {
+      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks normalizados.');
+    }
+    final List<double> features = <double>[];
+    for (final List<int> pair in _distancePairs45) {
+      final _Vec3 a = normalized478[pair.first];
+      final _Vec3 b = normalized478[pair.last];
+      final double dx = a.x - b.x;
+      final double dy = a.y - b.y;
+      features.add(math.sqrt((dx * dx) + (dy * dy)));
+    }
+    return features;
   }
 }
 
