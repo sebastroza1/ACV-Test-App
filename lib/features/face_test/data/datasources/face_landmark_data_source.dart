@@ -1,7 +1,5 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
@@ -29,8 +27,43 @@ class FaceLandmarkExtractionResult {
   final List<double> vector;
 }
 
+class TrainingCompatiblePipelineDebug {
+  const TrainingCompatiblePipelineDebug({
+    required this.detectedLandmarkCountFirstPass,
+    required this.detectedLandmarkCountSecondPass,
+    required this.featureLength,
+    required this.first20RawFeatures,
+    required this.first20NormalizedFeatures,
+    required this.outputScore,
+    required this.thresholdUsed,
+    required this.mismatchFlags,
+  });
+
+  final int detectedLandmarkCountFirstPass;
+  final int detectedLandmarkCountSecondPass;
+  final int featureLength;
+  final List<double> first20RawFeatures;
+  final List<double> first20NormalizedFeatures;
+  final double? outputScore;
+  final double thresholdUsed;
+  final Map<String, bool> mismatchFlags;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'detected_landmark_count_first_pass': detectedLandmarkCountFirstPass,
+    'detected_landmark_count_second_pass': detectedLandmarkCountSecondPass,
+    'feature_length': featureLength,
+    'first_20_features_raw': first20RawFeatures,
+    'first_20_features_normalized': first20NormalizedFeatures,
+    'output_score': outputScore,
+    'threshold_used': thresholdUsed,
+    'mismatch_flags': mismatchFlags,
+  };
+}
+
 abstract class FaceLandmarkDataSource {
   Future<AppResult<FaceLandmarkExtractionResult>> extractLandmarks(FaceFrame frame);
+
+  Future<AppResult<TrainingCompatiblePipelineDebug>> compareTrainingCompatiblePipeline(FaceFrame frame);
 
   Future<void> dispose();
 }
@@ -56,6 +89,22 @@ class MockFaceLandmarkDataSource implements FaceLandmarkDataSource {
   }
 
   @override
+  Future<AppResult<TrainingCompatiblePipelineDebug>> compareTrainingCompatiblePipeline(FaceFrame frame) async {
+    return const Success<TrainingCompatiblePipelineDebug>(
+      TrainingCompatiblePipelineDebug(
+        detectedLandmarkCountFirstPass: 478,
+        detectedLandmarkCountSecondPass: 478,
+        featureLength: 1001,
+        first20RawFeatures: <double>[],
+        first20NormalizedFeatures: <double>[],
+        outputScore: null,
+        thresholdUsed: 0.37,
+        mismatchFlags: <String, bool>{'mock': false},
+      ),
+    );
+  }
+
+  @override
   Future<void> dispose() async {}
 }
 
@@ -71,7 +120,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           ),
         ),
         _meshDetector = FaceMeshDetector(option: FaceMeshDetectorOptions.faceMesh) {
-    debugPrint('[FACE_MODEL] face_mesh_initialized');
+    debugPrint('[FACE_MODEL] face_mesh_initialized refine_landmarks=true(expected_training)');
   }
 
   final FaceConfig _config;
@@ -85,9 +134,67 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
   @override
   Future<AppResult<FaceLandmarkExtractionResult>> extractLandmarks(FaceFrame frame) async {
+    final AppResult<_PipelineArtifacts> pipeline = await _runTrainingCompatiblePipeline(frame);
+    return pipeline.when(
+      success: (_PipelineArtifacts value) {
+        return Success<FaceLandmarkExtractionResult>(
+          FaceLandmarkExtractionResult(
+            faceDetected: value.faceDetected,
+            landmarksAvailable: value.landmarksAvailable,
+            vector: value.vector,
+          ),
+        );
+      },
+      failure: (AppError error) => Failure<FaceLandmarkExtractionResult>(error),
+    );
+  }
+
+  @override
+  Future<AppResult<TrainingCompatiblePipelineDebug>> compareTrainingCompatiblePipeline(FaceFrame frame) async {
+    final AppResult<_PipelineArtifacts> result = await _runTrainingCompatiblePipeline(frame);
+    return result.when(
+      success: (_PipelineArtifacts value) {
+        final int previewRaw = value.rawVector.length < 20 ? value.rawVector.length : 20;
+        final int previewNorm = value.normalizedVector.length < 20 ? value.normalizedVector.length : 20;
+        return Success<TrainingCompatiblePipelineDebug>(
+          TrainingCompatiblePipelineDebug(
+            detectedLandmarkCountFirstPass: value.detectedLandmarkCountFirstPass,
+            detectedLandmarkCountSecondPass: value.detectedLandmarkCountSecondPass,
+            featureLength: value.rawVector.length,
+            first20RawFeatures: value.rawVector.take(previewRaw).toList(growable: false),
+            first20NormalizedFeatures: value.normalizedVector.take(previewNorm).toList(growable: false),
+            outputScore: null,
+            thresholdUsed: value.thresholdUsed,
+            mismatchFlags: <String, bool>{
+              'landmark_count_first_pass_mismatch': value.detectedLandmarkCountFirstPass != _config.expectedLandmarkCount,
+              'landmark_count_second_pass_mismatch': value.detectedLandmarkCountSecondPass != _config.expectedLandmarkCount,
+              'feature_length_mismatch': value.rawVector.length != value.expectedFeatureLength,
+              'nan_detected': value.nanCount > 0,
+              'inf_detected': value.infCount > 0,
+            },
+          ),
+        );
+      },
+      failure: (AppError error) => Failure<TrainingCompatiblePipelineDebug>(error),
+    );
+  }
+
+  Future<AppResult<_PipelineArtifacts>> _runTrainingCompatiblePipeline(FaceFrame frame) async {
     if (!frame.hasImageData) {
-      return const Success<FaceLandmarkExtractionResult>(
-        FaceLandmarkExtractionResult(faceDetected: false, landmarksAvailable: false, vector: <double>[]),
+      return const Success<_PipelineArtifacts>(
+        _PipelineArtifacts(
+          faceDetected: false,
+          landmarksAvailable: false,
+          vector: <double>[],
+          rawVector: <double>[],
+          normalizedVector: <double>[],
+          detectedLandmarkCountFirstPass: 0,
+          detectedLandmarkCountSecondPass: 0,
+          expectedFeatureLength: 0,
+          thresholdUsed: 0.37,
+          nanCount: 0,
+          infCount: 0,
+        ),
       );
     }
 
@@ -96,7 +203,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       spec = await _loadFeatureSpec();
     } catch (error) {
       debugPrint('[FACE_ERROR] feature_spec_load_failed error=$error');
-      return const Failure<FaceLandmarkExtractionResult>(
+      return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error cargando feature_spec.json', code: 'face_feature_spec_invalid'),
       );
     }
@@ -104,7 +211,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
       debugPrint('[FACE_ERROR] image_preprocessing_failed');
-      return const Failure<FaceLandmarkExtractionResult>(
+      return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
     }
@@ -112,83 +219,250 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     await _exportDebugImage(frame.bytes);
 
     try {
-      _FaceDetectionAttemptResult first = await _attemptExtract(decoded, spec, tag: 'base');
-      if (!first.faceDetected) {
-        debugPrint('[FACE_MESH] retrying_still_detection');
-        final img.Image recovered = _buildRecoveryImage(decoded);
-        first = await _attemptExtract(recovered, spec, tag: 'retry');
+      final img.Image clahe = _preprocessor.applyClaheLike(decoded);
+      final _FirstPassResult firstPass = await _firstPassLandmarks(clahe);
+      debugPrint('[FACE_DIAG] detected_landmark_count_first_pass=${firstPass.landmarkCount}');
+
+      if (!firstPass.faceDetected) {
+        return const Success<_PipelineArtifacts>(
+          _PipelineArtifacts(
+            faceDetected: false,
+            landmarksAvailable: false,
+            vector: <double>[],
+            rawVector: <double>[],
+            normalizedVector: <double>[],
+            detectedLandmarkCountFirstPass: 0,
+            detectedLandmarkCountSecondPass: 0,
+            expectedFeatureLength: 1001,
+            thresholdUsed: 0.37,
+            nanCount: 0,
+            infCount: 0,
+          ),
+        );
       }
 
-      if (!first.faceDetected || !first.landmarksAvailable) {
-        return Success<FaceLandmarkExtractionResult>(
-          FaceLandmarkExtractionResult(
-            faceDetected: first.faceDetected,
-            landmarksAvailable: first.landmarksAvailable,
-            vector: const <double>[],
+      if (!firstPass.landmarksAvailable || firstPass.points == null) {
+        return Failure<_PipelineArtifacts>(
+          AppError(
+            message: 'No fue posible extraer landmarks en primera pasada (${firstPass.landmarkCount}).',
+            code: 'face_pipeline_mismatch',
+          ),
+        );
+      }
+
+      final _CropWithMeta cropMeta = _cropByLandmarkBoxWithMargin(clahe, firstPass.points!, marginRatio: 0.20);
+      if (cropMeta.image == null) {
+        return const Failure<_PipelineArtifacts>(
+          AppError(
+            message: 'No fue posible recortar rostro por landmarks.',
+            code: 'face_pipeline_mismatch',
+          ),
+        );
+      }
+
+      debugPrint('[FACE_DIAG] crop_size_before_resize=${cropMeta.width}x${cropMeta.height}');
+      final img.Image resized = _preprocessor.resize(cropMeta.image!, spec.imgSize);
+      debugPrint('[FACE_DIAG] resized_input_size=${resized.width}x${resized.height}');
+
+      final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
+      debugPrint('[FACE_DIAG] detected_landmark_count_second_pass=${secondPass.landmarkCount}');
+
+      if (!secondPass.landmarksAvailable || secondPass.points == null) {
+        return Failure<_PipelineArtifacts>(
+          AppError(
+            message: 'No fue posible extraer landmarks en segunda pasada (${secondPass.landmarkCount}).',
+            code: 'face_pipeline_mismatch',
+          ),
+        );
+      }
+
+      if (secondPass.landmarkCount != _config.expectedLandmarkCount) {
+        return Failure<_PipelineArtifacts>(
+          AppError(
+            message: 'Landmark count mismatch: got=${secondPass.landmarkCount} expected=${_config.expectedLandmarkCount}.',
+            code: 'face_pipeline_mismatch',
           ),
         );
       }
 
       final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
-        points: first.points!,
+        points: secondPass.points!,
         expectedLength: spec.vectorLength,
         imageSize: spec.imgSize,
       );
       final List<double> vector = built.vector;
+      debugPrint('[FACE_DIAG] feature_vector_length=${vector.length}');
 
-      if (vector.length != spec.vectorLength) {
-        debugPrint('[FACE_ERROR] feature_build_failed got=${vector.length} expected=${spec.vectorLength}');
-        return const Failure<FaceLandmarkExtractionResult>(
-          AppError(message: 'Error construyendo features faciales', code: 'face_invalid_input_dim'),
+      if (vector.length != 1001 || vector.length != spec.vectorLength) {
+        return Failure<_PipelineArtifacts>(
+          AppError(
+            message: 'Vector length mismatch: got=${vector.length} expected=${spec.vectorLength} (training expected=1001).',
+            code: 'face_pipeline_mismatch',
+          ),
         );
       }
 
-      debugPrint('[FACE_MESH] landmarks_ok');
-      built.blocks.forEach((String name, List<double> values) {
-        debugPrint('[FACE_FEATURES] feature_block=$name length=${values.length} first=${values.take(3).toList()}');
-      });
-      debugPrint('[FACE_FEATURES] features_ready length=${vector.length} first=${vector.take(5).toList()}');
+      final List<double> normalized = _normalizeVector(vector, spec.mean, spec.std);
+      final int nanCount = normalized.where((double v) => v.isNaN).length;
+      final int infCount = normalized.where((double v) => v.isInfinite).length;
+      final _VectorStats normalizedStats = _vectorStats(normalized);
+
+      debugPrint('[FACE_DIAG] normalized_vector_min=${normalizedStats.min}');
+      debugPrint('[FACE_DIAG] normalized_vector_max=${normalizedStats.max}');
+      debugPrint('[FACE_DIAG] normalized_vector_mean_abs=${normalizedStats.meanAbs}');
+      debugPrint('[FACE_DIAG] nan_count=$nanCount');
+      debugPrint('[FACE_DIAG] inf_count=$infCount');
+      debugPrint('[FACE_DIAG] threshold_used=${spec.classifierThreshold}');
+
+      if (nanCount > 0 || infCount > 0) {
+        return const Failure<_PipelineArtifacts>(
+          AppError(message: 'Features normalizados inválidos (NaN/Inf).', code: 'face_pipeline_mismatch'),
+        );
+      }
+
       await _exportDebugFeatureBlocks(built);
 
-      return Success<FaceLandmarkExtractionResult>(
-        FaceLandmarkExtractionResult(faceDetected: true, landmarksAvailable: true, vector: vector),
+      return Success<_PipelineArtifacts>(
+        _PipelineArtifacts(
+          faceDetected: true,
+          landmarksAvailable: true,
+          vector: vector,
+          rawVector: vector,
+          normalizedVector: normalized,
+          detectedLandmarkCountFirstPass: firstPass.landmarkCount,
+          detectedLandmarkCountSecondPass: secondPass.landmarkCount,
+          expectedFeatureLength: spec.vectorLength,
+          thresholdUsed: spec.classifierThreshold,
+          nanCount: nanCount,
+          infCount: infCount,
+        ),
       );
     } on FaceFeatureBuilderException catch (error) {
       debugPrint('[FACE_ERROR] feature_builder_failed error=$error');
-      return Failure<FaceLandmarkExtractionResult>(
-        AppError(message: error.message, code: 'face_feature_builder_failed'),
+      return Failure<_PipelineArtifacts>(
+        AppError(message: error.message, code: 'face_pipeline_mismatch'),
       );
     } catch (error) {
       debugPrint('[FACE_ERROR] extract_landmarks_failed error=$error');
-      return const Failure<FaceLandmarkExtractionResult>(
+      return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error al extraer landmarks faciales', code: 'face_mesh_failed'),
       );
     }
   }
 
-  img.Image _buildRecoveryImage(img.Image source) {
-    final Rect? normalizedRect = _previewContext.normalizedFaceRect;
-    if (normalizedRect == null) {
-      return source;
+  Future<_FirstPassResult> _firstPassLandmarks(img.Image source) async {
+    final File file = File('${Directory.systemTemp.path}/face_full_${DateTime.now().microsecondsSinceEpoch}.jpg');
+    try {
+      await file.writeAsBytes(_preprocessor.encodeJpg(source), flush: true);
+      final InputImage input = InputImage.fromFilePath(file.path);
+      final List<Face> faces = await _faceDetector.processImage(input);
+      if (faces.isEmpty) {
+        return const _FirstPassResult(faceDetected: false, landmarksAvailable: false, landmarkCount: 0);
+      }
+
+      final List<FaceMesh> meshes = await _meshDetector.processImage(input);
+      if (meshes.isEmpty) {
+        return const _FirstPassResult(faceDetected: true, landmarksAvailable: false, landmarkCount: 0);
+      }
+
+      final List<FaceMeshPoint> points = meshes.first.points;
+      return _FirstPassResult(
+        faceDetected: true,
+        landmarksAvailable: true,
+        landmarkCount: points.length,
+        points: points,
+      );
+    } finally {
+      if (await file.exists()) {
+        await file.delete();
+      }
     }
-
-    final int x = (normalizedRect.left * source.width).floor().clamp(0, source.width - 1);
-    final int y = (normalizedRect.top * source.height).floor().clamp(0, source.height - 1);
-    final int w = (normalizedRect.width * source.width).floor().clamp(1, source.width - x);
-    final int h = (normalizedRect.height * source.height).floor().clamp(1, source.height - y);
-
-    final img.Image? cropped = _preprocessor.cropSquareWithPadding(
-      source,
-      x: x,
-      y: y,
-      width: w,
-      height: h,
-      padRatio: 0.45,
-    );
-    return cropped ?? source;
   }
 
+  Future<_SecondPassResult> _secondPassLandmarks(img.Image source) async {
+    final File file = File('${Directory.systemTemp.path}/face_crop_${DateTime.now().microsecondsSinceEpoch}.jpg');
+    try {
+      await file.writeAsBytes(_preprocessor.encodeJpg(source), flush: true);
+      final InputImage input = InputImage.fromFilePath(file.path);
+      final List<FaceMesh> meshes = await _meshDetector.processImage(input);
+      if (meshes.isEmpty) {
+        return const _SecondPassResult(landmarksAvailable: false, landmarkCount: 0);
+      }
+      final List<FaceMeshPoint> points = meshes.first.points;
+      return _SecondPassResult(landmarksAvailable: true, landmarkCount: points.length, points: points);
+    } finally {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    }
+  }
 
+  _CropWithMeta _cropByLandmarkBoxWithMargin(img.Image source, List<FaceMeshPoint> points, {required double marginRatio}) {
+    double minX = points.first.x.toDouble();
+    double minY = points.first.y.toDouble();
+    double maxX = points.first.x.toDouble();
+    double maxY = points.first.y.toDouble();
+
+    for (final FaceMeshPoint point in points) {
+      final double x = point.x.toDouble();
+      final double y = point.y.toDouble();
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+
+    final double width = (maxX - minX).abs();
+    final double height = (maxY - minY).abs();
+    final double mx = width * marginRatio;
+    final double my = height * marginRatio;
+
+    final int x1 = (minX - mx).floor().clamp(0, source.width - 1);
+    final int y1 = (minY - my).floor().clamp(0, source.height - 1);
+    final int x2 = (maxX + mx).ceil().clamp(1, source.width);
+    final int y2 = (maxY + my).ceil().clamp(1, source.height);
+
+    final int cropWidth = x2 - x1;
+    final int cropHeight = y2 - y1;
+    if (cropWidth <= 1 || cropHeight <= 1) {
+      return const _CropWithMeta(image: null, width: 0, height: 0);
+    }
+
+    return _CropWithMeta(
+      image: img.copyCrop(source, x: x1, y: y1, width: cropWidth, height: cropHeight),
+      width: cropWidth,
+      height: cropHeight,
+    );
+  }
+
+  List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<double> std) {
+    if (inputVector.length != mean.length || inputVector.length != std.length) {
+      throw const FormatException('Vector/mean/std length mismatch.');
+    }
+    return List<double>.generate(
+      inputVector.length,
+      (int index) {
+        final double divisor = std[index];
+        if (divisor == 0) {
+          throw const FormatException('std contains zero value');
+        }
+        return (inputVector[index] - mean[index]) / divisor;
+      },
+      growable: false,
+    );
+  }
+
+  _VectorStats _vectorStats(List<double> values) {
+    double min = values.first;
+    double max = values.first;
+    double sumAbs = 0;
+    for (final double v in values) {
+      if (v < min) min = v;
+      if (v > max) max = v;
+      sumAbs += v.abs();
+    }
+    return _VectorStats(min: min, max: max, meanAbs: values.isEmpty ? 0 : sumAbs / values.length);
+  }
 
   Future<void> _exportDebugFeatureBlocks(FeatureBuildOutput built) async {
     try {
@@ -225,67 +499,6 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }
   }
 
-  Future<_FaceDetectionAttemptResult> _attemptExtract(
-    img.Image decoded,
-    FeatureSpec spec, {
-    required String tag,
-  }) async {
-    File? fullFile;
-    File? meshFile;
-    try {
-      fullFile = File('${Directory.systemTemp.path}/face_full_${DateTime.now().microsecondsSinceEpoch}_$tag.jpg');
-      await fullFile.writeAsBytes(_preprocessor.encodeJpg(decoded), flush: true);
-      final InputImage fullInput = InputImage.fromFilePath(fullFile.path);
-      final List<Face> faces = await _faceDetector.processImage(fullInput);
-      if (faces.isEmpty) {
-        debugPrint('[FACE_ERROR] no_face_detected_in_still tag=$tag');
-        return const _FaceDetectionAttemptResult(faceDetected: false, landmarksAvailable: false);
-      }
-
-      final Face largestFace = faces.reduce((Face a, Face b) {
-        final double areaA = a.boundingBox.width * a.boundingBox.height;
-        final double areaB = b.boundingBox.width * b.boundingBox.height;
-        return areaA >= areaB ? a : b;
-      });
-
-      final img.Image? cropped = _preprocessor.cropSquareWithPadding(
-        decoded,
-        x: largestFace.boundingBox.left.floor(),
-        y: largestFace.boundingBox.top.floor(),
-        width: largestFace.boundingBox.width.floor(),
-        height: largestFace.boundingBox.height.floor(),
-        padRatio: 0.40,
-      );
-      if (cropped == null) {
-        return const _FaceDetectionAttemptResult(faceDetected: true, landmarksAvailable: false);
-      }
-
-      final img.Image resized = _preprocessor.resize(cropped, spec.imgSize);
-      meshFile = File('${Directory.systemTemp.path}/face_mesh_${DateTime.now().microsecondsSinceEpoch}_$tag.jpg');
-      await meshFile.writeAsBytes(_preprocessor.encodeJpg(resized), flush: true);
-
-      final InputImage meshInput = InputImage.fromFilePath(meshFile.path);
-      final List<FaceMesh> meshes = await _meshDetector.processImage(meshInput);
-      if (meshes.isEmpty) {
-        return const _FaceDetectionAttemptResult(faceDetected: true, landmarksAvailable: false);
-      }
-
-      final List<FaceMeshPoint> points = meshes.first.points;
-      if (points.length != _config.expectedLandmarkCount) {
-        return const _FaceDetectionAttemptResult(faceDetected: true, landmarksAvailable: false);
-      }
-
-      return _FaceDetectionAttemptResult(faceDetected: true, landmarksAvailable: true, points: points);
-    } finally {
-      if (meshFile != null && await meshFile.exists()) {
-        await meshFile.delete();
-      }
-      if (fullFile != null && await fullFile.exists()) {
-        await fullFile.delete();
-      }
-    }
-  }
-
   Future<FeatureSpec> _loadFeatureSpec() async {
     if (_cachedSpec != null) {
       return _cachedSpec!;
@@ -307,14 +520,68 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   }
 }
 
-class _FaceDetectionAttemptResult {
-  const _FaceDetectionAttemptResult({
+class _PipelineArtifacts {
+  const _PipelineArtifacts({
     required this.faceDetected,
     required this.landmarksAvailable,
+    required this.vector,
+    required this.rawVector,
+    required this.normalizedVector,
+    required this.detectedLandmarkCountFirstPass,
+    required this.detectedLandmarkCountSecondPass,
+    required this.expectedFeatureLength,
+    required this.thresholdUsed,
+    required this.nanCount,
+    required this.infCount,
+  });
+
+  final bool faceDetected;
+  final bool landmarksAvailable;
+  final List<double> vector;
+  final List<double> rawVector;
+  final List<double> normalizedVector;
+  final int detectedLandmarkCountFirstPass;
+  final int detectedLandmarkCountSecondPass;
+  final int expectedFeatureLength;
+  final double thresholdUsed;
+  final int nanCount;
+  final int infCount;
+}
+
+class _FirstPassResult {
+  const _FirstPassResult({
+    required this.faceDetected,
+    required this.landmarksAvailable,
+    required this.landmarkCount,
     this.points,
   });
 
   final bool faceDetected;
   final bool landmarksAvailable;
+  final int landmarkCount;
   final List<FaceMeshPoint>? points;
+}
+
+class _SecondPassResult {
+  const _SecondPassResult({required this.landmarksAvailable, required this.landmarkCount, this.points});
+
+  final bool landmarksAvailable;
+  final int landmarkCount;
+  final List<FaceMeshPoint>? points;
+}
+
+class _CropWithMeta {
+  const _CropWithMeta({required this.image, required this.width, required this.height});
+
+  final img.Image? image;
+  final int width;
+  final int height;
+}
+
+class _VectorStats {
+  const _VectorStats({required this.min, required this.max, required this.meanAbs});
+
+  final double min;
+  final double max;
+  final double meanAbs;
 }

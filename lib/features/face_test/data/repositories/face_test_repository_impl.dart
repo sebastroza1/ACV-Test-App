@@ -394,4 +394,46 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       code: 'face_analysis_error',
     );
   }
+
+  Future<AppResult<Map<String, dynamic>>> compareTrainingCompatiblePipeline(FaceFrame frame) async {
+    final AppResult<TrainingCompatiblePipelineDebug> extraction = await landmarkDataSource.compareTrainingCompatiblePipeline(frame);
+    return extraction.when(
+      success: (TrainingCompatiblePipelineDebug debug) async {
+        final List<double> raw = (debug.toJson()['first_20_features_raw'] as List<dynamic>).map((dynamic v) => (v as num).toDouble()).toList(growable: false);
+        if (raw.isEmpty) {
+          return Success<Map<String, dynamic>>(
+            <String, dynamic>{
+              ...debug.toJson(),
+              'output_score': null,
+              'threshold_used': debug.thresholdUsed,
+              'raw_tflite_output': const <double>[],
+            },
+          );
+        }
+        final AppResult<FaceLandmarkExtractionResult> landmarks = await landmarkDataSource.extractLandmarks(frame);
+        return landmarks.when(
+          success: (FaceLandmarkExtractionResult result) async {
+            final AppResult<FacialDroopPrediction> prediction = await modelDataSource.predict(result.vector);
+            return prediction.when(
+              success: (FacialDroopPrediction p) {
+                return Success<Map<String, dynamic>>(
+                  <String, dynamic>{
+                    ...debug.toJson(),
+                    'output_score': p.droopScore,
+                    'threshold_used': p.thresholdUsed,
+                    'final_label': p.label.name,
+                  },
+                );
+              },
+              failure: (AppError e) {
+                return Failure<Map<String, dynamic>>(e);
+              },
+            );
+          },
+          failure: (AppError error) async => Failure<Map<String, dynamic>>(error),
+        );
+      },
+      failure: (AppError error) async => Failure<Map<String, dynamic>>(error),
+    );
+  }
 }

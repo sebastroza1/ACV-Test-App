@@ -1,14 +1,118 @@
 # Face Test Pipeline (Facial droop)
 
-Pipeline implementado en móvil:
+Este módulo evalúa **asimetría facial** (sospecha de caída facial) a partir de una ráfaga de imágenes por gesto.
+No hace reconocimiento de identidad ni análisis de emociones.
 
-1. Captura de imagen desde cámara frontal.
-2. Preprocesamiento ligero (crop + resize según `img_size`).
-3. Detección de landmarks con ML Kit FaceMesh.
-4. Construcción del vector geométrico.
-5. Carga de `artifacts/feature_spec.json`.
-6. Normalización con `mean` y `std`.
-7. Inferencia con `artifacts/palsy_facemesh_mobile.tflite`.
-8. Score de caída facial y decisión por threshold (`classifier_threshold_mobile` cuando existe).
+## Flujo de alto nivel
 
-Este módulo **no** realiza reconocimiento de identidad ni clasificación de emociones.
+1. **Inicialización de cámara frontal** y stream de preview.
+2. **Validación en preview**: el rostro debe estar centrado, tamaño adecuado y estable.
+3. **Captura por bloques** (neutral, sonrisa, enojo): intenta capturar `imageCount` frames válidos.
+4. **Detección en still**:
+   - detector de rostro para ubicar bounding box principal,
+   - crop cuadrado con padding,
+   - resize a `img_size` del `feature_spec`.
+5. **Face Mesh** (468 puntos): extracción de landmarks 3D.
+6. **Construcción de vector de features** (normalmente 1001).
+7. **Normalización** con `mean` y `std` del `feature_spec`.
+8. **Inferencia TFLite** con `palsy_facemesh_mobile.tflite`.
+9. **Postproceso** por frame (score + label) y luego agregación por bloque y global.
+
+## Parámetros que usa el pipeline
+
+### 1) Configuración general (`assets/config/app_config.json`)
+
+- `classifierThreshold`: umbral por defecto para clasificar score global/bloque como palsy.
+- `minConfidence`: reservado para reglas de calidad (actualmente no bloquea inferencia por sí solo).
+- `modelAssetPath`: ruta del modelo TFLite móvil.
+- `featureSpecAssetPath`: ruta de `feature_spec.json` (dimensión, normalización, labels, threshold móvil).
+- `expectedLandmarkCount`: cantidad esperada de landmarks FaceMesh (468).
+- `expectedVectorLength`: longitud esperada del vector de entrada (1001 en esta versión).
+- `runInBackgroundIsolate`: normalización en isolate (`compute`) para no bloquear UI.
+- `maxImageFailuresPerBlock`: umbral de tolerancia a fallos por bloque (configurado, no forzado explícitamente en el loop actual).
+
+### 2) Parámetros de captura por bloque (`FaceCaptureRequest`)
+
+- `gestureType`: `neutral`, `smile` o `angry`.
+- `imageCount`: cantidad objetivo de imágenes por bloque (default 10).
+- `captureIntervalMs`: espera entre intentos (default 220 ms).
+- `maxAttempts`: máximo de intentos para llegar a suficientes frames válidos (default 18).
+- `minValidFrames`: mínimos válidos para considerar el bloque aceptable (default 8).
+
+### 3) Parámetros de preview (gating antes de capturar)
+
+- Guía central: 55% del ancho y 70% del alto del preview.
+- Tamaño de rostro válido: ratio de área entre `0.14` y `0.62`.
+- Inclinación (roll): se rechaza si `|headEulerAngleZ| > 20`.
+- Estabilidad: ventana móvil de 5 cajas, requiere poca variación de centro/área.
+
+### 4) Parámetros de preprocesamiento y landmarks
+
+- `padRatio` del crop: `0.40`.
+- Resize para mesh/model: `img_size` (viene del feature spec, fallback 256).
+- Se acepta extracción solo si hay `expectedLandmarkCount` puntos.
+
+### 5) Parámetros de features
+
+- Si `expectedLength == 1001`:
+  - `landmarks_xy`: 468 puntos × 2 = 936,
+  - `symmetry_yz`: 32 pares × 2 = 64,
+  - `mouth_angle`: 1,
+  - total = 1001.
+- Si `expectedLength == 1404`: modo legacy XYZ (468 × 3).
+
+### 6) Parámetros de normalización e inferencia
+
+- Normalización: `(x - mean[i]) / std[i]`.
+- Validaciones:
+  - NaN/Inf en vector normalizado => error.
+  - Valores extremos (|x|>30) => sospecha fuerte de mismatch.
+  - Valores críticos (|x|>100) => mismatch crítico.
+  - En mismatch severo, se bloquea inferencia con `face_pipeline_mismatch`.
+- Umbral principal del modelo:
+  - prioriza `classifier_threshold_mobile` del feature spec,
+  - fallback a `classifier_threshold`/`classifierThreshold` del spec,
+  - último fallback `0.5`.
+
+## Cómo decide el resultado
+
+### Por imagen
+
+- Sale `droopScore` en [0..1] (según output del modelo).
+- Si `droopScore >= thresholdUsed` => `palsy`, si no `normal`.
+
+### Por bloque (neutral/smile/angry)
+
+- Promedia solo resultados concluyentes.
+- `finalSeriesLabel` usa `config.classifierThreshold`.
+- Severidad del bloque:
+  - `>= 0.70` => high,
+  - `>= 0.55` => moderate,
+  - `>= classifierThreshold` => mild,
+  - menor => none.
+
+### Final global
+
+- Promedio de scores/confidences de los 3 bloques válidos.
+- Etiqueta final usando `config.classifierThreshold`.
+- `mostCompromisedGesture`: bloque con mayor score promedio.
+
+## Errores importantes para diagnóstico
+
+- `face_camera_init_failed`: no se pudo abrir cámara.
+- `face_capture_image_error`: fallo al tomar imagen.
+- `face_no_face_detected`: no hubo rostro válido en la ráfaga.
+- `face_preprocess_failed`: imagen inválida o no decodificable.
+- `face_feature_spec_invalid`: spec inconsistente o ilegible.
+- `face_invalid_input_dim` / `face_invalid_vector`: longitud de vector no coincide.
+- `face_pipeline_mismatch`: features fuera de distribución esperada.
+- `face_inference_failed`: error ejecutando TFLite.
+
+## Qué revisar primero cuando “falla el pipeline”
+
+1. Confirmar que `expectedVectorLength` y `feature_dim` del spec coinciden.
+2. Verificar que `mean/std` tengan exactamente la misma longitud del vector.
+3. Revisar si hay saturación o variación casi plana en scores.
+4. Revisar logs de normalización (min/max/mean, NaN/Inf, out-of-range).
+5. Validar que `img_size` del spec coincide con el flujo de crop+resize.
+6. Validar que el threshold final usado es el esperado (`classifier_threshold_mobile` vs config).

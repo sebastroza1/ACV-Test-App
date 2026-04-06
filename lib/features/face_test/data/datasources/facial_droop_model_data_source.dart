@@ -94,6 +94,8 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final int nanCount = normalized.where((double v) => v.isNaN).length;
       final int infCount = normalized.where((double v) => v.isInfinite).length;
       debugPrint('[FACE_NORMALIZATION] nan_count=$nanCount inf_count=$infCount');
+      debugPrint('[FACE_DIAG] nan_count=$nanCount');
+      debugPrint('[FACE_DIAG] inf_count=$infCount');
       if (nanCount > 0 || infCount > 0) {
         return const Failure<FacialDroopPrediction>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf)', code: 'face_invalid_normalized_values'),
@@ -101,7 +103,10 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       }
 
       final _Stats normalizedStats = _stats(normalized);
-      debugPrint('[FACE_NORMALIZATION] normalized_vector_stats min=${normalizedStats.min.toStringAsFixed(4)} max=${normalizedStats.max.toStringAsFixed(4)} mean=${normalizedStats.mean.toStringAsFixed(4)}');
+      final double meanAbs = normalized.fold<double>(0, (double a, double b) => a + b.abs()) / normalized.length;
+      debugPrint('[FACE_DIAG] normalized_vector_min=${normalizedStats.min}');
+      debugPrint('[FACE_DIAG] normalized_vector_max=${normalizedStats.max}');
+      debugPrint('[FACE_DIAG] normalized_vector_mean_abs=$meanAbs');
 
       final bool severeMismatch = normalizedStats.max.abs() > 30 || normalizedStats.min.abs() > 30;
       final bool criticalMismatch = normalizedStats.max.abs() > 100 || normalizedStats.min.abs() > 100;
@@ -137,7 +142,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final Object modelOutput = _buildOutputContainer(outputShape);
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
-      debugPrint('[FACE_MODEL] output_raw_tensor=$rawOutput');
+      debugPrint('[FACE_DIAG] raw_tflite_output=$rawOutput');
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
@@ -148,6 +153,9 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       debugPrint(
         '[FACE_OUTPUT] final_score=${parsed.droopScore.toStringAsFixed(4)} output_interpretation=${parsed.interpretation} threshold=${parsed.thresholdUsed.toStringAsFixed(4)}',
       );
+      debugPrint('[FACE_DIAG] threshold_used=${parsed.thresholdUsed}');
+      debugPrint('[FACE_DIAG] final_score=${parsed.droopScore}');
+      debugPrint('[FACE_DIAG] final_label=${parsed.label.name}');
 
       await _exportDebugFeatures(
         featuresRaw: inputVector,
