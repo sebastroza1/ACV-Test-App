@@ -72,23 +72,11 @@ class FaceFeatureBuilder {
       );
     }
 
-    final _Vec3 leftEye = _vec(points[33]);
-    final _Vec3 rightEye = _vec(points[263]);
-    final _Vec3 eyeCenter = _Vec3(
-      (leftEye.x + rightEye.x) / 2,
-      (leftEye.y + rightEye.y) / 2,
-      (leftEye.z + rightEye.z) / 2,
-    );
-    final double eyeDistance = (leftEye - rightEye).norm;
-    if (eyeDistance <= 1e-6) {
-      throw const FaceFeatureBuilderException('Escala inválida: distancia entre ojos ~0.');
-    }
-
     final List<double> features = <double>[];
 
-    // 936 = 468 * 2: coordenadas x/y centradas y escaladas.
+    // 936 = 468 * 2: coordenadas x/y crudas de FaceMesh (escala normalizada MP).
     for (final FaceMeshPoint point in points) {
-      final _Vec3 p = (_vec(point) - eyeCenter) / eyeDistance;
+      final _Vec3 p = _vec(point);
       features
         ..add(p.x)
         ..add(p.y);
@@ -96,15 +84,15 @@ class FaceFeatureBuilder {
 
     // 64 + 1 = 65 features geométricas de asimetría para llegar a 1001.
     for (final List<int> pair in _symmetryPairs) {
-      final _Vec3 left = (_vec(points[pair.first]) - eyeCenter) / eyeDistance;
-      final _Vec3 right = (_vec(points[pair.last]) - eyeCenter) / eyeDistance;
+      final _Vec3 left = _vec(points[pair.first]);
+      final _Vec3 right = _vec(points[pair.last]);
       features
         ..add((left.y - right.y).abs())
         ..add((left.z - right.z).abs());
     }
 
-    final _Vec3 mouthLeft = (_vec(points[61]) - eyeCenter) / eyeDistance;
-    final _Vec3 mouthRight = (_vec(points[291]) - eyeCenter) / eyeDistance;
+    final _Vec3 mouthLeft = _vec(points[61]);
+    final _Vec3 mouthRight = _vec(points[291]);
     features.add(math.atan2(mouthRight.y - mouthLeft.y, mouthRight.x - mouthLeft.x));
 
     if (features.length != expectedLength) {
@@ -126,9 +114,4 @@ class _Vec3 {
   final double y;
   final double z;
 
-  _Vec3 operator -(_Vec3 other) => _Vec3(x - other.x, y - other.y, z - other.z);
-
-  _Vec3 operator /(double value) => _Vec3(x / value, y / value, z / value);
-
-  double get norm => math.sqrt(x * x + y * y + z * z);
 }

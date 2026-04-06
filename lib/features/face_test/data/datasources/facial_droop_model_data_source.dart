@@ -85,23 +85,27 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
     try {
       final _Stats rawStats = _stats(inputVector);
-      debugPrint('[FACE_FEATURES] raw_stats min=${rawStats.min.toStringAsFixed(4)} max=${rawStats.max.toStringAsFixed(4)} mean=${rawStats.mean.toStringAsFixed(4)}');
+      debugPrint('[FACE_FEATURES] feature_vector_stats min=${rawStats.min.toStringAsFixed(4)} max=${rawStats.max.toStringAsFixed(4)} mean=${rawStats.mean.toStringAsFixed(4)}');
 
       final List<double> normalized = _config.runInBackgroundIsolate
           ? await compute(_normalizePayload, _NormalizePayload(inputVector: inputVector, mean: spec.mean, std: spec.std))
           : _normalizeVector(inputVector, spec.mean, spec.std);
 
-      if (normalized.any((double v) => v.isNaN || v.isInfinite)) {
+      final int nanCount = normalized.where((double v) => v.isNaN).length;
+      final int infCount = normalized.where((double v) => v.isInfinite).length;
+      debugPrint('[FACE_NORMALIZATION] nan_count=$nanCount inf_count=$infCount');
+      if (nanCount > 0 || infCount > 0) {
         return const Failure<FacialDroopPrediction>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf)', code: 'face_invalid_normalized_values'),
         );
       }
 
       final _Stats normalizedStats = _stats(normalized);
-      debugPrint('[FACE_FEATURES] normalized_stats min=${normalizedStats.min.toStringAsFixed(4)} max=${normalizedStats.max.toStringAsFixed(4)} mean=${normalizedStats.mean.toStringAsFixed(4)}');
+      debugPrint('[FACE_NORMALIZATION] normalized_vector_stats min=${normalizedStats.min.toStringAsFixed(4)} max=${normalizedStats.max.toStringAsFixed(4)} mean=${normalizedStats.mean.toStringAsFixed(4)}');
 
       if (normalizedStats.max > 20 || normalizedStats.min < -20) {
         debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
+        debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_out_of_range');
       }
 
       final Interpreter interpreter = await _loadInterpreter();
@@ -120,7 +124,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final Object modelOutput = _buildOutputContainer(outputShape);
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
-      debugPrint('[FACE_MODEL] output_raw=$rawOutput');
+      debugPrint('[FACE_MODEL] output_raw_tensor=$rawOutput');
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
@@ -129,7 +133,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       );
 
       debugPrint(
-        '[FACE_OUTPUT] final_score=${parsed.droopScore.toStringAsFixed(4)} interpretation=${parsed.interpretation} threshold=${parsed.thresholdUsed.toStringAsFixed(4)}',
+        '[FACE_OUTPUT] final_score=${parsed.droopScore.toStringAsFixed(4)} output_interpretation=${parsed.interpretation} threshold=${parsed.thresholdUsed.toStringAsFixed(4)}',
       );
 
       await _exportDebugFeatures(

@@ -63,33 +63,22 @@ def build_features_from_landmarks(points_xyz: np.ndarray, expected_length: int) 
     if expected_length != 1001:
         raise ValueError(f"Longitud no soportada: {expected_length}")
 
-    left_eye = points_xyz[33]
-    right_eye = points_xyz[263]
-    eye_center = (left_eye + right_eye) / 2.0
-    eye_dist = np.linalg.norm(left_eye - right_eye)
-    if eye_dist <= 1e-6:
-        raise ValueError("Escala inválida: distancia entre ojos ~0")
-
-    centered = (points_xyz - eye_center) / eye_dist
     features: List[float] = []
 
-    features.extend(centered[:, 0].tolist())
-    features.extend(centered[:, 1].tolist())
-
-    # Interleave x,y to match Flutter order.
+    # 936 = 468*2 coordenadas x/y crudas de FaceMesh.
     xy = np.empty((468 * 2,), dtype=np.float32)
-    xy[0::2] = centered[:, 0]
-    xy[1::2] = centered[:, 1]
+    xy[0::2] = points_xyz[:, 0]
+    xy[1::2] = points_xyz[:, 1]
     features = xy.tolist()
 
     for left, right in SYMMETRY_PAIRS:
-        l = centered[left]
-        r = centered[right]
+        l = points_xyz[left]
+        r = points_xyz[right]
         features.append(abs(float(l[1] - r[1])))
         features.append(abs(float(l[2] - r[2])))
 
-    mouth_left = centered[61]
-    mouth_right = centered[291]
+    mouth_left = points_xyz[61]
+    mouth_right = points_xyz[291]
     features.append(float(math.atan2(mouth_right[1] - mouth_left[1], mouth_right[0] - mouth_left[0])))
 
     if len(features) != expected_length:
