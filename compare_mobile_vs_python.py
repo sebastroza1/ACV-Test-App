@@ -7,7 +7,7 @@ import argparse
 import json
 import math
 from pathlib import Path
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
 
@@ -40,30 +40,39 @@ SYMMETRY_PAIRS = [
 ]
 
 
+def _normalize_landmarks(points_xyz: np.ndarray) -> np.ndarray:
+    norm = points_xyz.copy().astype(np.float32)
+    norm[:, 0] = norm[:, 0] - 0.5
+    norm[:, 1] = norm[:, 1] - 0.5
+    return norm
+
+
 def build_feature_blocks(points_xyz: np.ndarray, expected_length: int) -> Tuple[Dict[str, np.ndarray], np.ndarray]:
     if points_xyz.shape != (468, 3):
         raise ValueError(f"Landmarks inválidos: {points_xyz.shape}, esperado (468,3)")
 
+    normalized = _normalize_landmarks(points_xyz)
+
     if expected_length == 1404:
-        vec = points_xyz.flatten().astype(np.float32)
+        vec = normalized.flatten().astype(np.float32)
         return {'legacy_xyz': vec}, vec
 
     if expected_length != 1001:
         raise ValueError(f"Longitud no soportada: {expected_length}")
 
     xy = np.empty((468 * 2,), dtype=np.float32)
-    xy[0::2] = points_xyz[:, 0]
-    xy[1::2] = points_xyz[:, 1]
+    xy[0::2] = normalized[:, 0]
+    xy[1::2] = normalized[:, 1]
 
     asym: List[float] = []
     for left, right in SYMMETRY_PAIRS:
-        l = points_xyz[left]
-        r = points_xyz[right]
-        asym.append(abs(float(l[1] - r[1])))
-        asym.append(abs(float(l[2] - r[2])))
+        l = normalized[left]
+        r = normalized[right]
+        asym.append(float(l[1] - r[1]))
+        asym.append(float(l[2] - r[2]))
 
-    mouth_left = points_xyz[61]
-    mouth_right = points_xyz[291]
+    mouth_left = normalized[61]
+    mouth_right = normalized[291]
     mouth = np.array([float(math.atan2(mouth_right[1] - mouth_left[1], mouth_right[0] - mouth_left[0]))], dtype=np.float32)
 
     blocks = {

@@ -12,11 +12,17 @@ class FaceFeatureBuilderException implements Exception {
 }
 
 class FeatureBuildOutput {
-  const FeatureBuildOutput({required this.vector, required this.blocks, required this.landmarksRaw});
+  const FeatureBuildOutput({
+    required this.vector,
+    required this.blocks,
+    required this.landmarksRaw,
+    required this.landmarksNormalized,
+  });
 
   final List<double> vector;
   final Map<String, List<double>> blocks;
   final List<List<double>> landmarksRaw;
+  final List<List<double>> landmarksNormalized;
 }
 
 class FaceFeatureBuilder {
@@ -60,6 +66,7 @@ class FaceFeatureBuilder {
   FeatureBuildOutput buildFeaturesDetailed({
     required List<FaceMeshPoint> points,
     required int expectedLength,
+    required int imageSize,
   }) {
     if (points.length != 468) {
       throw const FaceFeatureBuilderException('Se esperaban 468 landmarks FaceMesh.');
@@ -67,6 +74,9 @@ class FaceFeatureBuilder {
 
     final List<List<double>> landmarksRaw = points
         .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
+        .toList(growable: false);
+    final List<List<double>> landmarksNormalized = points
+        .map((FaceMeshPoint p) => _normalizePoint(p, imageSize))
         .toList(growable: false);
 
     if (expectedLength == 1404) {
@@ -81,6 +91,7 @@ class FaceFeatureBuilder {
           'legacy_xyz': vector,
         },
         landmarksRaw: landmarksRaw,
+        landmarksNormalized: landmarksNormalized,
       );
     }
 
@@ -92,7 +103,7 @@ class FaceFeatureBuilder {
 
     final List<double> blockLandmarksXY = <double>[];
     for (final FaceMeshPoint point in points) {
-      final _Vec3 p = _vec(point);
+      final _Vec3 p = _normalizedVec(point, imageSize);
       blockLandmarksXY
         ..add(p.x)
         ..add(p.y);
@@ -100,15 +111,15 @@ class FaceFeatureBuilder {
 
     final List<double> blockAsymmetry = <double>[];
     for (final List<int> pair in _symmetryPairs) {
-      final _Vec3 left = _vec(points[pair.first]);
-      final _Vec3 right = _vec(points[pair.last]);
+      final _Vec3 left = _normalizedVec(points[pair.first], imageSize);
+      final _Vec3 right = _normalizedVec(points[pair.last], imageSize);
       blockAsymmetry
-        ..add((left.y - right.y).abs())
-        ..add((left.z - right.z).abs());
+        ..add(left.y - right.y)
+        ..add(left.z - right.z);
     }
 
-    final _Vec3 mouthLeft = _vec(points[61]);
-    final _Vec3 mouthRight = _vec(points[291]);
+    final _Vec3 mouthLeft = _normalizedVec(points[61], imageSize);
+    final _Vec3 mouthRight = _normalizedVec(points[291], imageSize);
     final List<double> blockMouthAngle = <double>[
       math.atan2(mouthRight.y - mouthLeft.y, mouthRight.x - mouthLeft.x),
     ];
@@ -133,10 +144,25 @@ class FaceFeatureBuilder {
         'mouth_angle': blockMouthAngle,
       },
       landmarksRaw: landmarksRaw,
+      landmarksNormalized: landmarksNormalized,
     );
   }
 
-  _Vec3 _vec(FaceMeshPoint p) => _Vec3(p.x.toDouble(), p.y.toDouble(), p.z.toDouble());
+  List<double> _normalizePoint(FaceMeshPoint p, int imageSize) {
+    final _Vec3 n = _normalizedVec(p, imageSize);
+    return <double>[n.x, n.y, n.z];
+  }
+
+  _Vec3 _normalizedVec(FaceMeshPoint p, int imageSize) {
+    final double s = imageSize.toDouble();
+    if (s <= 0) {
+      throw const FaceFeatureBuilderException('imageSize inválido para normalización');
+    }
+    final double x = (p.x.toDouble() / s) - 0.5;
+    final double y = (p.y.toDouble() / s) - 0.5;
+    final double z = p.z.toDouble() / s;
+    return _Vec3(x, y, z);
+  }
 }
 
 class _Vec3 {

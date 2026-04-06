@@ -132,6 +132,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
         points: first.points!,
         expectedLength: spec.vectorLength,
+        imageSize: spec.imgSize,
       );
       final List<double> vector = built.vector;
 
@@ -199,7 +200,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final Map<String, dynamic> payload = <String, dynamic>{
         'timestamp': DateTime.now().toIso8601String(),
         'landmarks_raw': built.landmarksRaw,
-        'landmarks_normalized': built.landmarksRaw,
+        'landmarks_normalized': built.landmarksNormalized,
         'feature_blocks': built.blocks,
         'features_raw': built.vector,
       };
