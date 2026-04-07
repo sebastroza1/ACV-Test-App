@@ -151,3 +151,16 @@ Se agregó el script `validate_mobile_pipeline.py` para validar una imagen fija 
 - `final_label`
 
 Incluye además flags de diagnóstico para espejo/rotación/crop y hash de imagen de entrada.
+
+## Diagnóstico de incompatibilidad detector-builder (Android)
+
+Proveedor actual en app: `google_mlkit_face_mesh_detection` (`FaceMeshDetectorOptions.faceMesh`).
+
+Si en runtime se observa `actual_landmark_count=468` con `expected_landmark_count=478`, el pipeline no puede construir el vector de entrenamiento (1001) de forma fiel y se reporta `face_pipeline_mismatch` con `mismatch_reason_exact`.
+
+Cambio mínimo recomendado para eliminar el mismatch:
+
+1. usar un proveedor de landmarks que entregue **478 reales** en mobile (equivalente a `refine_landmarks=True` del pipeline de entrenamiento), o
+2. reentrenar/exportar un modelo compatible con 468 landmarks.
+
+Sin alguno de esos cambios, forzar 478 sobre un runtime de 468 solo produce abortos por incompatibilidad estructural.

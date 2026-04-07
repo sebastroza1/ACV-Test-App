@@ -55,6 +55,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     int noFaceErrors = 0;
     int analysisErrors = 0;
     int pipelineMismatchErrors = 0;
+    bool fatalPipelineMismatch = false;
     int capturedCount = 0;
     int analyzedCount = 0;
 
@@ -152,6 +153,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                 analysisErrors++;
                 if (error.code == 'face_pipeline_mismatch') {
                   pipelineMismatchErrors++;
+                  fatalPipelineMismatch = true;
                 }
                 analyzedCount++;
                 debugPrint('[FACE_ERROR][FACE_MODEL] inference_failed index=$capturedCount code=${error.code}');
@@ -169,6 +171,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
           },
           failure: (AppError error) async {
             analysisErrors++;
+            if (error.code == 'face_pipeline_mismatch') {
+              pipelineMismatchErrors++;
+              fatalPipelineMismatch = true;
+            }
             analyzedCount++;
             debugPrint('[FACE_ERROR][FACE_ANALYSIS] landmark_pipeline_failed index=$capturedCount code=${error.code}');
             _progressController.add(
@@ -201,6 +207,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       }
 
       debugPrint('[FACE_ANALYSIS] valid_frames_count=${validItems.length} failed_frames_count=${captureErrors + noFaceErrors + analysisErrors} attempts=$attempts/${request.maxAttempts}');
+      if (fatalPipelineMismatch) {
+        debugPrint('[FACE_DIAG] mismatch_reason_exact=fatal_pipeline_mismatch_abort_capture_block');
+        break;
+      }
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 

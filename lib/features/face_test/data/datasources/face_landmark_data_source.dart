@@ -120,6 +120,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           ),
         ),
         _meshDetector = FaceMeshDetector(option: FaceMeshDetectorOptions.faceMesh) {
+    debugPrint('[FACE_DIAG] landmark_provider=google_mlkit_face_mesh_detection option=faceMesh');
     debugPrint('[FACE_MODEL] face_mesh_initialized refine_landmarks=true(expected_training)');
   }
 
@@ -221,6 +222,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     try {
       final img.Image clahe = _preprocessor.applyClaheLike(decoded);
       final _FirstPassResult firstPass = await _firstPassLandmarks(clahe);
+      debugPrint('[FACE_DIAG] expected_landmark_count=${_config.expectedLandmarkCount}');
       debugPrint('[FACE_DIAG] detected_landmark_count_first_pass=${firstPass.landmarkCount}');
 
       if (!firstPass.faceDetected) {
@@ -266,6 +268,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
       debugPrint('[FACE_DIAG] detected_landmark_count_second_pass=${secondPass.landmarkCount}');
+      debugPrint('[FACE_DIAG] actual_landmark_count=${secondPass.landmarkCount}');
 
       if (!secondPass.landmarksAvailable || secondPass.points == null) {
         return Failure<_PipelineArtifacts>(
@@ -277,23 +280,30 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       }
 
       if (secondPass.landmarkCount != _config.expectedLandmarkCount) {
+        final String mismatchReason = secondPass.landmarkCount == 468 && _config.expectedLandmarkCount == 478
+            ? 'landmark_provider_returns_468_expected_478_mlkit_facemesh_limit'
+            : 'landmark_count_mismatch_runtime_vs_expected';
+        debugPrint('[FACE_DIAG] mismatch_reason_exact=$mismatchReason');
         return Failure<_PipelineArtifacts>(
           AppError(
-            message: 'Landmark count mismatch: got=${secondPass.landmarkCount} expected=${_config.expectedLandmarkCount}.',
+            message: 'Landmark count mismatch: got=${secondPass.landmarkCount} expected=${_config.expectedLandmarkCount}. reason=$mismatchReason',
             code: 'face_pipeline_mismatch',
           ),
         );
       }
 
+      debugPrint('[FACE_DIAG] expected_vector_length=${spec.vectorLength}');
       final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
         points: secondPass.points!,
         expectedLength: spec.vectorLength,
         imageSize: spec.imgSize,
       );
       final List<double> vector = built.vector;
+      debugPrint('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
       debugPrint('[FACE_DIAG] feature_vector_length=${vector.length}');
 
       if (vector.length != 1001 || vector.length != spec.vectorLength) {
+        debugPrint('[FACE_DIAG] mismatch_reason_exact=feature_vector_length_mismatch');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'Vector length mismatch: got=${vector.length} expected=${spec.vectorLength} (training expected=1001).',
@@ -315,6 +325,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       debugPrint('[FACE_DIAG] threshold_used=${spec.classifierThreshold}');
 
       if (nanCount > 0 || infCount > 0) {
+        debugPrint('[FACE_DIAG] mismatch_reason_exact=normalized_vector_has_nan_or_inf');
         return const Failure<_PipelineArtifacts>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf).', code: 'face_pipeline_mismatch'),
         );
