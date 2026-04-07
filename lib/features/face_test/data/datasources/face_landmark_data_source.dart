@@ -412,6 +412,16 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       return Failure<_PipelineArtifacts>(
         AppError(message: error.message, code: 'face_pipeline_mismatch'),
       );
+    } on MissingPluginException catch (error) {
+      debugPrint('[FACE_DIAG] mismatch_reason_exact=landmark_provider_missing_plugin_desktop');
+      debugPrint('[FACE_ERROR] extract_landmarks_failed_missing_plugin error=$error');
+      return Failure<_PipelineArtifacts>(
+        AppError(
+          message:
+              'Provider de landmarks no disponible en este desktop (MissingPluginException: $error).',
+          code: 'face_landmark_provider_unavailable',
+        ),
+      );
     } catch (error) {
       debugPrint('[FACE_ERROR] extract_landmarks_failed error=$error');
       return const Failure<_PipelineArtifacts>(

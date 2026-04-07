@@ -122,15 +122,17 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
     final double threshold = ok.isEmpty
         ? _config.classifierThreshold
         : ((ok.first['threshold_used'] as num?)?.toDouble() ?? _config.classifierThreshold);
+    final String finalLabel = ok.isEmpty ? 'inconclusive' : (avgScore >= threshold ? 'palsy' : 'normal');
 
     final Map<String, dynamic> summary = <String, dynamic>{
       'mode': mode,
       'frames': items,
       'average_score': avgScore,
       'threshold_used': threshold,
-      'final_label': avgScore >= threshold ? 'palsy' : 'normal',
+      'final_label': finalLabel,
       'ok_count': ok.length,
       'total_count': items.length,
+      'mismatch_reason_exact': ok.isEmpty ? 'no_successful_frames_in_series' : null,
       'timestamp': DateTime.now().toIso8601String(),
     };
 

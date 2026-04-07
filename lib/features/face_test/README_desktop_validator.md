@@ -38,6 +38,7 @@ flutter run -d windows
   - Analizar ráfaga (10)
   - Exportar debug
 - Métricas mostradas en JSON (incluye score, label, longitudes, min/max/NaN/Inf y mismatch_reason_exact).
+- Si no hay frames válidos (`ok_count=0`), el resultado de serie se marca como `final_label: inconclusive`.
 - Exporta:
   - `desktop_debug_outputs/debug_face_image.jpg`
   - `desktop_debug_outputs/debug_features.json`
