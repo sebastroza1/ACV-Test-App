@@ -274,7 +274,9 @@ def symmetry_features(pts: np.ndarray) -> np.ndarray:
 
 
 def symmetry_features_mobile_468(pts: np.ndarray) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    ptsn = normalize_landmarks(pts)
+    ptsn = pts.copy().astype(np.float32)
+    ptsn[:, 0] = ptsn[:, 0] - 0.5
+    ptsn[:, 1] = ptsn[:, 1] - 0.5
     xy = ptsn[:, :2].flatten().astype(np.float32)
     yz: list[float] = []
     for left, right in SYMMETRY_PAIRS_468:
