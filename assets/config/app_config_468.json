@@ -1,0 +1,31 @@
+{
+  "useMocks": false,
+  "speech": {
+    "pauseThresholdMs": 900,
+    "expectedDurationSeconds": 10,
+    "maxErrorRate": 0.45,
+    "phraseLocalizationKey": "speech_expected_phrase"
+  },
+  "face": {
+    "classifierThreshold": 0.37,
+    "minConfidence": 0.55,
+    "modelAssetPath": "artifacts/palsy_facemesh_mobile_468.tflite",
+    "featureSpecAssetPath": "artifacts/feature_spec_468.json",
+    "expectedLandmarkCount": 468,
+    "expectedVectorLength": 1001,
+    "runInBackgroundIsolate": true,
+    "maxImageFailuresPerBlock": 4
+  },
+  "arm": {
+    "windowSeconds": 10,
+    "maxStartDelayMs": 2000,
+    "maxVariance": 3.5
+  },
+  "score": {
+    "speechWeight": 0.5,
+    "faceWeight": 0.3,
+    "armWeight": 0.2,
+    "mediumThreshold": 40,
+    "highThreshold": 70
+  }
+}

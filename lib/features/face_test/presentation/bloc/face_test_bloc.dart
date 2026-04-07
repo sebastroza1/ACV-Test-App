@@ -49,6 +49,8 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
 
   StreamSubscription<FaceDetectionStatus>? _previewSub;
   StreamSubscription<FaceCaptureProgress>? _captureProgressSub;
+  bool _captureInProgress = false;
+  FaceGestureType? _activeCaptureGesture;
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     debugPrint('[FACE_UI] initialize_face_test');
@@ -121,8 +123,10 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   }
 
   Future<void> _captureSeries(Emitter<FaceTestState> emit, FaceGestureType type) async {
-    if (state is FaceCapturingSeries) {
-      debugPrint('[FACE_UI] ignored_capture_request_already_processing');
+    if (_captureInProgress) {
+      debugPrint(
+        '[FACE_UI] capture_request_ignored reason=capture_in_progress gesture=${type.name} active_gesture=${_activeCaptureGesture?.name}',
+      );
       return;
     }
 
@@ -140,68 +144,93 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       return;
     }
 
-    debugPrint('[FACE_UI] start_block_capture gesture=${type.name}');
-    emit(
-      FaceCapturingSeries(
+    _captureInProgress = true;
+    _activeCaptureGesture = type;
+    debugPrint('[FACE_UI] capture_buttons_disabled active_gesture=${type.name}');
+
+    try {
+      debugPrint('[FACE_UI] start_block_capture gesture=${type.name}');
+      emit(
+        FaceCapturingSeries(
+          gestureType: type,
+          captureIndex: 0,
+          total: 10,
+          completedSeries: state.completedSeries,
+          cameraController: _cameraDataSource.cameraListenable.value,
+          detectionStatus: state.detectionStatus,
+          finalResult: state.finalResult,
+          latestSeries: state.latestSeries,
+          captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
+        ),
+      );
+
+      final FaceCaptureRequest activeRequest = FaceCaptureRequest(
         gestureType: type,
-        captureIndex: 0,
-        total: 10,
-        completedSeries: state.completedSeries,
-        cameraController: _cameraDataSource.cameraListenable.value,
-        detectionStatus: state.detectionStatus,
-        finalResult: state.finalResult,
-        latestSeries: state.latestSeries,
-        captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
-      ),
-    );
+        imageCount: 10,
+        maxAttempts: 18,
+        minValidFrames: 8,
+      );
 
-    final FaceCaptureRequest activeRequest = FaceCaptureRequest(
-      gestureType: type,
-      imageCount: 10,
-      maxAttempts: 18,
-      minValidFrames: 8,
-    );
+      final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(activeRequest);
 
-    final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(activeRequest);
+      await result.when(
+        success: (FaceSeriesAnalysis series) async {
+          final Map<FaceGestureType, FaceSeriesAnalysis> updated = Map<FaceGestureType, FaceSeriesAnalysis>.from(
+            state.completedSeries,
+          )..[type] = series;
 
-    await result.when(
-      success: (FaceSeriesAnalysis series) async {
-        final Map<FaceGestureType, FaceSeriesAnalysis> updated = Map<FaceGestureType, FaceSeriesAnalysis>.from(
-          state.completedSeries,
-        )..[type] = series;
+          FaceTestResult? finalResult;
+          if (updated.length == 3 &&
+              updated.containsKey(FaceGestureType.neutral) &&
+              updated.containsKey(FaceGestureType.smile) &&
+              updated.containsKey(FaceGestureType.angry)) {
+            final AppResult<FaceTestResult> finalResultApp = await _buildFinalFaceResultUseCase(
+              neutralSeries: updated[FaceGestureType.neutral]!,
+              smileSeries: updated[FaceGestureType.smile]!,
+              angrySeries: updated[FaceGestureType.angry]!,
+            );
+            finalResult = finalResultApp.when(
+              success: (FaceTestResult data) => data,
+              failure: (_) => null,
+            );
+          }
 
-        FaceTestResult? finalResult;
-        if (updated.length == 3 &&
-            updated.containsKey(FaceGestureType.neutral) &&
-            updated.containsKey(FaceGestureType.smile) &&
-            updated.containsKey(FaceGestureType.angry)) {
-          final AppResult<FaceTestResult> finalResultApp = await _buildFinalFaceResultUseCase(
-            neutralSeries: updated[FaceGestureType.neutral]!,
-            smileSeries: updated[FaceGestureType.smile]!,
-            angrySeries: updated[FaceGestureType.angry]!,
+          emit(
+            FaceSeriesCompleted(
+              completedSeries: updated,
+              latestSeries: series,
+              finalResult: finalResult ?? state.finalResult,
+              cameraController: _cameraDataSource.cameraListenable.value,
+              detectionStatus: state.detectionStatus,
+              captureProgress: state.captureProgress,
+            ),
           );
-          finalResult = finalResultApp.when(
-            success: (FaceTestResult data) => data,
-            failure: (_) => null,
+          debugPrint(
+            '[FACE_UI] capture_finished_success gesture=${type.name} valid=${series.validAnalyses}/${series.totalImages}',
           );
-        }
-
-        emit(
-          FaceSeriesCompleted(
-            completedSeries: updated,
-            latestSeries: series,
-            finalResult: finalResult ?? state.finalResult,
-            cameraController: _cameraDataSource.cameraListenable.value,
-            detectionStatus: state.detectionStatus,
-            captureProgress: state.captureProgress,
-          ),
-        );
-      },
-      failure: (error) async {
-        debugPrint('[FACE_ERROR][FACE_UI] capture_series_failed code=${error.code} message=${error.message}');
-        emit(FaceError(error.message));
-      },
-    );
+        },
+        failure: (error) async {
+          debugPrint('[FACE_ERROR][FACE_UI] capture_series_failed code=${error.code} message=${error.message}');
+          emit(FaceError(error.message));
+          emit(
+            FaceCameraReady(
+              cameraController: _cameraDataSource.cameraListenable.value,
+              detectionStatus: state.detectionStatus,
+              completedSeries: state.completedSeries,
+              finalResult: state.finalResult,
+              latestSeries: state.latestSeries,
+              captureProgress: state.captureProgress,
+            ),
+          );
+          debugPrint('[FACE_UI] capture_error_recovered_to_camera_ready gesture=${type.name}');
+        },
+      );
+    } finally {
+      _captureInProgress = false;
+      _activeCaptureGesture = null;
+      debugPrint('[FACE_UI] capture_buttons_enabled');
+      debugPrint('[FACE_UI] capture_lock_released');
+    }
   }
 
   @override
