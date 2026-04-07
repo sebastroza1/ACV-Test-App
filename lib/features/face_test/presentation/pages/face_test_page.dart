@@ -79,6 +79,13 @@ class _FaceTestPageState extends State<FaceTestPage> {
 
               final CameraController? cameraController = state.cameraController;
               final FaceSeriesAnalysis? latest = state.latestSeries;
+              final bool captureInProgress = state is FaceCapturingSeries;
+              final FaceGestureType? activeGesture =
+                  captureInProgress ? (state as FaceCapturingSeries).gestureType : null;
+              final bool faceReady = state.detectionStatus.faceDetected &&
+                  state.detectionStatus.withinGuide &&
+                  state.detectionStatus.isStable;
+              final bool buttonsEnabled = !captureInProgress && faceReady;
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,17 +133,23 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     runSpacing: 8,
                     alignment: WrapAlignment.center,
                     children: <Widget>[
-                      FilledButton(
+                      _gestureCaptureButton(
+                        label: l10n.t('face_capture_neutral'),
+                        active: activeGesture == FaceGestureType.neutral,
+                        enabled: buttonsEnabled,
                         onPressed: () => context.read<FaceTestBloc>().add(const CaptureNeutralSeriesRequested()),
-                        child: Text(l10n.t('face_capture_neutral')),
                       ),
-                      FilledButton(
+                      _gestureCaptureButton(
+                        label: l10n.t('face_capture_smile'),
+                        active: activeGesture == FaceGestureType.smile,
+                        enabled: buttonsEnabled,
                         onPressed: () => context.read<FaceTestBloc>().add(const CaptureSmileSeriesRequested()),
-                        child: Text(l10n.t('face_capture_smile')),
                       ),
-                      FilledButton(
+                      _gestureCaptureButton(
+                        label: l10n.t('face_capture_angry'),
+                        active: activeGesture == FaceGestureType.angry,
+                        enabled: buttonsEnabled,
                         onPressed: () => context.read<FaceTestBloc>().add(const CaptureAngrySeriesRequested()),
-                        child: Text(l10n.t('face_capture_angry')),
                       ),
                     ],
                   ),
@@ -316,6 +329,37 @@ String _severityLabel(FaceRiskSeverity severity) {
     FaceRiskSeverity.moderate => 'sospecha moderada',
     FaceRiskSeverity.high => 'sospecha alta',
   };
+}
+
+Widget _gestureCaptureButton({
+  required String label,
+  required bool active,
+  required bool enabled,
+  required VoidCallback onPressed,
+}) {
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(10),
+      border: active ? Border.all(color: Colors.orange, width: 2) : null,
+    ),
+    child: FilledButton(
+      onPressed: enabled ? onPressed : null,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (active) ...<Widget>[
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 8),
+          ],
+          Text(label),
+        ],
+      ),
+    ),
+  );
 }
 
 class _LatestSeriesSummary extends StatelessWidget {
