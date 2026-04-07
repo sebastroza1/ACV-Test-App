@@ -109,7 +109,7 @@ class FaceFeatureBuilder {
         .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
         .toList(growable: false);
     final bool use478 = points.length == _expectedLandmarkCount478;
-    final List<_Vec3> normalized = use478 ? normalizeLandmarks478(points) : normalizeLandmarks468(points);
+    final List<_Vec3> normalized = use478 ? normalizeLandmarks478(points) : normalizeLandmarks468(points, imageSize);
     final List<List<double>> landmarksNormalized =
         normalized.map((final _Vec3 p) => <double>[p.x, p.y, p.z]).toList(growable: false);
 
@@ -191,17 +191,21 @@ class FaceFeatureBuilder {
         .toList(growable: false);
   }
 
-  List<_Vec3> normalizeLandmarks468(List<FaceMeshPoint> points) {
+  List<_Vec3> normalizeLandmarks468(List<FaceMeshPoint> points, int imageSize) {
     if (points.length != _expectedLandmarkCount468) {
       throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount468 landmarks FaceMesh.');
     }
+    if (imageSize <= 0) {
+      throw const FaceFeatureBuilderException('imageSize inválido para normalización 468');
+    }
+    final double s = imageSize.toDouble();
     final List<_Vec3> raw = points.map(_toVec).toList(growable: false);
     return raw
         .map(
           (final _Vec3 p) => _Vec3(
-            p.x - 0.5,
-            p.y - 0.5,
-            p.z,
+            (p.x / s) - 0.5,
+            (p.y / s) - 0.5,
+            p.z / s,
           ),
         )
         .toList(growable: false);
