@@ -20,11 +20,13 @@ class FaceLandmarkExtractionResult {
     required this.faceDetected,
     required this.landmarksAvailable,
     required this.vector,
+    this.debugFrameId,
   });
 
   final bool faceDetected;
   final bool landmarksAvailable;
   final List<double> vector;
+  final String? debugFrameId;
 }
 
 class TrainingCompatiblePipelineDebug {
@@ -143,6 +145,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             faceDetected: value.faceDetected,
             landmarksAvailable: value.landmarksAvailable,
             vector: value.vector,
+            debugFrameId: value.debugFrameId,
           ),
         );
       },
@@ -186,6 +189,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     );
     if (!frame.hasImageData) {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=empty_capture_bytes');
+      await _exportRejectedFrameDebug(rejectionReason: 'empty_capture_bytes');
       return const Success<_PipelineArtifacts>(
         _PipelineArtifacts(
           faceDetected: false,
@@ -199,6 +203,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           thresholdUsed: 0.37,
           nanCount: 0,
           infCount: 0,
+          debugFrameId: null,
         ),
       );
     }
@@ -216,6 +221,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=decode_failed');
+      await _exportRejectedFrameDebug(rejectionReason: 'decode_failed');
       return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
@@ -233,6 +239,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       if (!firstPass.faceDetected) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=no_face_detected_first_pass');
+        await _exportRejectedFrameDebug(rejectionReason: 'no_face_detected_first_pass');
         return const Success<_PipelineArtifacts>(
           _PipelineArtifacts(
             faceDetected: false,
@@ -246,12 +253,14 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             thresholdUsed: 0.37,
             nanCount: 0,
             infCount: 0,
+            debugFrameId: null,
           ),
         );
       }
 
       if (!firstPass.landmarksAvailable || firstPass.points == null) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_first_pass');
+        await _exportRejectedFrameDebug(rejectionReason: 'landmarks_missing_first_pass');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'No fue posible extraer landmarks en primera pasada (${firstPass.landmarkCount}).',
@@ -263,6 +272,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final _CropWithMeta cropMeta = _cropByLandmarkBoxWithMargin(clahe, firstPass.points!, marginRatio: 0.20);
       if (cropMeta.image == null) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=invalid_crop_box');
+        await _exportRejectedFrameDebug(rejectionReason: 'invalid_crop_box');
         return const Failure<_PipelineArtifacts>(
           AppError(
             message: 'No fue posible recortar rostro por landmarks.',
@@ -277,7 +287,6 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final img.Image resized = _preprocessor.resize(cropMeta.image!, spec.imgSize);
       final bool resizedTo256 = resized.width == 256 && resized.height == 256;
       _debugLog('[FACE_FRAME_DIAG] resized_to_256=$resizedTo256 resized_input_size=${resized.width}x${resized.height}');
-      await _exportDebugImage(resized, fileNamePrefix: 'debug_face_inference_image');
 
       final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
       _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${secondPass.landmarkCount}');
@@ -285,6 +294,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       if (!secondPass.landmarksAvailable || secondPass.points == null) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_second_pass');
+        await _exportRejectedFrameDebug(rejectionReason: 'landmarks_missing_second_pass');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'No fue posible extraer landmarks en segunda pasada (${secondPass.landmarkCount}).',
@@ -299,6 +309,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             : 'landmark_count_mismatch_runtime_vs_expected';
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=$mismatchReason');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=$mismatchReason');
+        await _exportRejectedFrameDebug(rejectionReason: mismatchReason);
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'Landmark count mismatch: got=${secondPass.landmarkCount} expected=${_config.expectedLandmarkCount}. reason=$mismatchReason',
@@ -320,6 +331,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       if (vector.length != 1001 || vector.length != spec.vectorLength) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_vector_length_mismatch');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=feature_vector_length_mismatch');
+        await _exportRejectedFrameDebug(rejectionReason: 'feature_vector_length_mismatch');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'Vector length mismatch: got=${vector.length} expected=${spec.vectorLength} (training expected=1001).',
@@ -344,12 +356,25 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       if (nanCount > 0 || infCount > 0) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=normalized_vector_has_nan_or_inf');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=normalized_vector_has_nan_or_inf');
+        await _exportRejectedFrameDebug(rejectionReason: 'normalized_vector_has_nan_or_inf');
         return const Failure<_PipelineArtifacts>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf).', code: 'face_pipeline_mismatch'),
         );
       }
 
       await _exportDebugFeatureBlocks(built);
+      final String debugFrameId = await _exportFrameDebugPayload(
+        inferenceImage: resized,
+        finalLandmarks: secondPass.points!,
+        featuresRaw: vector,
+        featuresNormalized: normalized,
+        thresholdUsed: spec.classifierThreshold,
+        firstPassLandmarksCount: firstPass.landmarkCount,
+        secondPassLandmarksCount: secondPass.landmarkCount,
+        nanCount: nanCount,
+        infCount: infCount,
+        normalizedStats: normalizedStats,
+      );
 
       return Success<_PipelineArtifacts>(
         _PipelineArtifacts(
@@ -364,17 +389,20 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           thresholdUsed: spec.classifierThreshold,
           nanCount: nanCount,
           infCount: infCount,
+          debugFrameId: debugFrameId,
         ),
       );
     } on FaceFeatureBuilderException catch (error) {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_builder_failed');
       _debugLog('[FACE_ERROR] feature_builder_failed error=$error');
+      await _exportRejectedFrameDebug(rejectionReason: 'feature_builder_failed');
       return Failure<_PipelineArtifacts>(
         AppError(message: error.message, code: 'face_pipeline_mismatch'),
       );
     } catch (error) {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=extract_landmarks_failed');
       _debugLog('[FACE_ERROR] extract_landmarks_failed error=$error');
+      await _exportRejectedFrameDebug(rejectionReason: 'extract_landmarks_failed');
       return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error al extraer landmarks faciales', code: 'face_mesh_failed'),
       );
@@ -505,6 +533,9 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   }
 
   Future<void> _exportDebugFeatureBlocks(FeatureBuildOutput built) async {
+    if (!kDebugMode) {
+      return;
+    }
     try {
       final Directory outDir = Directory('/storage/emulated/0/Download');
       if (!await outDir.exists()) {
@@ -525,7 +556,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }
   }
 
-  Future<void> _exportDebugImage(img.Image image, {String fileNamePrefix = 'debug_face_image'}) async {
+  Future<void> _exportRejectedFrameDebug({required String rejectionReason}) async {
     if (!kDebugMode) {
       return;
     }
@@ -534,11 +565,89 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       if (!await outDir.exists()) {
         return;
       }
-      final File file = File('${outDir.path}/$fileNamePrefix.jpg');
-      await file.writeAsBytes(_preprocessor.encodeJpg(image), flush: true);
-      debugPrint('[FACE_FEATURES] exported_debug_image path=${file.path}');
-    } catch (error) {
-      debugPrint('[FACE_ERROR] export_debug_image_failed error=$error');
+      final String frameId = DateTime.now().microsecondsSinceEpoch.toString();
+      final File file = File('${outDir.path}/face_frame_debug_$frameId.json');
+      await file.writeAsString(
+        jsonEncode(<String, dynamic>{
+          'schema_version': 1,
+          'frame_id': frameId,
+          'inference_image_path': null,
+          'first_pass_landmarks_count': null,
+          'second_pass_landmarks_count': null,
+          'feature_vector_length': null,
+          'landmarks_final_used': null,
+          'feature_vector_raw': null,
+          'feature_vector_normalized': null,
+          'nan_count': null,
+          'inf_count': null,
+          'normalized_min': null,
+          'normalized_max': null,
+          'normalized_mean': null,
+          'threshold_used': null,
+          'raw_output_tensor': null,
+          'final_score': null,
+          'final_label': null,
+          'rejection_reason': rejectionReason,
+        }),
+        flush: true,
+      );
+    } catch (_) {}
+  }
+
+  Future<String> _exportFrameDebugPayload({
+    required img.Image inferenceImage,
+    required List<FaceMeshPoint> finalLandmarks,
+    required List<double> featuresRaw,
+    required List<double> featuresNormalized,
+    required double thresholdUsed,
+    required int firstPassLandmarksCount,
+    required int secondPassLandmarksCount,
+    required int nanCount,
+    required int infCount,
+    required _VectorStats normalizedStats,
+  }) async {
+    if (!kDebugMode) {
+      return '';
+    }
+    try {
+      final Directory outDir = Directory('/storage/emulated/0/Download');
+      if (!await outDir.exists()) {
+        return '';
+      }
+      final String frameId = DateTime.now().microsecondsSinceEpoch.toString();
+      final String imagePath = '/storage/emulated/0/Download/face_frame_inference_$frameId.jpg';
+      await File(imagePath).writeAsBytes(_preprocessor.encodeJpg(inferenceImage), flush: true);
+      final File file = File('${outDir.path}/face_frame_debug_$frameId.json');
+      final List<List<double>> landmarks = finalLandmarks
+          .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
+          .toList(growable: false);
+      await file.writeAsString(
+        jsonEncode(<String, dynamic>{
+          'schema_version': 1,
+          'frame_id': frameId,
+          'first_pass_landmarks_count': firstPassLandmarksCount,
+          'second_pass_landmarks_count': secondPassLandmarksCount,
+          'feature_vector_length': featuresRaw.length,
+          'inference_image_path': imagePath,
+          'landmarks_final_used': landmarks,
+          'feature_vector_raw': featuresRaw,
+          'feature_vector_normalized': featuresNormalized,
+          'nan_count': nanCount,
+          'inf_count': infCount,
+          'normalized_min': normalizedStats.min,
+          'normalized_max': normalizedStats.max,
+          'normalized_mean': normalizedStats.mean,
+          'threshold_used': thresholdUsed,
+          'raw_output_tensor': null,
+          'final_score': null,
+          'final_label': null,
+          'rejection_reason': null,
+        }),
+        flush: true,
+      );
+      return frameId;
+    } catch (_) {
+      return '';
     }
   }
 
@@ -583,6 +692,7 @@ class _PipelineArtifacts {
     required this.thresholdUsed,
     required this.nanCount,
     required this.infCount,
+    required this.debugFrameId,
   });
 
   final bool faceDetected;
@@ -596,6 +706,7 @@ class _PipelineArtifacts {
   final double thresholdUsed;
   final int nanCount;
   final int infCount;
+  final String? debugFrameId;
 }
 
 class _FirstPassResult {

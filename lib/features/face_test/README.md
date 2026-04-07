@@ -152,6 +152,38 @@ Se agregó el script `validate_mobile_pipeline.py` para validar una imagen fija 
 
 Incluye además flags de diagnóstico para espejo/rotación/crop y hash de imagen de entrada.
 
+### Validación cruzada real (training-compatible vs app móvil)
+
+1. Genera baseline Python training-compatible sobre imagen fija:
+
+```bash
+python validate_mobile_pipeline.py \
+  --image /ruta/imagen.jpg \
+  --spec artifacts/feature_spec.json \
+  --model artifacts/palsy_facemesh_mobile.tflite \
+  > /tmp/training_debug.json
+```
+
+2. Ejecuta la app móvil en debug y captura un frame válido.
+   Se exporta automáticamente:
+   - `face_frame_debug_<frame_id>.json`
+   - `face_frame_inference_<frame_id>.jpg`
+   en `/storage/emulated/0/Download`.
+
+3. Compara ambos caminos:
+
+```bash
+python cross_validate_face_pipeline.py \
+  --training-json /tmp/training_debug.json \
+  --mobile-json /storage/emulated/0/Download/face_frame_debug_<frame_id>.json
+```
+
+El comparador reporta:
+- longitud de vector en ambos pipelines,
+- diferencias medias absolutas (raw y normalized),
+- diferencia de score final,
+- etapa de divergencia estimada (`decode/preprocess/landmarks`, `feature_builder`, `normalization`, `tflite_parsing_or_input_distribution`).
+
 ## Diagnóstico de incompatibilidad detector-builder (Android)
 
 Proveedor actual en app: `google_mlkit_face_mesh_detection` (`FaceMeshDetectorOptions.faceMesh`).

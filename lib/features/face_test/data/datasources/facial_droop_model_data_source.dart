@@ -27,12 +27,12 @@ class FacialDroopPrediction {
 }
 
 abstract class FacialDroopModelDataSource {
-  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector);
+  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector, {String? debugFrameId});
 }
 
 class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
   @override
-  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
+  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector, {String? debugFrameId}) async {
     return const Success<FacialDroopPrediction>(
       FacialDroopPrediction(
         label: FacePredictionLabel.normal,
@@ -53,7 +53,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   Interpreter? _interpreter;
 
   @override
-  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
+  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector, {String? debugFrameId}) async {
     final FeatureSpec spec;
     try {
       spec = await _loadFeatureSpec();
@@ -168,6 +168,13 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         thresholdUsed: parsed.thresholdUsed,
         finalLabel: parsed.label.name,
       );
+      await _patchFrameDebug(
+        debugFrameId: debugFrameId,
+        rawOutput: rawOutput,
+        finalScore: parsed.droopScore,
+        finalLabel: parsed.label.name,
+        thresholdUsed: parsed.thresholdUsed,
+      );
 
       return Success<FacialDroopPrediction>(
         FacialDroopPrediction(
@@ -193,6 +200,30 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         AppError(message: 'Error ejecutando inferencia del modelo facial', code: 'face_inference_failed'),
       );
     }
+  }
+
+  Future<void> _patchFrameDebug({
+    required String? debugFrameId,
+    required List<double> rawOutput,
+    required double finalScore,
+    required String finalLabel,
+    required double thresholdUsed,
+  }) async {
+    if (!kDebugMode || debugFrameId == null || debugFrameId.isEmpty) {
+      return;
+    }
+    try {
+      final File file = File('/storage/emulated/0/Download/face_frame_debug_$debugFrameId.json');
+      if (!await file.exists()) {
+        return;
+      }
+      final Map<String, dynamic> payload = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      payload['raw_output_tensor'] = rawOutput;
+      payload['final_score'] = finalScore;
+      payload['final_label'] = finalLabel;
+      payload['threshold_used'] = thresholdUsed;
+      await file.writeAsString(jsonEncode(payload), flush: true);
+    } catch (_) {}
   }
 
   Future<void> _exportDebugFeatures({

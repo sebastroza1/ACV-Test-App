@@ -276,7 +276,11 @@ def main() -> None:
     img_size = int(spec.get('img_size', 256))
     mean = np.array(spec['mean'], dtype=np.float32)
     std = np.array(spec['std'], dtype=np.float32)
-    labels = [str(x) for x in spec.get('labels', ['normal', 'palsy'])]
+    raw_labels = spec.get('labels', ['normal', 'palsy'])
+    if isinstance(raw_labels, dict):
+        labels = [str(raw_labels[k]) for k in sorted(raw_labels.keys(), key=lambda x: int(x))]
+    else:
+        labels = [str(x) for x in raw_labels]
     threshold = float(spec.get('classifier_threshold_mobile', spec.get('classifier_threshold', 0.5)))
 
     image_path = Path(args.image)
@@ -292,9 +296,11 @@ def main() -> None:
 
     if first.pts is None:
         out: dict[str, Any] = {
+            'schema_version': 1,
+            'frame_id': image_path.stem,
             'detected_landmark_count_first_pass': first.count,
             'detected_landmark_count_second_pass': 0,
-            'error': 'no_face_detected_first_pass',
+            'rejection_reason': 'no_face_detected_first_pass',
         }
         print(json.dumps(out, indent=2))
         return
@@ -312,9 +318,11 @@ def main() -> None:
     second = _mesh_points_px(resized, refine_landmarks=True)
     if second.pts is None:
         out = {
+            'schema_version': 1,
+            'frame_id': image_path.stem,
             'detected_landmark_count_first_pass': first.count,
             'detected_landmark_count_second_pass': second.count,
-            'error': 'no_face_detected_second_pass',
+            'rejection_reason': 'no_face_detected_second_pass',
         }
         print(json.dumps(out, indent=2))
         return
@@ -343,20 +351,26 @@ def main() -> None:
     capture_hash_after = sha256_bytes(image_path.read_bytes())
 
     result = {
+        'schema_version': 1,
+        'frame_id': image_path.stem,
+        'inference_image_path': str(image_path),
         'detected_landmark_count_first_pass': int(first.count),
         'detected_landmark_count_second_pass': int(second.count),
+        'landmarks_final_used': second.pts.astype(float).tolist(),
         'feature_vector_length': int(features_raw.shape[0]),
-        'raw_features_first_20': features_raw[:20].astype(float).tolist(),
-        'normalized_features_first_20': features_norm[:20].astype(float).tolist(),
+        'feature_vector_raw': features_raw.astype(float).tolist(),
+        'feature_vector_normalized': features_norm.astype(float).tolist(),
         'normalized_vector_min': float(np.min(features_norm)),
         'normalized_vector_max': float(np.max(features_norm)),
+        'normalized_vector_mean': float(np.mean(features_norm)),
         'normalized_vector_mean_abs': norm_abs_mean,
         'nan_count': nan_count,
         'inf_count': inf_count,
-        'raw_tflite_output': raw_output.astype(float).tolist(),
+        'raw_output_tensor': raw_output.astype(float).tolist(),
         'final_score': float(final_score),
         'threshold_used': float(threshold),
         'final_label': str(final_label),
+        'rejection_reason': None,
         'validation_flags': {
             'possible_mirror_involuntary': mirrored_flag,
             'possible_wrong_rotation': wrong_rotation_flag,
@@ -368,6 +382,7 @@ def main() -> None:
             'capture_hash': captured_hash,
             'crop_box_xyxy': [int(x1), int(y1), int(x2), int(y2)],
             'resized_input_size': [int(img_size), int(img_size)],
+            'expected_feature_dim': feature_dim,
         },
     }
 
