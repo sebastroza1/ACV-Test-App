@@ -54,6 +54,8 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
   @override
   Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
+    debugPrint('[FACE_DIAG] spec_path_loaded=${_config.featureSpecAssetPath}');
+    debugPrint('[FACE_DIAG] model_path_loaded=${_config.modelAssetPath}');
     final FeatureSpec spec;
     try {
       spec = await _loadFeatureSpec();

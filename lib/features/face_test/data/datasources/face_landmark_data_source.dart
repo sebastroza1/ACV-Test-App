@@ -202,6 +202,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     final FeatureSpec spec;
     try {
       spec = await _loadFeatureSpec();
+      debugPrint('[FACE_DIAG] spec_path_loaded=${_config.featureSpecAssetPath}');
     } catch (error) {
       debugPrint('[FACE_ERROR] feature_spec_load_failed error=$error');
       return const Failure<_PipelineArtifacts>(
@@ -216,11 +217,13 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
     }
+    debugPrint('[FACE_DIAG] raw_frame_shape=${decoded.width}x${decoded.height}');
 
     await _exportDebugImage(frame.bytes);
 
     try {
       final img.Image clahe = _preprocessor.applyClaheLike(decoded);
+      debugPrint('[FACE_DIAG] preprocessed_frame_shape=${clahe.width}x${clahe.height}');
       final _FirstPassResult firstPass = await _firstPassLandmarks(clahe);
       debugPrint('[FACE_DIAG] expected_landmark_count=${_config.expectedLandmarkCount}');
       debugPrint('[FACE_DIAG] detected_landmark_count_first_pass=${firstPass.landmarkCount}');
@@ -262,6 +265,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         );
       }
 
+      debugPrint('[FACE_DIAG] crop_box=${cropMeta.x},${cropMeta.y},${cropMeta.width},${cropMeta.height}');
       debugPrint('[FACE_DIAG] crop_size_before_resize=${cropMeta.width}x${cropMeta.height}');
       final img.Image resized = _preprocessor.resize(cropMeta.image!, spec.imgSize);
       debugPrint('[FACE_DIAG] resized_input_size=${resized.width}x${resized.height}');
@@ -299,8 +303,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         imageSize: spec.imgSize,
       );
       final List<double> vector = built.vector;
+      final _VectorStats featureStats = _vectorStats(vector);
       debugPrint('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
       debugPrint('[FACE_DIAG] feature_vector_length=${vector.length}');
+      debugPrint(
+        '[FACE_DIAG] feature_vector_stats min=${featureStats.min} max=${featureStats.max} mean_abs=${featureStats.meanAbs}',
+      );
 
       if (vector.length != 1001 || vector.length != spec.vectorLength) {
         debugPrint('[FACE_DIAG] mismatch_reason_exact=feature_vector_length_mismatch');
@@ -436,11 +444,13 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     final int cropWidth = x2 - x1;
     final int cropHeight = y2 - y1;
     if (cropWidth <= 1 || cropHeight <= 1) {
-      return const _CropWithMeta(image: null, width: 0, height: 0);
+      return const _CropWithMeta(image: null, x: 0, y: 0, width: 0, height: 0);
     }
 
     return _CropWithMeta(
       image: img.copyCrop(source, x: x1, y: y1, width: cropWidth, height: cropHeight),
+      x: x1,
+      y: y1,
       width: cropWidth,
       height: cropHeight,
     );
@@ -582,9 +592,11 @@ class _SecondPassResult {
 }
 
 class _CropWithMeta {
-  const _CropWithMeta({required this.image, required this.width, required this.height});
+  const _CropWithMeta({required this.image, required this.x, required this.y, required this.width, required this.height});
 
   final img.Image? image;
+  final int x;
+  final int y;
   final int width;
   final int height;
 }

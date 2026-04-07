@@ -194,14 +194,13 @@ class FaceFeatureBuilder {
       throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount468 landmarks FaceMesh.');
     }
     final List<_Vec3> raw = points.map(_toVec).toList(growable: false);
-    return raw
-        .map(
-          (final _Vec3 p) => _Vec3(
-            p.x - 0.5,
-            p.y - 0.5,
-            p.z,
-          ),
-        )
+    final _Vec3 center = raw[_noseTip];
+    final List<_Vec3> centered = raw
+        .map((final _Vec3 p) => _Vec3(p.x - center.x, p.y - center.y, p.z - center.z))
+        .toList(growable: false);
+    final double scale = _distance2D(centered[_forehead], centered[_chin]) + _epsilon;
+    return centered
+        .map((final _Vec3 p) => _Vec3(p.x / scale, p.y / scale, p.z / scale))
         .toList(growable: false);
   }
 
