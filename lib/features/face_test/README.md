@@ -164,3 +164,10 @@ Cambio mínimo recomendado para eliminar el mismatch:
 2. reentrenar/exportar un modelo compatible con 468 landmarks.
 
 Sin alguno de esos cambios, forzar 478 sobre un runtime de 468 solo produce abortos por incompatibilidad estructural.
+
+## Versiones de modelo soportadas
+
+- **Legacy 478**: vector `1001 = 956 + 45` (entrenamiento legacy).
+- **Mobile-compatible 468**: vector `1001 = 936 + 65` (alineado al runtime de 468 landmarks).
+
+La selección se realiza por configuración (`modelAssetPath`, `featureSpecAssetPath`, `expectedLandmarkCount`, `expectedVectorLength`).

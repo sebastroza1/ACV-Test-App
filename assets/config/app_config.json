@@ -11,7 +11,7 @@
     "minConfidence": 0.55,
     "modelAssetPath": "artifacts/palsy_facemesh_mobile.tflite",
     "featureSpecAssetPath": "artifacts/feature_spec.json",
-    "expectedLandmarkCount": 478,
+    "expectedLandmarkCount": 468,
     "expectedVectorLength": 1001,
     "runInBackgroundIsolate": true,
     "maxImageFailuresPerBlock": 4

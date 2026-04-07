@@ -27,7 +27,8 @@ class FeatureBuildOutput {
 
 class FaceFeatureBuilder {
   const FaceFeatureBuilder();
-  static const int _expectedLandmarkCount = 478;
+  static const int _expectedLandmarkCount468 = 468;
+  static const int _expectedLandmarkCount478 = 478;
   static const int _leftEyeOuter = 33;
   static const int _leftEyeInner = 133;
   static const int _rightEyeInner = 362;
@@ -58,22 +59,59 @@ class FaceFeatureBuilder {
   static const int _jawLeft = 172;
   static const int _jawRight = 397;
   static const double _epsilon = 1e-6;
+  static const List<List<int>> _legacySymmetryPairs468 = <List<int>>[
+    <int>[33, 263],
+    <int>[133, 362],
+    <int>[159, 386],
+    <int>[145, 374],
+    <int>[70, 300],
+    <int>[63, 293],
+    <int>[105, 334],
+    <int>[66, 296],
+    <int>[55, 285],
+    <int>[46, 276],
+    <int>[50, 280],
+    <int>[52, 282],
+    <int>[61, 291],
+    <int>[40, 270],
+    <int>[39, 269],
+    <int>[37, 267],
+    <int>[0, 17],
+    <int>[13, 14],
+    <int>[78, 308],
+    <int>[95, 324],
+    <int>[88, 318],
+    <int>[178, 402],
+    <int>[87, 317],
+    <int>[84, 314],
+    <int>[181, 405],
+    <int>[146, 375],
+    <int>[91, 321],
+    <int>[181, 405],
+    <int>[172, 397],
+    <int>[136, 365],
+    <int>[150, 379],
+    <int>[149, 378],
+  ];
 
   FeatureBuildOutput buildFeaturesDetailed({
     required List<FaceMeshPoint> points,
     required int expectedLength,
     required int imageSize,
   }) {
-    if (points.length != _expectedLandmarkCount) {
-      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks FaceMesh.');
+    if (points.length != _expectedLandmarkCount468 && points.length != _expectedLandmarkCount478) {
+      throw FaceFeatureBuilderException(
+        'Se esperaban $_expectedLandmarkCount468 o $_expectedLandmarkCount478 landmarks FaceMesh.',
+      );
     }
 
     final List<List<double>> landmarksRaw = points
         .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
         .toList(growable: false);
-    final List<_Vec3> normalized478 = normalizeLandmarks(points);
+    final bool use478 = points.length == _expectedLandmarkCount478;
+    final List<_Vec3> normalized = use478 ? normalizeLandmarks478(points) : normalizeLandmarks468(points);
     final List<List<double>> landmarksNormalized =
-        normalized478.map((final _Vec3 p) => <double>[p.x, p.y, p.z]).toList(growable: false);
+        normalized.map((final _Vec3 p) => <double>[p.x, p.y, p.z]).toList(growable: false);
 
     if (expectedLength != 1001) {
       throw FaceFeatureBuilderException(
@@ -82,13 +120,13 @@ class FaceFeatureBuilder {
     }
 
     final List<double> blockLandmarksXY = <double>[];
-    for (final _Vec3 p in normalized478) {
+    for (final _Vec3 p in normalized) {
       blockLandmarksXY
         ..add(p.x)
         ..add(p.y);
     }
 
-    final List<double> blockGeometry45 = symmetryFeatures(normalized478);
+    final List<double> blockGeometry45 = use478 ? symmetryFeatures478(normalized) : symmetryFeatures468(normalized);
 
     final List<double> vector = <double>[
       ...blockLandmarksXY,
@@ -136,9 +174,9 @@ class FaceFeatureBuilder {
     return math.sqrt((dx * dx) + (dy * dy));
   }
 
-  List<_Vec3> normalizeLandmarks(List<FaceMeshPoint> points) {
-    if (points.length != _expectedLandmarkCount) {
-      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks FaceMesh.');
+  List<_Vec3> normalizeLandmarks478(List<FaceMeshPoint> points) {
+    if (points.length != _expectedLandmarkCount478) {
+      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount478 landmarks FaceMesh.');
     }
     final List<_Vec3> raw = points.map(_toVec).toList(growable: false);
     final _Vec3 center = raw[_noseTip];
@@ -151,6 +189,22 @@ class FaceFeatureBuilder {
         .toList(growable: false);
   }
 
+  List<_Vec3> normalizeLandmarks468(List<FaceMeshPoint> points) {
+    if (points.length != _expectedLandmarkCount468) {
+      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount468 landmarks FaceMesh.');
+    }
+    final List<_Vec3> raw = points.map(_toVec).toList(growable: false);
+    return raw
+        .map(
+          (final _Vec3 p) => _Vec3(
+            p.x - 0.5,
+            p.y - 0.5,
+            p.z,
+          ),
+        )
+        .toList(growable: false);
+  }
+
   double safeRatio(double numerator, double denominator, {double eps = _epsilon}) {
     return numerator / (denominator + eps);
   }
@@ -160,9 +214,9 @@ class FaceFeatureBuilder {
     return angleRad * (180 / math.pi);
   }
 
-  List<double> symmetryFeatures(List<_Vec3> normalized478) {
-    if (normalized478.length != _expectedLandmarkCount) {
-      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount landmarks normalizados.');
+  List<double> symmetryFeatures478(List<_Vec3> normalized478) {
+    if (normalized478.length != _expectedLandmarkCount478) {
+      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount478 landmarks normalizados.');
     }
     double dist(int a, int b) => _distance2D(normalized478[a], normalized478[b]);
     double x(int i) => normalized478[i].x;
@@ -241,6 +295,24 @@ class FaceFeatureBuilder {
       rightCheekJaw,
       (leftCheekJaw - rightCheekJaw).abs(),
     ];
+  }
+
+  List<double> symmetryFeatures468(List<_Vec3> normalized468) {
+    if (normalized468.length != _expectedLandmarkCount468) {
+      throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount468 landmarks normalizados.');
+    }
+    final List<double> features = <double>[];
+    for (final List<int> pair in _legacySymmetryPairs468) {
+      final _Vec3 l = normalized468[pair.first];
+      final _Vec3 r = normalized468[pair.last];
+      features
+        ..add(l.y - r.y)
+        ..add(l.z - r.z);
+    }
+    final _Vec3 mouthLeft = normalized468[_leftMouth];
+    final _Vec3 mouthRight = normalized468[_rightMouth];
+    features.add(math.atan2(mouthRight.y - mouthLeft.y, mouthRight.x - mouthLeft.x));
+    return features;
   }
 }
 

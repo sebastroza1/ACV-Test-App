@@ -74,7 +74,7 @@ class FaceConfig {
             'artifacts/palsy_facemesh_mobile.tflite',
         featureSpecAssetPath: json['featureSpecAssetPath'] as String? ??
             'artifacts/feature_spec.json',
-        expectedLandmarkCount: json['expectedLandmarkCount'] as int? ?? 478,
+        expectedLandmarkCount: json['expectedLandmarkCount'] as int? ?? 468,
         expectedVectorLength: json['expectedVectorLength'] as int? ?? 1001,
         runInBackgroundIsolate:
             json['runInBackgroundIsolate'] as bool? ?? true,
