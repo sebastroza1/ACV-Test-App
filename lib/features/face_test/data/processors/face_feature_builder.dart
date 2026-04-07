@@ -126,11 +126,12 @@ class FaceFeatureBuilder {
         ..add(p.y);
     }
 
-    final List<double> blockGeometry45 = use478 ? symmetryFeatures478(normalized) : symmetryFeatures468(normalized);
+    final List<double> blockGeometryCurrent = use478 ? symmetryFeatures478(normalized) : symmetryFeatures468(normalized);
+    final Map<String, List<double>> referenceBlocks = symmetryFeaturesReferenceBlocks(normalized);
 
     final List<double> vector = <double>[
       ...blockLandmarksXY,
-      ...blockGeometry45,
+      ...blockGeometryCurrent,
     ];
 
     if (vector.length != expectedLength) {
@@ -142,8 +143,9 @@ class FaceFeatureBuilder {
     return FeatureBuildOutput(
       vector: vector,
       blocks: <String, List<double>>{
-        'landmarks_xy_478': blockLandmarksXY,
-        'geometry_45': blockGeometry45,
+        'xy_flatten': blockLandmarksXY,
+        'geometry_current': blockGeometryCurrent,
+        ...referenceBlocks,
       },
       landmarksRaw: landmarksRaw,
       landmarksNormalized: landmarksNormalized,
@@ -312,6 +314,113 @@ class FaceFeatureBuilder {
     final _Vec3 mouthRight = normalized468[_rightMouth];
     features.add(math.atan2(mouthRight.y - mouthLeft.y, mouthRight.x - mouthLeft.x));
     return features;
+  }
+
+  Map<String, List<double>> symmetryFeaturesReferenceBlocks(List<_Vec3> normalized) {
+    final List<double> baseMeasures = <double>[];
+    final List<double> verticalAsymmetry = <double>[];
+    final List<double> horizontalAsymmetry = <double>[];
+    final List<double> eyeLeftRight = <double>[];
+    final List<double> mouthCommissures = <double>[];
+    final List<double> noseMouth = <double>[];
+    final List<double> browEye = <double>[];
+    final List<double> cheekJaw = <double>[];
+
+    double dist(int a, int b) => _distance2D(normalized[a], normalized[b]);
+    double x(int i) => normalized[i].x;
+    double y(int i) => normalized[i].y;
+
+    final double interocular = dist(_leftEyeOuter, _rightEyeOuter);
+    final double mouthWidth = dist(_leftMouth, _rightMouth);
+    final double faceHeight = dist(_forehead, _chin);
+    final double browWidth = dist(_leftBrowOuter, _rightBrowOuter);
+    final double cheekWidth = dist(_leftCheek, _rightCheek);
+    final double jawWidth = dist(_jawLeft, _jawRight);
+    final double noseWidth = dist(_noseLeft, _noseRight);
+    baseMeasures.addAll(<double>[interocular, mouthWidth, faceHeight, browWidth, cheekWidth, jawWidth, noseWidth]);
+
+    verticalAsymmetry.addAll(<double>[
+      (y(_leftMouth) - y(_rightMouth)).abs(),
+      (y(_leftEyeOuter) - y(_rightEyeOuter)).abs(),
+      (y(_leftEyeInner) - y(_rightEyeInner)).abs(),
+      (y(_leftBrowOuter) - y(_rightBrowOuter)).abs(),
+      (y(_leftBrowMid) - y(_rightBrowMid)).abs(),
+      (y(_leftCheek) - y(_rightCheek)).abs(),
+    ]);
+
+    horizontalAsymmetry.addAll(<double>[
+      (x(_leftMouth).abs() - x(_rightMouth).abs()).abs(),
+      (x(_leftEyeOuter).abs() - x(_rightEyeOuter).abs()).abs(),
+      (x(_leftBrowOuter).abs() - x(_rightBrowOuter).abs()).abs(),
+      (x(_leftCheek).abs() - x(_rightCheek).abs()).abs(),
+      (x(_jawLeft).abs() - x(_jawRight).abs()).abs(),
+    ]);
+
+    final double leftEyeWidth = dist(_leftEyeOuter, _leftEyeInner);
+    final double rightEyeWidth = dist(_rightEyeOuter, _rightEyeInner);
+    final double leftEyeOpen = dist(_leftEyeTop, _leftEyeBottom);
+    final double rightEyeOpen = dist(_rightEyeTop, _rightEyeBottom);
+    eyeLeftRight.addAll(<double>[
+      leftEyeWidth,
+      rightEyeWidth,
+      (leftEyeWidth - rightEyeWidth).abs(),
+      leftEyeOpen,
+      rightEyeOpen,
+      (leftEyeOpen - rightEyeOpen).abs(),
+      safeRatio(leftEyeOpen, leftEyeWidth),
+      safeRatio(rightEyeOpen, rightEyeWidth),
+      (safeRatio(leftEyeOpen, leftEyeWidth) - safeRatio(rightEyeOpen, rightEyeWidth)).abs(),
+    ]);
+
+    final double leftMouthOpen = dist(_leftMouthUp, _leftMouthDown);
+    final double rightMouthOpen = dist(_rightMouthUp, _rightMouthDown);
+    final double mouthLineAngle = safeAngleDeg(normalized[_leftMouth], normalized[_rightMouth]);
+    mouthCommissures.addAll(<double>[
+      leftMouthOpen,
+      rightMouthOpen,
+      (leftMouthOpen - rightMouthOpen).abs(),
+      mouthLineAngle,
+      y(_upperLip),
+      y(_lowerLip),
+      (y(_upperLip) - y(_lowerLip)).abs(),
+    ]);
+
+    final double leftMouthToNose = dist(_leftMouth, _noseTip);
+    final double rightMouthToNose = dist(_rightMouth, _noseTip);
+    noseMouth.addAll(<double>[
+      leftMouthToNose,
+      rightMouthToNose,
+      (leftMouthToNose - rightMouthToNose).abs(),
+      safeRatio(leftMouthToNose, mouthWidth),
+      safeRatio(rightMouthToNose, mouthWidth),
+    ]);
+
+    final double leftBrowEye = dist(_leftBrowMid, _leftEyeTop);
+    final double rightBrowEye = dist(_rightBrowMid, _rightEyeTop);
+    browEye.addAll(<double>[
+      leftBrowEye,
+      rightBrowEye,
+      (leftBrowEye - rightBrowEye).abs(),
+    ]);
+
+    final double leftCheekJaw = dist(_leftCheek, _jawLeft);
+    final double rightCheekJaw = dist(_rightCheek, _jawRight);
+    cheekJaw.addAll(<double>[
+      leftCheekJaw,
+      rightCheekJaw,
+      (leftCheekJaw - rightCheekJaw).abs(),
+    ]);
+
+    return <String, List<double>>{
+      'reference_base_measures': baseMeasures,
+      'reference_vertical_asymmetry': verticalAsymmetry,
+      'reference_horizontal_asymmetry': horizontalAsymmetry,
+      'reference_eye_left_right': eyeLeftRight,
+      'reference_mouth_commissures': mouthCommissures,
+      'reference_nose_mouth': noseMouth,
+      'reference_brow_eye': browEye,
+      'reference_cheek_jaw': cheekJaw,
+    };
   }
 }
 

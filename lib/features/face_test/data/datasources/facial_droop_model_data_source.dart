@@ -113,6 +113,13 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
       final bool severeMismatch = normalizedStats.max.abs() > 30 || normalizedStats.min.abs() > 30;
       final bool criticalMismatch = normalizedStats.max.abs() > 100 || normalizedStats.min.abs() > 100;
+      final List<Map<String, Object>> topDrift = _topFeatureDrift(
+        raw: inputVector,
+        normalized: normalized,
+        mean: spec.mean,
+        std: spec.std,
+      );
+      _debugLog('[FACE_FRAME_DIAG] top_feature_drift=$topDrift');
       if (normalizedStats.max > 20 || normalizedStats.min < -20) {
         debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
         debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_out_of_range');
@@ -167,6 +174,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         finalScore: parsed.droopScore,
         thresholdUsed: parsed.thresholdUsed,
         finalLabel: parsed.label.name,
+        topFeatureDrift: topDrift,
       );
       await _patchFrameDebug(
         debugFrameId: debugFrameId,
@@ -174,6 +182,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         finalScore: parsed.droopScore,
         finalLabel: parsed.label.name,
         thresholdUsed: parsed.thresholdUsed,
+        topFeatureDrift: topDrift,
       );
 
       return Success<FacialDroopPrediction>(
@@ -208,6 +217,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     required double finalScore,
     required String finalLabel,
     required double thresholdUsed,
+    required List<Map<String, Object>> topFeatureDrift,
   }) async {
     if (!kDebugMode || debugFrameId == null || debugFrameId.isEmpty) {
       return;
@@ -222,6 +232,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       payload['final_score'] = finalScore;
       payload['final_label'] = finalLabel;
       payload['threshold_used'] = thresholdUsed;
+      payload['top_feature_drift'] = topFeatureDrift;
       await file.writeAsString(jsonEncode(payload), flush: true);
     } catch (_) {}
   }
@@ -233,6 +244,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     required double finalScore,
     required double thresholdUsed,
     required String finalLabel,
+    required List<Map<String, Object>> topFeatureDrift,
   }) async {
     if (!kDebugMode) {
       return;
@@ -262,6 +274,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         'threshold_used': thresholdUsed,
         'final_score': finalScore,
         'final_label': finalLabel,
+        'top_feature_drift': topFeatureDrift,
       });
       await file.writeAsString(jsonEncode(payload), flush: true);
       debugPrint('[FACE_FEATURES] exported_debug_features path=${file.path}');
@@ -275,6 +288,40 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return;
     }
     debugPrint(message);
+  }
+
+  List<Map<String, Object>> _topFeatureDrift({
+    required List<double> raw,
+    required List<double> normalized,
+    required List<double> mean,
+    required List<double> std,
+  }) {
+    final List<int> indices = List<int>.generate(normalized.length, (int i) => i);
+    indices.sort((int a, int b) => normalized[b].abs().compareTo(normalized[a].abs()));
+    final int takeN = indices.length < 20 ? indices.length : 20;
+    return indices.take(takeN).map((int i) {
+      return <String, Object>{
+        'index': i,
+        'block': _blockNameForFeature(i),
+        'raw': raw[i],
+        'mean': mean[i],
+        'std': std[i],
+        'normalized': normalized[i],
+      };
+    }).toList(growable: false);
+  }
+
+  String _blockNameForFeature(int index) {
+    if (index < 936) {
+      return 'xy_flatten';
+    }
+    if (index < 1000) {
+      return 'symmetry_yz';
+    }
+    if (index == 1000) {
+      return 'mouth_angle';
+    }
+    return 'unknown';
   }
 
   Future<Interpreter> _loadInterpreter() async {

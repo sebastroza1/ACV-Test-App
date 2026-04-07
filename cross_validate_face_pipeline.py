@@ -35,6 +35,30 @@ def _infer_divergence_stage(train: dict[str, Any], mobile: dict[str, Any], score
     return 'match_ok'
 
 
+def _compare_blocks(train: dict[str, Any], mobile: dict[str, Any]) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    train_blocks = train.get('feature_blocks') or {}
+    mobile_blocks = mobile.get('feature_blocks') or {}
+    all_names = sorted(set(train_blocks.keys()) | set(mobile_blocks.keys()))
+    for name in all_names:
+        t = train_blocks.get(name)
+        m = mobile_blocks.get(name)
+        if t is None or m is None:
+            out[name] = {'status': 'missing_on_one_side'}
+            continue
+        t_arr = np.array(t, dtype=np.float32)
+        m_arr = np.array(m, dtype=np.float32)
+        if t_arr.shape != m_arr.shape:
+            out[name] = {'status': 'shape_mismatch', 'train_shape': list(t_arr.shape), 'mobile_shape': list(m_arr.shape)}
+            continue
+        out[name] = {
+            'status': 'ok',
+            'mean_abs_diff': _mean_abs_diff(t_arr, m_arr),
+            'max_abs_diff': float(np.max(np.abs(t_arr - m_arr))),
+        }
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('--training-json', required=True, help='Salida de validate_mobile_pipeline.py para la imagen fija')
@@ -79,6 +103,7 @@ def main() -> None:
             'training_final_label': train.get('final_label'),
             'mobile_final_label': mobile.get('final_label'),
         },
+        'block_diffs': _compare_blocks(train, mobile),
         'divergence_stage': stage,
         'acceptance': {
             'vector_length_1001_both': int(train.get('feature_vector_length', -1)) == 1001

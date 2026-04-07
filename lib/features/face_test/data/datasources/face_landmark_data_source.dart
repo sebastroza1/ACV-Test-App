@@ -366,6 +366,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final String debugFrameId = await _exportFrameDebugPayload(
         inferenceImage: resized,
         finalLandmarks: secondPass.points!,
+        featureBlocks: built.blocks,
         featuresRaw: vector,
         featuresNormalized: normalized,
         thresholdUsed: spec.classifierThreshold,
@@ -576,6 +577,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           'second_pass_landmarks_count': null,
           'feature_vector_length': null,
           'landmarks_final_used': null,
+          'feature_blocks': null,
           'feature_vector_raw': null,
           'feature_vector_normalized': null,
           'nan_count': null,
@@ -597,6 +599,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   Future<String> _exportFrameDebugPayload({
     required img.Image inferenceImage,
     required List<FaceMeshPoint> finalLandmarks,
+    required Map<String, List<double>> featureBlocks,
     required List<double> featuresRaw,
     required List<double> featuresNormalized,
     required double thresholdUsed,
@@ -630,6 +633,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           'feature_vector_length': featuresRaw.length,
           'inference_image_path': imagePath,
           'landmarks_final_used': landmarks,
+          'feature_blocks': featureBlocks,
           'feature_vector_raw': featuresRaw,
           'feature_vector_normalized': featuresNormalized,
           'nan_count': nanCount,

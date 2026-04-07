@@ -61,6 +61,14 @@ NOSE_LEFT = 98
 NOSE_RIGHT = 327
 JAW_LEFT = 172
 JAW_RIGHT = 397
+SYMMETRY_PAIRS_468 = [
+    (33, 263), (133, 362), (159, 386), (145, 374), (70, 300), (63, 293),
+    (105, 334), (66, 296), (55, 285), (46, 276), (50, 280), (52, 282),
+    (61, 291), (40, 270), (39, 269), (37, 267), (0, 17), (13, 14),
+    (78, 308), (95, 324), (88, 318), (178, 402), (87, 317), (84, 314),
+    (181, 405), (146, 375), (91, 321), (181, 405), (172, 397), (136, 365),
+    (150, 379), (149, 378),
+]
 
 
 @dataclass
@@ -138,7 +146,7 @@ def safe_angle_deg(p1: np.ndarray, p2: np.ndarray) -> float:
     return float(np.degrees(np.arctan2(dy, dx)))
 
 
-def symmetry_features(pts: np.ndarray) -> np.ndarray:
+def symmetry_feature_blocks(pts: np.ndarray) -> dict[str, np.ndarray]:
     ptsn = normalize_landmarks(pts)
 
     def dist(a: int, b: int) -> float:
@@ -150,8 +158,7 @@ def symmetry_features(pts: np.ndarray) -> np.ndarray:
     def y(i: int) -> float:
         return float(ptsn[i, 1])
 
-    feats: list[float] = []
-    feats.extend(ptsn[:, :2].flatten().tolist())
+    xy_flatten: list[float] = ptsn[:, :2].flatten().tolist()
 
     interocular = dist(LEFT_EYE_OUTER, RIGHT_EYE_OUTER)
     mouth_width = dist(LEFT_MOUTH, RIGHT_MOUTH)
@@ -161,31 +168,31 @@ def symmetry_features(pts: np.ndarray) -> np.ndarray:
     jaw_width = dist(JAW_LEFT, JAW_RIGHT)
     nose_width = dist(NOSE_LEFT, NOSE_RIGHT)
 
-    feats.extend([interocular, mouth_width, face_height, brow_width, cheek_width, jaw_width, nose_width])
+    base_measures = [interocular, mouth_width, face_height, brow_width, cheek_width, jaw_width, nose_width]
 
-    feats.extend([
+    vertical_asymmetry = [
         abs(y(LEFT_MOUTH) - y(RIGHT_MOUTH)),
         abs(y(LEFT_EYE_OUTER) - y(RIGHT_EYE_OUTER)),
         abs(y(LEFT_EYE_INNER) - y(RIGHT_EYE_INNER)),
         abs(y(LEFT_BROW_OUTER) - y(RIGHT_BROW_OUTER)),
         abs(y(LEFT_BROW_MID) - y(RIGHT_BROW_MID)),
         abs(y(LEFT_CHEEK) - y(RIGHT_CHEEK)),
-    ])
+    ]
 
-    feats.extend([
+    horizontal_asymmetry = [
         abs(abs(x(LEFT_MOUTH)) - abs(x(RIGHT_MOUTH))),
         abs(abs(x(LEFT_EYE_OUTER)) - abs(x(RIGHT_EYE_OUTER))),
         abs(abs(x(LEFT_BROW_OUTER)) - abs(x(RIGHT_BROW_OUTER))),
         abs(abs(x(LEFT_CHEEK)) - abs(x(RIGHT_CHEEK))),
         abs(abs(x(JAW_LEFT)) - abs(x(JAW_RIGHT))),
-    ])
+    ]
 
     left_eye_width = dist(LEFT_EYE_OUTER, LEFT_EYE_INNER)
     right_eye_width = dist(RIGHT_EYE_OUTER, RIGHT_EYE_INNER)
     left_eye_open = dist(LEFT_EYE_TOP, LEFT_EYE_BOTTOM)
     right_eye_open = dist(RIGHT_EYE_TOP, RIGHT_EYE_BOTTOM)
 
-    feats.extend([
+    eye_left_right = [
         left_eye_width,
         right_eye_width,
         abs(left_eye_width - right_eye_width),
@@ -195,13 +202,13 @@ def symmetry_features(pts: np.ndarray) -> np.ndarray:
         safe_ratio(left_eye_open, left_eye_width),
         safe_ratio(right_eye_open, right_eye_width),
         abs(safe_ratio(left_eye_open, left_eye_width) - safe_ratio(right_eye_open, right_eye_width)),
-    ])
+    ]
 
     left_mouth_open = dist(LEFT_MOUTH_UP, LEFT_MOUTH_DOWN)
     right_mouth_open = dist(RIGHT_MOUTH_UP, RIGHT_MOUTH_DOWN)
     mouth_line_angle = safe_angle_deg(ptsn[LEFT_MOUTH, :2], ptsn[RIGHT_MOUTH, :2])
 
-    feats.extend([
+    mouth_commissures = [
         left_mouth_open,
         right_mouth_open,
         abs(left_mouth_open - right_mouth_open),
@@ -209,35 +216,77 @@ def symmetry_features(pts: np.ndarray) -> np.ndarray:
         float(y(UPPER_LIP)),
         float(y(LOWER_LIP)),
         abs(y(UPPER_LIP) - y(LOWER_LIP)),
-    ])
+    ]
 
     left_mouth_to_nose = dist(LEFT_MOUTH, NOSE_TIP)
     right_mouth_to_nose = dist(RIGHT_MOUTH, NOSE_TIP)
-    feats.extend([
+    nose_mouth = [
         left_mouth_to_nose,
         right_mouth_to_nose,
         abs(left_mouth_to_nose - right_mouth_to_nose),
         safe_ratio(left_mouth_to_nose, mouth_width),
         safe_ratio(right_mouth_to_nose, mouth_width),
-    ])
+    ]
 
     left_brow_eye = dist(LEFT_BROW_MID, LEFT_EYE_TOP)
     right_brow_eye = dist(RIGHT_BROW_MID, RIGHT_EYE_TOP)
-    feats.extend([
+    brow_eye = [
         left_brow_eye,
         right_brow_eye,
         abs(left_brow_eye - right_brow_eye),
-    ])
+    ]
 
     left_cheek_jaw = dist(LEFT_CHEEK, JAW_LEFT)
     right_cheek_jaw = dist(RIGHT_CHEEK, JAW_RIGHT)
-    feats.extend([
+    cheek_jaw = [
         left_cheek_jaw,
         right_cheek_jaw,
         abs(left_cheek_jaw - right_cheek_jaw),
-    ])
+    ]
 
-    return np.array(feats, dtype=np.float32)
+    return {
+        'xy_flatten': np.array(xy_flatten, dtype=np.float32),
+        'reference_base_measures': np.array(base_measures, dtype=np.float32),
+        'reference_vertical_asymmetry': np.array(vertical_asymmetry, dtype=np.float32),
+        'reference_horizontal_asymmetry': np.array(horizontal_asymmetry, dtype=np.float32),
+        'reference_eye_left_right': np.array(eye_left_right, dtype=np.float32),
+        'reference_mouth_commissures': np.array(mouth_commissures, dtype=np.float32),
+        'reference_nose_mouth': np.array(nose_mouth, dtype=np.float32),
+        'reference_brow_eye': np.array(brow_eye, dtype=np.float32),
+        'reference_cheek_jaw': np.array(cheek_jaw, dtype=np.float32),
+    }
+
+
+def symmetry_features(pts: np.ndarray) -> np.ndarray:
+    blocks = symmetry_feature_blocks(pts)
+    feats = np.concatenate([
+        blocks['xy_flatten'],
+        blocks['reference_base_measures'],
+        blocks['reference_vertical_asymmetry'],
+        blocks['reference_horizontal_asymmetry'],
+        blocks['reference_eye_left_right'],
+        blocks['reference_mouth_commissures'],
+        blocks['reference_nose_mouth'],
+        blocks['reference_brow_eye'],
+        blocks['reference_cheek_jaw'],
+    ])
+    return feats.astype(np.float32)
+
+
+def symmetry_features_mobile_468(pts: np.ndarray) -> tuple[np.ndarray, dict[str, np.ndarray]]:
+    ptsn = normalize_landmarks(pts)
+    xy = ptsn[:, :2].flatten().astype(np.float32)
+    yz: list[float] = []
+    for left, right in SYMMETRY_PAIRS_468:
+        yz.append(float(ptsn[left, 1] - ptsn[right, 1]))
+        yz.append(float(ptsn[left, 2] - ptsn[right, 2]))
+    mouth = np.array([float(np.arctan2(ptsn[RIGHT_MOUTH, 1] - ptsn[LEFT_MOUTH, 1], ptsn[RIGHT_MOUTH, 0] - ptsn[LEFT_MOUTH, 0]))], dtype=np.float32)
+    vec = np.concatenate([xy, np.array(yz, dtype=np.float32), mouth]).astype(np.float32)
+    return vec, {
+        'xy_flatten': xy,
+        'symmetry_yz': np.array(yz, dtype=np.float32),
+        'mouth_angle': mouth,
+    }
 
 
 def parse_model_output(raw_output: np.ndarray, threshold: float, labels: list[str]) -> tuple[float, str]:
@@ -327,7 +376,11 @@ def main() -> None:
         print(json.dumps(out, indent=2))
         return
 
+    feature_blocks = symmetry_feature_blocks(second.pts)
     features_raw = symmetry_features(second.pts)
+    if features_raw.shape[0] != feature_dim and second.count == 468 and feature_dim == 1001:
+        features_raw, mobile_blocks = symmetry_features_mobile_468(second.pts)
+        feature_blocks = {**feature_blocks, **mobile_blocks}
     if features_raw.shape[0] != feature_dim:
         raise SystemExit(f'Feature length mismatch: got={features_raw.shape[0]} expected={feature_dim}')
 
@@ -357,6 +410,7 @@ def main() -> None:
         'detected_landmark_count_first_pass': int(first.count),
         'detected_landmark_count_second_pass': int(second.count),
         'landmarks_final_used': second.pts.astype(float).tolist(),
+        'feature_blocks': {k: v.astype(float).tolist() for k, v in feature_blocks.items()},
         'feature_vector_length': int(features_raw.shape[0]),
         'feature_vector_raw': features_raw.astype(float).tolist(),
         'feature_vector_normalized': features_norm.astype(float).tolist(),
