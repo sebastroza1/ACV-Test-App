@@ -128,12 +128,19 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_critical');
       }
       if (severeMismatch) {
-        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=true');
+        debugPrint(
+          '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=pipeline_input_out_of_distribution '
+          'rejection_reason=normalized_values_out_of_range normalized_min=${normalizedStats.min} '
+          'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThreshold} '
+          'feature_vector_length=${inputVector.length} top_feature_drift=$topDrift',
+        );
+        debugPrint('[FACE_CAPTURE_ABORT] inference_blocked_invalid_pipeline=true');
         return const Failure<FacialDroopPrediction>(
           AppError(message: 'Pipeline de features inválido (input fuera de distribución).', code: 'face_pipeline_mismatch'),
         );
       } else {
-        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=false');
+        debugPrint('[FACE_PIPELINE_DEBUG] inference_blocked_invalid_pipeline=false');
       }
 
       final Interpreter interpreter = await _loadInterpreter();

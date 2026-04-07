@@ -309,6 +309,11 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             : 'landmark_count_mismatch_runtime_vs_expected';
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=$mismatchReason');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=$mismatchReason');
+        _debugLog(
+          '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=landmark_count_mismatch '
+          'rejection_reason=$mismatchReason first_pass_landmarks_count=${firstPass.landmarkCount} '
+          'second_pass_landmarks_count=${secondPass.landmarkCount} feature_vector_length=unknown',
+        );
         await _exportRejectedFrameDebug(rejectionReason: mismatchReason);
         return Failure<_PipelineArtifacts>(
           AppError(
@@ -331,6 +336,11 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       if (vector.length != 1001 || vector.length != spec.vectorLength) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_vector_length_mismatch');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=feature_vector_length_mismatch');
+        _debugLog(
+          '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=feature_vector_length_mismatch '
+          'rejection_reason=feature_vector_length_mismatch feature_vector_length=${vector.length} '
+          'first_pass_landmarks_count=${firstPass.landmarkCount} second_pass_landmarks_count=${secondPass.landmarkCount}',
+        );
         await _exportRejectedFrameDebug(rejectionReason: 'feature_vector_length_mismatch');
         return Failure<_PipelineArtifacts>(
           AppError(
@@ -356,6 +366,14 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       if (nanCount > 0 || infCount > 0) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=normalized_vector_has_nan_or_inf');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=normalized_vector_has_nan_or_inf');
+        _debugLog(
+          '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=normalized_vector_invalid '
+          'rejection_reason=normalized_vector_has_nan_or_inf normalized_min=${normalizedStats.min} '
+          'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThreshold} '
+          'feature_vector_length=${vector.length} first_pass_landmarks_count=${firstPass.landmarkCount} '
+          'second_pass_landmarks_count=${secondPass.landmarkCount}',
+        );
         await _exportRejectedFrameDebug(rejectionReason: 'normalized_vector_has_nan_or_inf');
         return const Failure<_PipelineArtifacts>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf).', code: 'face_pipeline_mismatch'),

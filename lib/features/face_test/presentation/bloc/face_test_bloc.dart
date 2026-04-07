@@ -5,6 +5,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
 import '../../data/datasources/face_capture_data_source.dart';
 import '../../domain/entities/face_assessment.dart';
@@ -51,6 +52,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   StreamSubscription<FaceCaptureProgress>? _captureProgressSub;
   bool _captureInProgress = false;
   FaceGestureType? _activeCaptureGesture;
+  static const String _genericCaptureErrorMessage = 'No se pudo analizar esta captura. Intenta nuevamente.';
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     debugPrint('[FACE_UI] initialize_face_test');
@@ -210,8 +212,19 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           );
         },
         failure: (error) async {
-          debugPrint('[FACE_ERROR][FACE_UI] capture_series_failed code=${error.code} message=${error.message}');
-          emit(FaceError(error.message));
+          final _FaceUiErrorDecision decision = _resolveFaceUiError(
+            error: error,
+          );
+          debugPrint(
+            '[FACE_PIPELINE_ERROR] code=${error.code} message=${error.message} '
+            'gesture=${type.name} block=${type.name} frame_index=${state.captureProgress.analyzed} '
+            'ui_visible=${decision.showToUser} ui_message=${decision.userMessage ?? 'none'}',
+          );
+          if (decision.showToUser && decision.userMessage != null) {
+            emit(FaceError(decision.userMessage!));
+          } else {
+            debugPrint('[FACE_PIPELINE_DEBUG] technical_error_suppressed_from_ui code=${error.code}');
+          }
           emit(
             FaceCameraReady(
               cameraController: _cameraDataSource.cameraListenable.value,
@@ -222,7 +235,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               captureProgress: state.captureProgress,
             ),
           );
-          debugPrint('[FACE_UI] capture_error_recovered_to_camera_ready gesture=${type.name}');
+          debugPrint('[FACE_CAPTURE_ABORT] capture_error_recovered_to_camera_ready gesture=${type.name}');
         },
       );
     } finally {
@@ -241,4 +254,39 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     await _disposeFaceCameraUseCase();
     return super.close();
   }
+
+  _FaceUiErrorDecision _resolveFaceUiError({
+    required AppError error,
+  }) {
+    final String code = error.code;
+    final bool technical = _isTechnicalPipelineError(code);
+    if (technical) {
+      return const _FaceUiErrorDecision(showToUser: false, userMessage: null);
+    }
+    final String message = error.message.trim().isEmpty ? _genericCaptureErrorMessage : error.message;
+    return _FaceUiErrorDecision(showToUser: true, userMessage: message);
+  }
+
+  bool _isTechnicalPipelineError(String code) {
+    const Set<String> technicalCodes = <String>{
+      'face_pipeline_mismatch',
+      'face_invalid_vector',
+      'face_invalid_input_dim',
+      'face_invalid_normalized_values',
+      'face_invalid_output_shape',
+      'face_feature_spec_invalid',
+      'face_invalid_vector_length',
+      'landmark_count_mismatch',
+      'face_mesh_failed',
+      'face_inference_failed',
+    };
+    return technicalCodes.contains(code);
+  }
+}
+
+class _FaceUiErrorDecision {
+  const _FaceUiErrorDecision({required this.showToUser, required this.userMessage});
+
+  final bool showToUser;
+  final String? userMessage;
 }
