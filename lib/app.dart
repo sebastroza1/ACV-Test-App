@@ -8,6 +8,7 @@ import 'core/presentation/home_screen.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
 import 'features/arm_test/presentation/pages/arm_test_page.dart';
 import 'features/face_test/presentation/bloc/face_test_bloc.dart';
+import 'features/face_test/presentation/pages/face_desktop_validator_page.dart';
 import 'features/face_test/presentation/pages/face_test_page.dart';
 import 'features/result_test/presentation/bloc/result_test_bloc.dart';
 import 'features/result_test/presentation/pages/result_page.dart';
@@ -50,6 +51,8 @@ class AcvTestApp extends StatelessWidget {
                 child: const FaceTestPage(),
               ),
             );
+          case FaceDesktopValidatorPage.routeName:
+            return MaterialPageRoute<void>(builder: (_) => const FaceDesktopValidatorPage());
           case ArmTestPage.routeName:
             final ArmRoutePayload payload = settings.arguments! as ArmRoutePayload;
             return MaterialPageRoute<void>(

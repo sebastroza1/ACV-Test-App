@@ -1,0 +1,46 @@
+# Face Desktop Validator (Flutter)
+
+Artefacto desktop para validar pipeline facial con webcam reutilizando el módulo Face existente.
+
+## Reutilización del pipeline
+Esta pantalla usa las mismas capas del módulo Face:
+- `FaceFeatureBuilder` (mismo builder de features)
+- `feature_spec.json` (misma carga/parsing)
+- `palsy_facemesh_mobile.tflite` (misma inferencia)
+- validaciones de mismatch (`face_pipeline_mismatch`)
+- extracción/normalización de pipeline (`FaceLandmarkDataSource` + `FacialDroopModelDataSource`)
+
+## Cómo abrir en app
+1. Ejecuta la app Flutter en desktop.
+2. En Home, pulsa **"Abrir validador Face Desktop"**.
+
+## Windows desktop
+1. Habilita soporte desktop (una vez):
+```bash
+flutter config --enable-windows-desktop
+```
+2. Verifica toolchain:
+```bash
+flutter doctor -v
+```
+3. Corre en Windows:
+```bash
+flutter run -d windows
+```
+
+## Funcionalidad
+- Preview de webcam.
+- Estado de rostro detectado/centrado/estable.
+- Botones:
+  - Analizar frame único
+  - Analizar ráfaga (5)
+  - Analizar ráfaga (10)
+  - Exportar debug
+- Métricas mostradas en JSON (incluye score, label, longitudes, min/max/NaN/Inf y mismatch_reason_exact).
+- Exporta:
+  - `desktop_debug_outputs/debug_face_image.jpg`
+  - `desktop_debug_outputs/debug_features.json`
+  - `desktop_debug_outputs/burst_results.json`
+
+## Nota importante de provider en desktop
+El provider actual de landmarks es `google_mlkit_face_mesh_detection` (alineado al mobile). En desktop (especialmente Windows) puede no existir implementación nativa del plugin y lanzar `MissingPluginException`; en ese caso se reporta en `mismatch_reason_exact`.

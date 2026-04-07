@@ -18,12 +18,14 @@ class FacialDroopPrediction {
     required this.confidence,
     required this.droopScore,
     required this.thresholdUsed,
+    this.rawTfliteOutput = const <double>[],
   });
 
   final FacePredictionLabel label;
   final double confidence;
   final double droopScore;
   final double thresholdUsed;
+  final List<double> rawTfliteOutput;
 }
 
 abstract class FacialDroopModelDataSource {
@@ -39,6 +41,7 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
         confidence: 0.86,
         droopScore: 0.22,
         thresholdUsed: 0.37,
+        rawTfliteOutput: <double>[0.22],
       ),
     );
   }
@@ -170,6 +173,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
           confidence: parsed.confidence,
           droopScore: parsed.droopScore,
           thresholdUsed: parsed.thresholdUsed,
+          rawTfliteOutput: rawOutput,
         ),
       );
     } on FlutterError {

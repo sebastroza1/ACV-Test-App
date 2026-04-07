@@ -29,9 +29,18 @@ class FaceLandmarkExtractionResult {
 
 class TrainingCompatiblePipelineDebug {
   const TrainingCompatiblePipelineDebug({
+    required this.landmarkProvider,
+    required this.expectedLandmarkCount,
     required this.detectedLandmarkCountFirstPass,
     required this.detectedLandmarkCountSecondPass,
+    required this.expectedVectorLength,
     required this.featureLength,
+    required this.normalizedVectorMin,
+    required this.normalizedVectorMax,
+    required this.normalizedVectorMeanAbs,
+    required this.nanCount,
+    required this.infCount,
+    this.mismatchReasonExact,
     required this.first20RawFeatures,
     required this.first20NormalizedFeatures,
     required this.outputScore,
@@ -39,9 +48,18 @@ class TrainingCompatiblePipelineDebug {
     required this.mismatchFlags,
   });
 
+  final String landmarkProvider;
+  final int expectedLandmarkCount;
   final int detectedLandmarkCountFirstPass;
   final int detectedLandmarkCountSecondPass;
+  final int expectedVectorLength;
   final int featureLength;
+  final double normalizedVectorMin;
+  final double normalizedVectorMax;
+  final double normalizedVectorMeanAbs;
+  final int nanCount;
+  final int infCount;
+  final String? mismatchReasonExact;
   final List<double> first20RawFeatures;
   final List<double> first20NormalizedFeatures;
   final double? outputScore;
@@ -49,9 +67,20 @@ class TrainingCompatiblePipelineDebug {
   final Map<String, bool> mismatchFlags;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+    'landmark_provider': landmarkProvider,
+    'expected_landmark_count': expectedLandmarkCount,
     'detected_landmark_count_first_pass': detectedLandmarkCountFirstPass,
     'detected_landmark_count_second_pass': detectedLandmarkCountSecondPass,
+    'actual_landmark_count': detectedLandmarkCountSecondPass,
+    'expected_vector_length': expectedVectorLength,
+    'actual_vector_length_before_validation': featureLength,
     'feature_length': featureLength,
+    'normalized_vector_min': normalizedVectorMin,
+    'normalized_vector_max': normalizedVectorMax,
+    'normalized_vector_mean_abs': normalizedVectorMeanAbs,
+    'nan_count': nanCount,
+    'inf_count': infCount,
+    'mismatch_reason_exact': mismatchReasonExact,
     'first_20_features_raw': first20RawFeatures,
     'first_20_features_normalized': first20NormalizedFeatures,
     'output_score': outputScore,
@@ -92,9 +121,18 @@ class MockFaceLandmarkDataSource implements FaceLandmarkDataSource {
   Future<AppResult<TrainingCompatiblePipelineDebug>> compareTrainingCompatiblePipeline(FaceFrame frame) async {
     return const Success<TrainingCompatiblePipelineDebug>(
       TrainingCompatiblePipelineDebug(
+        landmarkProvider: 'mock_landmarks',
+        expectedLandmarkCount: 468,
         detectedLandmarkCountFirstPass: 478,
         detectedLandmarkCountSecondPass: 478,
+        expectedVectorLength: 1001,
         featureLength: 1001,
+        normalizedVectorMin: 0,
+        normalizedVectorMax: 0,
+        normalizedVectorMeanAbs: 0,
+        nanCount: 0,
+        infCount: 0,
+        mismatchReasonExact: null,
         first20RawFeatures: <double>[],
         first20NormalizedFeatures: <double>[],
         outputScore: null,
@@ -159,9 +197,18 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         final int previewNorm = value.normalizedVector.length < 20 ? value.normalizedVector.length : 20;
         return Success<TrainingCompatiblePipelineDebug>(
           TrainingCompatiblePipelineDebug(
+            landmarkProvider: 'google_mlkit_face_mesh_detection',
+            expectedLandmarkCount: _config.expectedLandmarkCount,
             detectedLandmarkCountFirstPass: value.detectedLandmarkCountFirstPass,
             detectedLandmarkCountSecondPass: value.detectedLandmarkCountSecondPass,
+            expectedVectorLength: value.expectedFeatureLength,
             featureLength: value.rawVector.length,
+            normalizedVectorMin: value.normalizedVectorMin,
+            normalizedVectorMax: value.normalizedVectorMax,
+            normalizedVectorMeanAbs: value.normalizedVectorMeanAbs,
+            nanCount: value.nanCount,
+            infCount: value.infCount,
+            mismatchReasonExact: value.mismatchReasonExact,
             first20RawFeatures: value.rawVector.take(previewRaw).toList(growable: false),
             first20NormalizedFeatures: value.normalizedVector.take(previewNorm).toList(growable: false),
             outputScore: null,
@@ -193,8 +240,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           detectedLandmarkCountSecondPass: 0,
           expectedFeatureLength: 0,
           thresholdUsed: 0.37,
+          normalizedVectorMin: 0,
+          normalizedVectorMax: 0,
+          normalizedVectorMeanAbs: 0,
           nanCount: 0,
           infCount: 0,
+          mismatchReasonExact: 'frame_without_image_data',
         ),
       );
     }
@@ -237,8 +288,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             detectedLandmarkCountSecondPass: 0,
             expectedFeatureLength: 1001,
             thresholdUsed: 0.37,
+            normalizedVectorMin: 0,
+            normalizedVectorMax: 0,
+            normalizedVectorMeanAbs: 0,
             nanCount: 0,
             infCount: 0,
+            mismatchReasonExact: 'no_face_detected_first_pass',
           ),
         );
       }
@@ -344,8 +399,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           detectedLandmarkCountSecondPass: secondPass.landmarkCount,
           expectedFeatureLength: spec.vectorLength,
           thresholdUsed: spec.classifierThreshold,
+          normalizedVectorMin: normalizedStats.min,
+          normalizedVectorMax: normalizedStats.max,
+          normalizedVectorMeanAbs: normalizedStats.meanAbs,
           nanCount: nanCount,
           infCount: infCount,
+          mismatchReasonExact: null,
         ),
       );
     } on FaceFeatureBuilderException catch (error) {
@@ -542,8 +601,12 @@ class _PipelineArtifacts {
     required this.detectedLandmarkCountSecondPass,
     required this.expectedFeatureLength,
     required this.thresholdUsed,
+    required this.normalizedVectorMin,
+    required this.normalizedVectorMax,
+    required this.normalizedVectorMeanAbs,
     required this.nanCount,
     required this.infCount,
+    required this.mismatchReasonExact,
   });
 
   final bool faceDetected;
@@ -555,8 +618,12 @@ class _PipelineArtifacts {
   final int detectedLandmarkCountSecondPass;
   final int expectedFeatureLength;
   final double thresholdUsed;
+  final double normalizedVectorMin;
+  final double normalizedVectorMax;
+  final double normalizedVectorMeanAbs;
   final int nanCount;
   final int infCount;
+  final String? mismatchReasonExact;
 }
 
 class _FirstPassResult {

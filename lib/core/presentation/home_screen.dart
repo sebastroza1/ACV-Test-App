@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 
+import '../../features/face_test/presentation/pages/face_desktop_validator_page.dart';
 import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../i18n/app_localizations.dart';
 import '../utils/permission_service.dart';
@@ -48,6 +50,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   : null,
               child: Text(l10n.t('home_start')),
             ),
+            if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux))
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: OutlinedButton(
+                  onPressed: () {
+                    Navigator.of(context).pushNamed(FaceDesktopValidatorPage.routeName);
+                  },
+                  child: const Text('Abrir validador Face Desktop'),
+                ),
+              ),
           ],
         ),
       ),
