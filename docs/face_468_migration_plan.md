@@ -67,6 +67,22 @@ Mantener logs:
 2. apuntar config a `*_468`;
 3. desplegar sin tocar UI.
 
+## Scripts incluidos para fase 468
+
+- `train_export_face_468.py`
+  - entrada: `dataset.npz` con `landmarks[N,468,3]` y `labels[N]`
+  - salida:
+    - `artifacts/palsy_facemesh_mobile_468.tflite`
+    - `artifacts/feature_spec_468.json`
+    - `artifacts/training_summary_468.json`
+    - opcional: `artifacts/palsy_facemesh_mobile_468.keras`
+
+- `validate_468_artifacts.py`
+  - valida:
+    - `expectedLandmarkCount=468`
+    - consistencia `expectedVectorLength` vs `feature_dim`
+    - inferencia TFLite exitosa vía `validate_mobile_pipeline.py`
+
 ## Riesgos
 - métricas clínicas pueden variar entre 478 y 468; requiere validación de performance antes de reemplazo global.
 - mantener fallback a 478 solo para entornos donde detector realmente entregue 478.
