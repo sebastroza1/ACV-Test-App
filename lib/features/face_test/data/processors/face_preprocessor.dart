@@ -10,6 +10,10 @@ class FacePreprocessor {
     return img.decodeImage(Uint8List.fromList(bytes));
   }
 
+  img.Image applyExifOrientation(img.Image source) {
+    return img.bakeOrientation(source);
+  }
+
   img.Image? cropSquareWithPadding(
     img.Image source, {
     required int x,

@@ -181,7 +181,11 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   }
 
   Future<AppResult<_PipelineArtifacts>> _runTrainingCompatiblePipeline(FaceFrame frame) async {
+    _debugLog(
+      '[FACE_FRAME_DIAG] capture_source=still_capture image_width=${frame.width ?? 0} image_height=${frame.height ?? 0} rotation_applied=exif_bake',
+    );
     if (!frame.hasImageData) {
+      _debugLog('[FACE_FRAME_DIAG] rejection_reason=empty_capture_bytes');
       return const Success<_PipelineArtifacts>(
         _PipelineArtifacts(
           faceDetected: false,
@@ -211,21 +215,24 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
-      debugPrint('[FACE_ERROR] image_preprocessing_failed');
+      _debugLog('[FACE_FRAME_DIAG] rejection_reason=decode_failed');
       return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error de preprocesamiento de imagen', code: 'face_preprocess_failed'),
       );
     }
 
-    await _exportDebugImage(frame.bytes);
-
     try {
-      final img.Image clahe = _preprocessor.applyClaheLike(decoded);
+      final img.Image oriented = _preprocessor.applyExifOrientation(decoded);
+      final img.Image clahe = _preprocessor.applyClaheLike(oriented);
+      _debugLog(
+        '[FACE_FRAME_DIAG] preprocess_applied=clahe_like_luma image_width=${clahe.width} image_height=${clahe.height}',
+      );
       final _FirstPassResult firstPass = await _firstPassLandmarks(clahe);
-      debugPrint('[FACE_DIAG] expected_landmark_count=${_config.expectedLandmarkCount}');
-      debugPrint('[FACE_DIAG] detected_landmark_count_first_pass=${firstPass.landmarkCount}');
+      _debugLog('[FACE_DIAG] expected_landmark_count=${_config.expectedLandmarkCount}');
+      _debugLog('[FACE_FRAME_DIAG] first_pass_landmarks_count=${firstPass.landmarkCount}');
 
       if (!firstPass.faceDetected) {
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=no_face_detected_first_pass');
         return const Success<_PipelineArtifacts>(
           _PipelineArtifacts(
             faceDetected: false,
@@ -244,6 +251,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       }
 
       if (!firstPass.landmarksAvailable || firstPass.points == null) {
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_first_pass');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'No fue posible extraer landmarks en primera pasada (${firstPass.landmarkCount}).',
@@ -254,6 +262,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
 
       final _CropWithMeta cropMeta = _cropByLandmarkBoxWithMargin(clahe, firstPass.points!, marginRatio: 0.20);
       if (cropMeta.image == null) {
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=invalid_crop_box');
         return const Failure<_PipelineArtifacts>(
           AppError(
             message: 'No fue posible recortar rostro por landmarks.',
@@ -262,15 +271,20 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         );
       }
 
-      debugPrint('[FACE_DIAG] crop_size_before_resize=${cropMeta.width}x${cropMeta.height}');
+      _debugLog(
+        '[FACE_FRAME_DIAG] crop_box=${cropMeta.x},${cropMeta.y},${cropMeta.width},${cropMeta.height} crop_size_before_resize=${cropMeta.width}x${cropMeta.height}',
+      );
       final img.Image resized = _preprocessor.resize(cropMeta.image!, spec.imgSize);
-      debugPrint('[FACE_DIAG] resized_input_size=${resized.width}x${resized.height}');
+      final bool resizedTo256 = resized.width == 256 && resized.height == 256;
+      _debugLog('[FACE_FRAME_DIAG] resized_to_256=$resizedTo256 resized_input_size=${resized.width}x${resized.height}');
+      await _exportDebugImage(resized, fileNamePrefix: 'debug_face_inference_image');
 
       final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
-      debugPrint('[FACE_DIAG] detected_landmark_count_second_pass=${secondPass.landmarkCount}');
-      debugPrint('[FACE_DIAG] actual_landmark_count=${secondPass.landmarkCount}');
+      _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${secondPass.landmarkCount}');
+      _debugLog('[FACE_DIAG] actual_landmark_count=${secondPass.landmarkCount}');
 
       if (!secondPass.landmarksAvailable || secondPass.points == null) {
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_second_pass');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'No fue posible extraer landmarks en segunda pasada (${secondPass.landmarkCount}).',
@@ -283,7 +297,8 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         final String mismatchReason = secondPass.landmarkCount == 468 && _config.expectedLandmarkCount == 478
             ? 'landmark_provider_returns_468_expected_478_mlkit_facemesh_limit'
             : 'landmark_count_mismatch_runtime_vs_expected';
-        debugPrint('[FACE_DIAG] mismatch_reason_exact=$mismatchReason');
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=$mismatchReason');
+        _debugLog('[FACE_DIAG] mismatch_reason_exact=$mismatchReason');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'Landmark count mismatch: got=${secondPass.landmarkCount} expected=${_config.expectedLandmarkCount}. reason=$mismatchReason',
@@ -292,18 +307,19 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         );
       }
 
-      debugPrint('[FACE_DIAG] expected_vector_length=${spec.vectorLength}');
+      _debugLog('[FACE_DIAG] expected_vector_length=${spec.vectorLength}');
       final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
         points: secondPass.points!,
         expectedLength: spec.vectorLength,
         imageSize: spec.imgSize,
       );
       final List<double> vector = built.vector;
-      debugPrint('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
-      debugPrint('[FACE_DIAG] feature_vector_length=${vector.length}');
+      _debugLog('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
+      _debugLog('[FACE_FRAME_DIAG] feature_vector_length=${vector.length}');
 
       if (vector.length != 1001 || vector.length != spec.vectorLength) {
-        debugPrint('[FACE_DIAG] mismatch_reason_exact=feature_vector_length_mismatch');
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_vector_length_mismatch');
+        _debugLog('[FACE_DIAG] mismatch_reason_exact=feature_vector_length_mismatch');
         return Failure<_PipelineArtifacts>(
           AppError(
             message: 'Vector length mismatch: got=${vector.length} expected=${spec.vectorLength} (training expected=1001).',
@@ -317,15 +333,17 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final int infCount = normalized.where((double v) => v.isInfinite).length;
       final _VectorStats normalizedStats = _vectorStats(normalized);
 
-      debugPrint('[FACE_DIAG] normalized_vector_min=${normalizedStats.min}');
-      debugPrint('[FACE_DIAG] normalized_vector_max=${normalizedStats.max}');
-      debugPrint('[FACE_DIAG] normalized_vector_mean_abs=${normalizedStats.meanAbs}');
-      debugPrint('[FACE_DIAG] nan_count=$nanCount');
-      debugPrint('[FACE_DIAG] inf_count=$infCount');
-      debugPrint('[FACE_DIAG] threshold_used=${spec.classifierThreshold}');
+      _debugLog('[FACE_FRAME_DIAG] normalized_min=${normalizedStats.min}');
+      _debugLog('[FACE_FRAME_DIAG] normalized_max=${normalizedStats.max}');
+      _debugLog('[FACE_FRAME_DIAG] normalized_mean=${normalizedStats.mean}');
+      _debugLog('[FACE_DIAG] normalized_vector_mean_abs=${normalizedStats.meanAbs}');
+      _debugLog('[FACE_FRAME_DIAG] nan_count=$nanCount');
+      _debugLog('[FACE_FRAME_DIAG] inf_count=$infCount');
+      _debugLog('[FACE_FRAME_DIAG] threshold_used=${spec.classifierThreshold}');
 
       if (nanCount > 0 || infCount > 0) {
-        debugPrint('[FACE_DIAG] mismatch_reason_exact=normalized_vector_has_nan_or_inf');
+        _debugLog('[FACE_FRAME_DIAG] rejection_reason=normalized_vector_has_nan_or_inf');
+        _debugLog('[FACE_DIAG] mismatch_reason_exact=normalized_vector_has_nan_or_inf');
         return const Failure<_PipelineArtifacts>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf).', code: 'face_pipeline_mismatch'),
         );
@@ -349,12 +367,14 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         ),
       );
     } on FaceFeatureBuilderException catch (error) {
-      debugPrint('[FACE_ERROR] feature_builder_failed error=$error');
+      _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_builder_failed');
+      _debugLog('[FACE_ERROR] feature_builder_failed error=$error');
       return Failure<_PipelineArtifacts>(
         AppError(message: error.message, code: 'face_pipeline_mismatch'),
       );
     } catch (error) {
-      debugPrint('[FACE_ERROR] extract_landmarks_failed error=$error');
+      _debugLog('[FACE_FRAME_DIAG] rejection_reason=extract_landmarks_failed');
+      _debugLog('[FACE_ERROR] extract_landmarks_failed error=$error');
       return const Failure<_PipelineArtifacts>(
         AppError(message: 'Error al extraer landmarks faciales', code: 'face_mesh_failed'),
       );
@@ -436,11 +456,13 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     final int cropWidth = x2 - x1;
     final int cropHeight = y2 - y1;
     if (cropWidth <= 1 || cropHeight <= 1) {
-      return const _CropWithMeta(image: null, width: 0, height: 0);
+      return const _CropWithMeta(image: null, x: 0, y: 0, width: 0, height: 0);
     }
 
     return _CropWithMeta(
       image: img.copyCrop(source, x: x1, y: y1, width: cropWidth, height: cropHeight),
+      x: x1,
+      y: y1,
       width: cropWidth,
       height: cropHeight,
     );
@@ -466,13 +488,20 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   _VectorStats _vectorStats(List<double> values) {
     double min = values.first;
     double max = values.first;
+    double sum = 0;
     double sumAbs = 0;
     for (final double v in values) {
       if (v < min) min = v;
       if (v > max) max = v;
+      sum += v;
       sumAbs += v.abs();
     }
-    return _VectorStats(min: min, max: max, meanAbs: values.isEmpty ? 0 : sumAbs / values.length);
+    return _VectorStats(
+      min: min,
+      max: max,
+      mean: values.isEmpty ? 0 : sum / values.length,
+      meanAbs: values.isEmpty ? 0 : sumAbs / values.length,
+    );
   }
 
   Future<void> _exportDebugFeatureBlocks(FeatureBuildOutput built) async {
@@ -496,18 +525,28 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }
   }
 
-  Future<void> _exportDebugImage(List<int> imageBytes) async {
+  Future<void> _exportDebugImage(img.Image image, {String fileNamePrefix = 'debug_face_image'}) async {
+    if (!kDebugMode) {
+      return;
+    }
     try {
       final Directory outDir = Directory('/storage/emulated/0/Download');
       if (!await outDir.exists()) {
         return;
       }
-      final File file = File('${outDir.path}/debug_face_image.jpg');
-      await file.writeAsBytes(imageBytes, flush: true);
+      final File file = File('${outDir.path}/$fileNamePrefix.jpg');
+      await file.writeAsBytes(_preprocessor.encodeJpg(image), flush: true);
       debugPrint('[FACE_FEATURES] exported_debug_image path=${file.path}');
     } catch (error) {
       debugPrint('[FACE_ERROR] export_debug_image_failed error=$error');
     }
+  }
+
+  void _debugLog(String message) {
+    if (!kDebugMode) {
+      return;
+    }
+    debugPrint(message);
   }
 
   Future<FeatureSpec> _loadFeatureSpec() async {
@@ -582,17 +621,20 @@ class _SecondPassResult {
 }
 
 class _CropWithMeta {
-  const _CropWithMeta({required this.image, required this.width, required this.height});
+  const _CropWithMeta({required this.image, required this.x, required this.y, required this.width, required this.height});
 
   final img.Image? image;
+  final int x;
+  final int y;
   final int width;
   final int height;
 }
 
 class _VectorStats {
-  const _VectorStats({required this.min, required this.max, required this.meanAbs});
+  const _VectorStats({required this.min, required this.max, required this.mean, required this.meanAbs});
 
   final double min;
   final double max;
+  final double mean;
   final double meanAbs;
 }
