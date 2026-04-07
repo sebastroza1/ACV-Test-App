@@ -205,6 +205,9 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               captureProgress: state.captureProgress,
             ),
           );
+          debugPrint(
+            '[FACE_UI] capture_finished_success gesture=${type.name} valid=${series.validAnalyses}/${series.totalImages}',
+          );
         },
         failure: (error) async {
           debugPrint('[FACE_ERROR][FACE_UI] capture_series_failed code=${error.code} message=${error.message}');
@@ -219,6 +222,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               captureProgress: state.captureProgress,
             ),
           );
+          debugPrint('[FACE_UI] capture_error_recovered_to_camera_ready gesture=${type.name}');
         },
       );
     } finally {

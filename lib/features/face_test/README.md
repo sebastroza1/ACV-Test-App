@@ -171,3 +171,21 @@ Sin alguno de esos cambios, forzar 478 sobre un runtime de 468 solo produce abor
 - **Mobile-compatible 468**: vector `1001 = 936 + 65` (alineado al runtime de 468 landmarks).
 
 La selección se realiza por configuración (`modelAssetPath`, `featureSpecAssetPath`, `expectedLandmarkCount`, `expectedVectorLength`).
+
+## Validación final de lock de captura (UI/BLoC)
+
+Logs clave para verificar exclusión de captura:
+
+- inicio: `[FACE_UI] start_block_capture gesture=...`
+- solicitud ignorada por lock: `[FACE_UI] capture_request_ignored reason=capture_in_progress ...`
+- finalización correcta: `[FACE_UI] capture_finished_success gesture=...`
+- error + recuperación: `[FACE_UI] capture_error_recovered_to_camera_ready gesture=...`
+- reactivación de botones: `[FACE_UI] capture_buttons_enabled`
+- liberación de lock: `[FACE_UI] capture_lock_released`
+
+Resultado esperado:
+
+1. nunca dos capturas en paralelo;
+2. botones deshabilitados durante captura y reactivados al finalizar;
+3. tras error, UI vuelve a estado cámara lista;
+4. con modelo/spec 468 correctamente conectados, no debe aparecer `face_pipeline_mismatch` estructural.
