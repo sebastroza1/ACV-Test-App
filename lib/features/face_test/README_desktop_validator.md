@@ -11,8 +11,8 @@ Esta pantalla usa las mismas capas del módulo Face:
 - extracción/normalización de pipeline (`FaceLandmarkDataSource` + `FacialDroopModelDataSource`)
 
 ## Cómo abrir en app
-1. Ejecuta la app Flutter en desktop.
-2. En Home, pulsa **"Abrir validador Face Desktop"**.
+1. Ejecuta la app Flutter (Android/iOS/Desktop).
+2. En Home, pulsa **"Abrir validador Face"**.
 
 ## Windows desktop
 1. Habilita soporte desktop (una vez):

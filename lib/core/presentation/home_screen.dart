@@ -50,14 +50,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   : null,
               child: Text(l10n.t('home_start')),
             ),
-            if (!kIsWeb && (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.macOS || defaultTargetPlatform == TargetPlatform.linux))
+            if (!kIsWeb)
               Padding(
                 padding: const EdgeInsets.only(top: 10),
                 child: OutlinedButton(
                   onPressed: () {
                     Navigator.of(context).pushNamed(FaceDesktopValidatorPage.routeName);
                   },
-                  child: const Text('Abrir validador Face Desktop'),
+                  child: const Text('Abrir validador Face'),
                 ),
               ),
           ],
