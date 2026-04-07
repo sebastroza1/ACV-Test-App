@@ -29,16 +29,8 @@ class FaceCaptureProgressChanged extends FaceTestEvent {
   List<Object?> get props => <Object?>[progress];
 }
 
-class CaptureNeutralSeriesRequested extends FaceTestEvent {
-  const CaptureNeutralSeriesRequested();
-}
-
-class CaptureSmileSeriesRequested extends FaceTestEvent {
-  const CaptureSmileSeriesRequested();
-}
-
-class CaptureAngrySeriesRequested extends FaceTestEvent {
-  const CaptureAngrySeriesRequested();
+class AutoFaceAnalysisTickRequested extends FaceTestEvent {
+  const AutoFaceAnalysisTickRequested();
 }
 
 class ResetFaceTest extends FaceTestEvent {

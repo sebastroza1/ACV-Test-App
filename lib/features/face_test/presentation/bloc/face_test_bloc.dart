@@ -19,38 +19,35 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     required DetectFaceInPreviewUseCase detectFaceInPreviewUseCase,
     required CaptureFaceSeriesUseCase captureFaceSeriesUseCase,
     required WatchFaceCaptureProgressUseCase watchFaceCaptureProgressUseCase,
-    required BuildFinalFaceResultUseCase buildFinalFaceResultUseCase,
     required DisposeFaceCameraUseCase disposeFaceCameraUseCase,
     required FaceCameraDataSource cameraDataSource,
   })  : _startFaceCameraUseCase = startFaceCameraUseCase,
         _detectFaceInPreviewUseCase = detectFaceInPreviewUseCase,
         _captureFaceSeriesUseCase = captureFaceSeriesUseCase,
         _watchFaceCaptureProgressUseCase = watchFaceCaptureProgressUseCase,
-        _buildFinalFaceResultUseCase = buildFinalFaceResultUseCase,
         _disposeFaceCameraUseCase = disposeFaceCameraUseCase,
         _cameraDataSource = cameraDataSource,
         super(const FaceInitial()) {
     on<InitializeFaceTest>(_onInitialize);
     on<FaceDetectedInPreviewChanged>(_onPreviewDetectionChanged);
-    on<CaptureNeutralSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.neutral));
-    on<CaptureSmileSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.smile));
-    on<CaptureAngrySeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.angry));
+    on<AutoFaceAnalysisTickRequested>(_onAutoFaceAnalysisTickRequested);
     on<FaceCaptureProgressChanged>(_onCaptureProgressChanged);
-    on<ResetFaceTest>((event, emit) => emit(const FaceInitial()));
+    on<ResetFaceTest>(_onResetFaceTest);
   }
 
   final StartFaceCameraUseCase _startFaceCameraUseCase;
   final DetectFaceInPreviewUseCase _detectFaceInPreviewUseCase;
   final CaptureFaceSeriesUseCase _captureFaceSeriesUseCase;
   final WatchFaceCaptureProgressUseCase _watchFaceCaptureProgressUseCase;
-  final BuildFinalFaceResultUseCase _buildFinalFaceResultUseCase;
   final DisposeFaceCameraUseCase _disposeFaceCameraUseCase;
   final FaceCameraDataSource _cameraDataSource;
 
   StreamSubscription<FaceDetectionStatus>? _previewSub;
   StreamSubscription<FaceCaptureProgress>? _captureProgressSub;
+  Timer? _autoAnalysisTimer;
   bool _captureInProgress = false;
-  FaceGestureType? _activeCaptureGesture;
+
+  static const Duration _analysisInterval = Duration(milliseconds: 1300);
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     debugPrint('[FACE_UI] initialize_face_test');
@@ -75,6 +72,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
+            analysisStatus: FaceLiveAnalysisStatus.searchingFace,
           ),
         );
       },
@@ -86,10 +84,13 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   }
 
   void _onPreviewDetectionChanged(FaceDetectedInPreviewChanged event, Emitter<FaceTestState> emit) {
-    if (event.status.faceDetected && event.status.withinGuide) {
-      debugPrint('[FACE_UI] preview_face_centered');
-    }
+    debugPrint('[FACE_RT] frame_received');
     final FaceDetectionStatus status = event.status;
+    final bool ready = _isFaceReady(status);
+    debugPrint('[FACE_RT] face_ready_status ready=$ready detected=${status.faceDetected} within_guide=${status.withinGuide} stable=${status.isStable}');
+
+    _syncRealtimeTimer(ready);
+
     emit(
       FaceCameraReady(
         cameraController: _cameraDataSource.cameraListenable.value,
@@ -98,120 +99,78 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
+        analysisStatus: _statusFromDetection(status),
+        latestScore: state.latestScore,
+        latestInterpretation: state.latestInterpretation,
+        errorMessage: state.errorMessage,
       ),
     );
   }
 
-  void _onCaptureProgressChanged(FaceCaptureProgressChanged event, Emitter<FaceTestState> emit) {
-    if (state is! FaceCapturingSeries) {
+  Future<void> _onAutoFaceAnalysisTickRequested(
+    AutoFaceAnalysisTickRequested event,
+    Emitter<FaceTestState> emit,
+  ) async {
+    if (!_isFaceReady(state.detectionStatus)) {
+      debugPrint('[FACE_RT] inference_skipped reason=face_not_ready');
       return;
     }
-    final FaceCapturingSeries current = state as FaceCapturingSeries;
-    emit(
-      FaceCapturingSeries(
-        gestureType: current.gestureType,
-        captureIndex: event.progress.analyzed.clamp(0, current.total),
-        total: current.total,
-        completedSeries: current.completedSeries,
-        cameraController: current.cameraController,
-        detectionStatus: current.detectionStatus,
-        finalResult: current.finalResult,
-        latestSeries: current.latestSeries,
-        captureProgress: event.progress,
-      ),
-    );
-  }
 
-  Future<void> _captureSeries(Emitter<FaceTestState> emit, FaceGestureType type) async {
     if (_captureInProgress) {
-      debugPrint(
-        '[FACE_UI] capture_request_ignored reason=capture_in_progress gesture=${type.name} active_gesture=${_activeCaptureGesture?.name}',
-      );
+      debugPrint('[FACE_RT] inference_ignored_by_lock');
       return;
     }
 
-    final FaceDetectionStatus status = state.detectionStatus;
-    if (!status.faceDetected || !status.withinGuide || !status.isStable) {
-      debugPrint('[FACE_UI] capture_blocked_face_not_centered');
-      emit(FaceWaitingForFace(
+    _captureInProgress = true;
+    emit(
+      FaceCameraReady(
         cameraController: _cameraDataSource.cameraListenable.value,
         detectionStatus: state.detectionStatus,
         completedSeries: state.completedSeries,
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
-      ));
-      return;
-    }
-
-    _captureInProgress = true;
-    _activeCaptureGesture = type;
-    debugPrint('[FACE_UI] capture_buttons_disabled active_gesture=${type.name}');
+        analysisStatus: FaceLiveAnalysisStatus.analyzing,
+        latestScore: state.latestScore,
+        latestInterpretation: state.latestInterpretation,
+      ),
+    );
 
     try {
-      debugPrint('[FACE_UI] start_block_capture gesture=${type.name}');
-      emit(
-        FaceCapturingSeries(
-          gestureType: type,
-          captureIndex: 0,
-          total: 10,
-          completedSeries: state.completedSeries,
-          cameraController: _cameraDataSource.cameraListenable.value,
-          detectionStatus: state.detectionStatus,
-          finalResult: state.finalResult,
-          latestSeries: state.latestSeries,
-          captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
+      debugPrint('[FACE_RT] inference_started');
+      final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(
+        const FaceCaptureRequest(
+          gestureType: FaceGestureType.neutral,
+          imageCount: 1,
+          maxAttempts: 1,
+          minValidFrames: 1,
+          captureIntervalMs: 120,
         ),
       );
 
-      final FaceCaptureRequest activeRequest = FaceCaptureRequest(
-        gestureType: type,
-        imageCount: 10,
-        maxAttempts: 18,
-        minValidFrames: 8,
-      );
-
-      final AppResult<FaceSeriesAnalysis> result = await _captureFaceSeriesUseCase(activeRequest);
-
       await result.when(
         success: (FaceSeriesAnalysis series) async {
-          final Map<FaceGestureType, FaceSeriesAnalysis> updated = Map<FaceGestureType, FaceSeriesAnalysis>.from(
-            state.completedSeries,
-          )..[type] = series;
-
-          FaceTestResult? finalResult;
-          if (updated.length == 3 &&
-              updated.containsKey(FaceGestureType.neutral) &&
-              updated.containsKey(FaceGestureType.smile) &&
-              updated.containsKey(FaceGestureType.angry)) {
-            final AppResult<FaceTestResult> finalResultApp = await _buildFinalFaceResultUseCase(
-              neutralSeries: updated[FaceGestureType.neutral]!,
-              smileSeries: updated[FaceGestureType.smile]!,
-              angrySeries: updated[FaceGestureType.angry]!,
-            );
-            finalResult = finalResultApp.when(
-              success: (FaceTestResult data) => data,
-              failure: (_) => null,
-            );
-          }
-
+          final FacePredictionLabel interpretation = series.finalSeriesLabel;
+          final double score = series.averageDroopScore;
+          debugPrint('[FACE_RT] inference_finished');
+          debugPrint('[FACE_RT] score_emitted score=${score.toStringAsFixed(4)} label=${interpretation.name}');
           emit(
             FaceSeriesCompleted(
-              completedSeries: updated,
+              completedSeries: state.completedSeries,
               latestSeries: series,
-              finalResult: finalResult ?? state.finalResult,
+              finalResult: state.finalResult,
               cameraController: _cameraDataSource.cameraListenable.value,
               detectionStatus: state.detectionStatus,
               captureProgress: state.captureProgress,
+              analysisStatus: FaceLiveAnalysisStatus.scoreAvailable,
+              latestScore: score,
+              latestInterpretation: interpretation,
             ),
-          );
-          debugPrint(
-            '[FACE_UI] capture_finished_success gesture=${type.name} valid=${series.validAnalyses}/${series.totalImages}',
           );
         },
         failure: (error) async {
-          debugPrint('[FACE_ERROR][FACE_UI] capture_series_failed code=${error.code} message=${error.message}');
-          emit(FaceError(error.message));
+          debugPrint('[FACE_RT] inference_finished');
+          debugPrint('[FACE_RT] error_emitted code=${error.code} message=${error.message}');
           emit(
             FaceCameraReady(
               cameraController: _cameraDataSource.cameraListenable.value,
@@ -220,22 +179,80 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
+              analysisStatus: FaceLiveAnalysisStatus.analysisError,
+              latestScore: state.latestScore,
+              latestInterpretation: state.latestInterpretation,
+              errorMessage: error.message,
             ),
           );
-          debugPrint('[FACE_UI] capture_error_recovered_to_camera_ready gesture=${type.name}');
         },
       );
     } finally {
       _captureInProgress = false;
-      _activeCaptureGesture = null;
-      debugPrint('[FACE_UI] capture_buttons_enabled');
-      debugPrint('[FACE_UI] capture_lock_released');
+    }
+  }
+
+  void _onCaptureProgressChanged(FaceCaptureProgressChanged event, Emitter<FaceTestState> emit) {
+    emit(
+      FaceCameraReady(
+        cameraController: _cameraDataSource.cameraListenable.value,
+        detectionStatus: state.detectionStatus,
+        completedSeries: state.completedSeries,
+        finalResult: state.finalResult,
+        latestSeries: state.latestSeries,
+        captureProgress: event.progress,
+        analysisStatus: state.analysisStatus,
+        latestScore: state.latestScore,
+        latestInterpretation: state.latestInterpretation,
+        errorMessage: state.errorMessage,
+      ),
+    );
+  }
+
+  void _onResetFaceTest(ResetFaceTest event, Emitter<FaceTestState> emit) {
+    _autoAnalysisTimer?.cancel();
+    emit(const FaceInitial());
+  }
+
+  bool _isFaceReady(FaceDetectionStatus status) => status.faceDetected && status.withinGuide && status.isStable;
+
+  FaceLiveAnalysisStatus _statusFromDetection(FaceDetectionStatus status) {
+    if (!status.faceDetected) {
+      return FaceLiveAnalysisStatus.searchingFace;
+    }
+    if (!status.withinGuide) {
+      return FaceLiveAnalysisStatus.faceOutOfGuide;
+    }
+    if (!status.isStable) {
+      return FaceLiveAnalysisStatus.faceUnstable;
+    }
+    return FaceLiveAnalysisStatus.readyToAnalyze;
+  }
+
+  void _syncRealtimeTimer(bool ready) {
+    if (ready) {
+      if (_autoAnalysisTimer != null && _autoAnalysisTimer!.isActive) {
+        return;
+      }
+      debugPrint('[FACE_RT] realtime_timer_started interval_ms=${_analysisInterval.inMilliseconds}');
+      _autoAnalysisTimer = Timer.periodic(_analysisInterval, (_) {
+        add(const AutoFaceAnalysisTickRequested());
+      });
+      add(const AutoFaceAnalysisTickRequested());
+      return;
+    }
+
+    if (_autoAnalysisTimer != null) {
+      debugPrint('[FACE_RT] realtime_timer_stopped reason=face_not_ready');
+      _autoAnalysisTimer?.cancel();
+      _autoAnalysisTimer = null;
     }
   }
 
   @override
   Future<void> close() async {
     debugPrint('[FACE_UI] disposing_face_bloc');
+    _autoAnalysisTimer?.cancel();
     await _previewSub?.cancel();
     await _captureProgressSub?.cancel();
     await _disposeFaceCameraUseCase();

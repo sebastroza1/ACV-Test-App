@@ -72,5 +72,20 @@
   "face_feedback_landmarks_failed": "Landmark detection failed in image {index}",
   "face_feedback_analyze_failed": "Error analyzing image {index}",
   "face_feedback_analysis_done": "Analysis completed",
-  "face_feedback_analyzing": "Analyzing image {index} of 10"
+  "face_feedback_analyzing": "Analyzing image {index} of 10",
+  "face_live_panel_title": "Live status",
+  "face_live_detection_status": "Detection status",
+  "face_live_analysis_status": "Analysis status",
+  "face_live_hint_status": "Guide status",
+  "face_live_score_label": "Current score",
+  "face_live_interpretation_label": "Current interpretation",
+  "face_live_initializing_camera": "Initializing camera",
+  "face_live_searching": "Searching face",
+  "face_live_detected": "Face detected",
+  "face_live_out_of_guide": "Face out of guide",
+  "face_live_unstable": "Face unstable",
+  "face_live_ready": "Ready to analyze",
+  "face_live_analyzing": "Analyzing",
+  "face_live_score_available": "Score available",
+  "face_live_error": "Analysis error"
 }

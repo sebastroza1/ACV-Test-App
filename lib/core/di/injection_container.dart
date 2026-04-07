@@ -86,7 +86,6 @@ Future<void> configureDependencies() async {
         detectFaceInPreviewUseCase: getIt(),
         captureFaceSeriesUseCase: getIt(),
         watchFaceCaptureProgressUseCase: getIt(),
-        buildFinalFaceResultUseCase: getIt(),
         disposeFaceCameraUseCase: getIt(),
         cameraDataSource: getIt(),
       ),
