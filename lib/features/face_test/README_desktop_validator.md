@@ -25,6 +25,7 @@ flutter doctor -v
 ```
 3. Corre en Windows:
 ```bash
+flutter pub get
 flutter run -d windows
 ```
 
@@ -44,3 +45,9 @@ flutter run -d windows
 
 ## Nota importante de provider en desktop
 El provider actual de landmarks es `google_mlkit_face_mesh_detection` (alineado al mobile). En desktop (especialmente Windows) puede no existir implementación nativa del plugin y lanzar `MissingPluginException`; en ese caso se reporta en `mismatch_reason_exact`.
+
+## Troubleshooting cámara en Windows
+Si ves `MissingPluginException(No implementation found for method availableCameras...)`:
+1. Verifica que tengas `camera_windows` en dependencias y ejecuta `flutter pub get`.
+2. Cierra la app y vuelve a correr `flutter clean && flutter run -d windows`.
+3. Si la cámara no inicia, la pantalla bloquea los botones de análisis y mostrará el error en UI para evitar resultados inválidos.

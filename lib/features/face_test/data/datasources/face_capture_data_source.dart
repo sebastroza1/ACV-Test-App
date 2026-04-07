@@ -4,6 +4,7 @@ import 'dart:ui' show Size;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -74,7 +75,19 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       throw CameraException('face_camera_permission_denied', 'Camera permission denied.');
     }
 
-    final List<CameraDescription> cameras = await availableCameras();
+    final List<CameraDescription> cameras;
+    try {
+      cameras = await availableCameras();
+    } on MissingPluginException catch (error) {
+      debugPrint('[FACE_ERROR][FACE_CAMERA] desktop_camera_plugin_missing error=$error');
+      throw CameraException(
+        'face_camera_plugin_missing',
+        'No implementation found for availableCameras. Agrega/actualiza plugin desktop (camera_windows).',
+      );
+    }
+    if (cameras.isEmpty) {
+      throw CameraException('face_camera_not_found', 'No se detectaron cámaras disponibles.');
+    }
     final CameraDescription selected = cameras.firstWhere(
       (CameraDescription camera) => camera.lensDirection == CameraLensDirection.front,
       orElse: () => cameras.first,

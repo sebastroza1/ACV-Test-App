@@ -37,6 +37,7 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
   FaceDetectionStatus _previewStatus = const FaceDetectionStatus(faceDetected: false, withinGuide: false, isStable: false);
   bool _analysisRunning = false;
   String _activeState = 'idle';
+  String? _cameraError;
   Map<String, dynamic>? _latestResult;
   final List<Map<String, dynamic>> _history = <Map<String, dynamic>>[];
 
@@ -53,15 +54,25 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
 
   Future<void> _init() async {
     debugPrint('[FACE_DESKTOP] webcam_initialized start');
-    await _camera.initializeFrontCamera();
-    _previewSubscription = _previewDetector.watchFaceDetection().listen((FaceDetectionStatus status) {
+    try {
+      await _camera.initializeFrontCamera();
+      _previewSubscription = _previewDetector.watchFaceDetection().listen((FaceDetectionStatus status) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _previewStatus = status;
+        });
+      });
+    } catch (error) {
+      debugPrint('[FACE_DESKTOP] webcam_initialized_failed error=$error');
       if (!mounted) {
         return;
       }
       setState(() {
-        _previewStatus = status;
+        _cameraError = '$error';
       });
-    });
+    }
     if (!mounted) {
       return;
     }
@@ -70,7 +81,7 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
   }
 
   Future<void> _runSingle() async {
-    if (_analysisRunning) {
+    if (_analysisRunning || !_cameraReady) {
       return;
     }
     final FaceFrame frame = await _camera.captureStill();
@@ -78,7 +89,7 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
   }
 
   Future<void> _runBurst(int count) async {
-    if (_analysisRunning) {
+    if (_analysisRunning || !_cameraReady) {
       return;
     }
     final List<FaceFrame> frames = <FaceFrame>[];
@@ -212,7 +223,7 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
   }
 
   Future<void> _exportDebug() async {
-    if (_latestResult == null) {
+    if (_latestResult == null || !_cameraReady) {
       return;
     }
     final Directory output = Directory('desktop_debug_outputs');
@@ -251,6 +262,7 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
   @override
   Widget build(BuildContext context) {
     final CameraController? controller = _camera.cameraListenable.value;
+    final bool cameraReady = _cameraReady;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Face Desktop Validator')),
@@ -284,23 +296,30 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
               ),
             ),
             const SizedBox(height: 12),
+            if (_cameraError != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(8),
+                color: Colors.red.shade50,
+                child: Text('Error de cámara: $_cameraError'),
+              ),
             Wrap(
               spacing: 8,
               children: <Widget>[
                 FilledButton(
-                  onPressed: _analysisRunning ? null : _runSingle,
+                  onPressed: _analysisRunning || !cameraReady ? null : _runSingle,
                   child: const Text('Analizar frame único'),
                 ),
                 FilledButton(
-                  onPressed: _analysisRunning ? null : () => _runBurst(5),
+                  onPressed: _analysisRunning || !cameraReady ? null : () => _runBurst(5),
                   child: const Text('Analizar ráfaga (5)'),
                 ),
                 FilledButton(
-                  onPressed: _analysisRunning ? null : () => _runBurst(10),
+                  onPressed: _analysisRunning || !cameraReady ? null : () => _runBurst(10),
                   child: const Text('Analizar ráfaga (10)'),
                 ),
                 OutlinedButton(
-                  onPressed: _analysisRunning ? null : _exportDebug,
+                  onPressed: _analysisRunning || !cameraReady ? null : _exportDebug,
                   child: const Text('Exportar debug'),
                 ),
                 OutlinedButton(
@@ -343,6 +362,11 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
         ),
       ),
     );
+  }
+
+  bool get _cameraReady {
+    final CameraController? c = _camera.cameraListenable.value;
+    return c != null && c.value.isInitialized;
   }
 }
 
