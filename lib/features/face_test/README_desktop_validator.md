@@ -51,3 +51,5 @@ Si ves `MissingPluginException(No implementation found for method availableCamer
 1. Verifica que tengas `camera_windows` en dependencias y ejecuta `flutter pub get`.
 2. Cierra la app y vuelve a correr `flutter clean && flutter run -d windows`.
 3. Si la cámara no inicia, la pantalla bloquea los botones de análisis y mostrará el error en UI para evitar resultados inválidos.
+4. En algunos drivers de Windows, `startImageStream` no está soportado; el preview sigue funcionando para captura still, pero el estado detectado/centrado/estable de preview puede no actualizarse.
+5. Si aparece `MissingPluginException` de `google_mlkit_face_detector`, ese plugin no tiene implementación desktop en tu entorno (limitación de proveedor de landmarks en Windows).

@@ -114,26 +114,34 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     }
     _streaming = true;
 
-    await controller.startImageStream((CameraImage image) {
-      if (_busy || _previewController.isClosed) {
-        return;
-      }
-      _busy = true;
-      try {
-        _previewController.add(
-          FacePreviewFrame(
-            image: image,
-            previewSize: Size(
-              image.width.toDouble(),
-              image.height.toDouble(),
+    try {
+      await controller.startImageStream((CameraImage image) {
+        if (_busy || _previewController.isClosed) {
+          return;
+        }
+        _busy = true;
+        try {
+          _previewController.add(
+            FacePreviewFrame(
+              image: image,
+              previewSize: Size(
+                image.width.toDouble(),
+                image.height.toDouble(),
+              ),
+              rotation: _rotationFromController(controller.description.sensorOrientation),
             ),
-            rotation: _rotationFromController(controller.description.sensorOrientation),
-          ),
-        );
-      } finally {
-        _busy = false;
-      }
-    });
+          );
+        } finally {
+          _busy = false;
+        }
+      });
+    } on AssertionError catch (error) {
+      _streaming = false;
+      debugPrint('[FACE_CAMERA] image_stream_not_supported_on_this_platform error=$error');
+    } on CameraException catch (error) {
+      _streaming = false;
+      debugPrint('[FACE_CAMERA] image_stream_start_failed code=${error.code} description=${error.description}');
+    }
   }
 
   @override

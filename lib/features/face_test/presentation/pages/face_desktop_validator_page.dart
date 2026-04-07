@@ -277,7 +277,7 @@ class _FaceDesktopValidatorPageState extends State<FaceDesktopValidatorPage> {
                 fit: StackFit.expand,
                 children: <Widget>[
                   if (controller != null && controller.value.isInitialized)
-                    CameraPreview(controller)
+                    Center(child: _SquareCameraPreview(controller: controller))
                   else
                     const ColoredBox(color: Colors.black12),
                   Align(
@@ -397,6 +397,39 @@ class _JsonPanel extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _SquareCameraPreview extends StatelessWidget {
+  const _SquareCameraPreview({required this.controller});
+
+  final CameraController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double side = constraints.maxWidth < constraints.maxHeight ? constraints.maxWidth : constraints.maxHeight;
+        return SizedBox(
+          width: side,
+          height: side,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: ColoredBox(
+              color: Colors.black,
+              child: FittedBox(
+                fit: BoxFit.cover,
+                child: SizedBox(
+                  width: controller.value.previewSize?.height ?? 720,
+                  height: controller.value.previewSize?.width ?? 1280,
+                  child: CameraPreview(controller),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
