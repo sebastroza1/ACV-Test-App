@@ -134,7 +134,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
               return null;
             }
 
-            final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(landmarks.vector);
+            final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(
+              landmarks.vector,
+              debugFrameId: landmarks.debugFrameId,
+            );
             return predictionResult.when(
               success: (FacialDroopPrediction prediction) {
                 debugPrint('[FACE_ANALYSIS] score_image_$capturedCount=${prediction.droopScore.toStringAsFixed(4)}');
@@ -423,7 +426,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         final AppResult<FaceLandmarkExtractionResult> landmarks = await landmarkDataSource.extractLandmarks(frame);
         return landmarks.when(
           success: (FaceLandmarkExtractionResult result) async {
-            final AppResult<FacialDroopPrediction> prediction = await modelDataSource.predict(result.vector);
+            final AppResult<FacialDroopPrediction> prediction = await modelDataSource.predict(
+              result.vector,
+              debugFrameId: result.debugFrameId,
+            );
             return prediction.when(
               success: (FacialDroopPrediction p) {
                 return Success<Map<String, dynamic>>(
@@ -462,7 +468,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         final AppResult<FaceLandmarkExtractionResult> landmarksResult = await landmarkDataSource.extractLandmarks(frame);
         return landmarksResult.when(
           success: (FaceLandmarkExtractionResult landmarks) async {
-            final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(landmarks.vector);
+            final AppResult<FacialDroopPrediction> predictionResult = await modelDataSource.predict(
+              landmarks.vector,
+              debugFrameId: landmarks.debugFrameId,
+            );
             return predictionResult.when(
               success: (FacialDroopPrediction prediction) {
                 final List<double> rawFirst20 = debug.first20RawFeatures;

@@ -27,12 +27,12 @@ class FacialDroopPrediction {
 }
 
 abstract class FacialDroopModelDataSource {
-  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector);
+  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector, {String? debugFrameId});
 }
 
 class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
   @override
-  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
+  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector, {String? debugFrameId}) async {
     return const Success<FacialDroopPrediction>(
       FacialDroopPrediction(
         label: FacePredictionLabel.normal,
@@ -53,7 +53,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   Interpreter? _interpreter;
 
   @override
-  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector) async {
+  Future<AppResult<FacialDroopPrediction>> predict(List<double> inputVector, {String? debugFrameId}) async {
     final FeatureSpec spec;
     try {
       spec = await _loadFeatureSpec();
@@ -85,7 +85,9 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
     try {
       final _Stats rawStats = _stats(inputVector);
-      debugPrint('[FACE_FEATURES] feature_vector_stats min=${rawStats.min.toStringAsFixed(4)} max=${rawStats.max.toStringAsFixed(4)} mean=${rawStats.mean.toStringAsFixed(4)}');
+      _debugLog(
+        '[FACE_FRAME_DIAG] feature_vector_stats min=${rawStats.min.toStringAsFixed(4)} max=${rawStats.max.toStringAsFixed(4)} mean=${rawStats.mean.toStringAsFixed(4)}',
+      );
 
       final List<double> normalized = _config.runInBackgroundIsolate
           ? await compute(_normalizePayload, _NormalizePayload(inputVector: inputVector, mean: spec.mean, std: spec.std))
@@ -93,9 +95,9 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
       final int nanCount = normalized.where((double v) => v.isNaN).length;
       final int infCount = normalized.where((double v) => v.isInfinite).length;
-      debugPrint('[FACE_NORMALIZATION] nan_count=$nanCount inf_count=$infCount');
-      debugPrint('[FACE_DIAG] nan_count=$nanCount');
-      debugPrint('[FACE_DIAG] inf_count=$infCount');
+      _debugLog('[FACE_NORMALIZATION] nan_count=$nanCount inf_count=$infCount');
+      _debugLog('[FACE_FRAME_DIAG] nan_count=$nanCount');
+      _debugLog('[FACE_FRAME_DIAG] inf_count=$infCount');
       if (nanCount > 0 || infCount > 0) {
         return const Failure<FacialDroopPrediction>(
           AppError(message: 'Features normalizados inválidos (NaN/Inf)', code: 'face_invalid_normalized_values'),
@@ -104,12 +106,20 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
 
       final _Stats normalizedStats = _stats(normalized);
       final double meanAbs = normalized.fold<double>(0, (double a, double b) => a + b.abs()) / normalized.length;
-      debugPrint('[FACE_DIAG] normalized_vector_min=${normalizedStats.min}');
-      debugPrint('[FACE_DIAG] normalized_vector_max=${normalizedStats.max}');
-      debugPrint('[FACE_DIAG] normalized_vector_mean_abs=$meanAbs');
+      _debugLog('[FACE_FRAME_DIAG] normalized_min=${normalizedStats.min}');
+      _debugLog('[FACE_FRAME_DIAG] normalized_max=${normalizedStats.max}');
+      _debugLog('[FACE_FRAME_DIAG] normalized_mean=${normalizedStats.mean}');
+      _debugLog('[FACE_DIAG] normalized_vector_mean_abs=$meanAbs');
 
       final bool severeMismatch = normalizedStats.max.abs() > 30 || normalizedStats.min.abs() > 30;
       final bool criticalMismatch = normalizedStats.max.abs() > 100 || normalizedStats.min.abs() > 100;
+      final List<Map<String, Object>> topDrift = _topFeatureDrift(
+        raw: inputVector,
+        normalized: normalized,
+        mean: spec.mean,
+        std: spec.std,
+      );
+      _debugLog('[FACE_FRAME_DIAG] top_feature_drift=$topDrift');
       if (normalizedStats.max > 20 || normalizedStats.min < -20) {
         debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
         debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_out_of_range');
@@ -118,18 +128,35 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_critical');
       }
       if (severeMismatch) {
-        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=true');
+        debugPrint(
+          '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=pipeline_input_out_of_distribution '
+          'rejection_reason=normalized_values_out_of_range normalized_min=${normalizedStats.min} '
+          'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThreshold} '
+          'feature_vector_length=${inputVector.length} top_feature_drift=$topDrift',
+        );
+        debugPrint('[FACE_CAPTURE_ABORT] inference_blocked_invalid_pipeline=true');
         return const Failure<FacialDroopPrediction>(
           AppError(message: 'Pipeline de features inválido (input fuera de distribución).', code: 'face_pipeline_mismatch'),
         );
       } else {
-        debugPrint('[FACE_ERROR] inference_blocked_invalid_pipeline=false');
+        debugPrint('[FACE_PIPELINE_DEBUG] inference_blocked_invalid_pipeline=false');
       }
 
       final Interpreter interpreter = await _loadInterpreter();
       final Tensor inputTensor = interpreter.getInputTensor(0);
       final Tensor outputTensor = interpreter.getOutputTensor(0);
-      debugPrint('[FACE_MODEL] input_shape=${inputTensor.shape} output_shape=${outputTensor.shape} output_type=${outputTensor.type}');
+      _debugLog('[FACE_MODEL] input_shape=${inputTensor.shape} output_shape=${outputTensor.shape} output_type=${outputTensor.type}');
+      final List<int> inputShape = inputTensor.shape;
+      final int inputWidth = inputShape.isEmpty ? 0 : inputShape.last;
+      if (inputWidth != spec.vectorLength) {
+        return Failure<FacialDroopPrediction>(
+          AppError(
+            message: 'model_spec_dim_mismatch: model_input=$inputWidth spec_vector=${spec.vectorLength}',
+            code: 'face_invalid_input_dim',
+          ),
+        );
+      }
 
       final List<int> outputShape = outputTensor.shape;
       final int outputElements = outputShape.fold<int>(1, (int acc, int e) => acc * e);
@@ -142,7 +169,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final Object modelOutput = _buildOutputContainer(outputShape);
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
-      debugPrint('[FACE_DIAG] raw_tflite_output=$rawOutput');
+      _debugLog('[FACE_FRAME_DIAG] raw_output_tensor=$rawOutput');
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
@@ -150,18 +177,29 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         threshold: spec.classifierThreshold,
       );
 
-      debugPrint(
+      _debugLog(
         '[FACE_OUTPUT] final_score=${parsed.droopScore.toStringAsFixed(4)} output_interpretation=${parsed.interpretation} threshold=${parsed.thresholdUsed.toStringAsFixed(4)}',
       );
-      debugPrint('[FACE_DIAG] threshold_used=${parsed.thresholdUsed}');
-      debugPrint('[FACE_DIAG] final_score=${parsed.droopScore}');
-      debugPrint('[FACE_DIAG] final_label=${parsed.label.name}');
+      _debugLog('[FACE_FRAME_DIAG] threshold_used=${parsed.thresholdUsed}');
+      _debugLog('[FACE_FRAME_DIAG] final_score=${parsed.droopScore}');
+      _debugLog('[FACE_FRAME_DIAG] final_label=${parsed.label.name}');
 
       await _exportDebugFeatures(
         featuresRaw: inputVector,
         featuresNormalized: normalized,
         outputRaw: rawOutput,
         finalScore: parsed.droopScore,
+        thresholdUsed: parsed.thresholdUsed,
+        finalLabel: parsed.label.name,
+        topFeatureDrift: topDrift,
+      );
+      await _patchFrameDebug(
+        debugFrameId: debugFrameId,
+        rawOutput: rawOutput,
+        finalScore: parsed.droopScore,
+        finalLabel: parsed.label.name,
+        thresholdUsed: parsed.thresholdUsed,
+        topFeatureDrift: topDrift,
       );
 
       return Success<FacialDroopPrediction>(
@@ -190,12 +228,44 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     }
   }
 
+  Future<void> _patchFrameDebug({
+    required String? debugFrameId,
+    required List<double> rawOutput,
+    required double finalScore,
+    required String finalLabel,
+    required double thresholdUsed,
+    required List<Map<String, Object>> topFeatureDrift,
+  }) async {
+    if (!kDebugMode || debugFrameId == null || debugFrameId.isEmpty) {
+      return;
+    }
+    try {
+      final File file = File('/storage/emulated/0/Download/face_frame_debug_$debugFrameId.json');
+      if (!await file.exists()) {
+        return;
+      }
+      final Map<String, dynamic> payload = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      payload['raw_output_tensor'] = rawOutput;
+      payload['final_score'] = finalScore;
+      payload['final_label'] = finalLabel;
+      payload['threshold_used'] = thresholdUsed;
+      payload['top_feature_drift'] = topFeatureDrift;
+      await file.writeAsString(jsonEncode(payload), flush: true);
+    } catch (_) {}
+  }
+
   Future<void> _exportDebugFeatures({
     required List<double> featuresRaw,
     required List<double> featuresNormalized,
     required List<double> outputRaw,
     required double finalScore,
+    required double thresholdUsed,
+    required String finalLabel,
+    required List<Map<String, Object>> topFeatureDrift,
   }) async {
+    if (!kDebugMode) {
+      return;
+    }
     try {
       final Directory outDir = Directory('/storage/emulated/0/Download');
       if (!await outDir.exists()) {
@@ -218,13 +288,57 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         'features_raw_stats': _stats(featuresRaw).toJson(),
         'features_normalized_stats': _stats(featuresNormalized).toJson(),
         'output_raw_tensor': outputRaw,
+        'threshold_used': thresholdUsed,
         'final_score': finalScore,
+        'final_label': finalLabel,
+        'top_feature_drift': topFeatureDrift,
       });
       await file.writeAsString(jsonEncode(payload), flush: true);
       debugPrint('[FACE_FEATURES] exported_debug_features path=${file.path}');
     } catch (error) {
       debugPrint('[FACE_ERROR] export_debug_features_failed error=$error');
     }
+  }
+
+  void _debugLog(String message) {
+    if (!kDebugMode) {
+      return;
+    }
+    debugPrint(message);
+  }
+
+  List<Map<String, Object>> _topFeatureDrift({
+    required List<double> raw,
+    required List<double> normalized,
+    required List<double> mean,
+    required List<double> std,
+  }) {
+    final List<int> indices = List<int>.generate(normalized.length, (int i) => i);
+    indices.sort((int a, int b) => normalized[b].abs().compareTo(normalized[a].abs()));
+    final int takeN = indices.length < 20 ? indices.length : 20;
+    return indices.take(takeN).map((int i) {
+      return <String, Object>{
+        'index': i,
+        'block': _blockNameForFeature(i),
+        'raw': raw[i],
+        'mean': mean[i],
+        'std': std[i],
+        'normalized': normalized[i],
+      };
+    }).toList(growable: false);
+  }
+
+  String _blockNameForFeature(int index) {
+    if (index < 936) {
+      return 'xy_flatten';
+    }
+    if (index < 1000) {
+      return 'symmetry_yz';
+    }
+    if (index == 1000) {
+      return 'mouth_angle';
+    }
+    return 'unknown';
   }
 
   Future<Interpreter> _loadInterpreter() async {
