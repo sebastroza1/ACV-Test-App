@@ -285,7 +285,13 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       }
 
       _debugLog(
-        '[FACE_FRAME_DIAG] crop_box=${cropMeta.x},${cropMeta.y},${cropMeta.width},${cropMeta.height} crop_size_before_resize=${cropMeta.width}x${cropMeta.height}',
+        '[FACE_FRAME_DIAG] crop_box=${cropMeta.x},${cropMeta.y},${cropMeta.width},${cropMeta.height} '
+        'crop_size_before_resize=${cropMeta.width}x${cropMeta.height} '
+        'crop_face_coverage_pct=${cropMeta.faceCoveragePct.toStringAsFixed(2)} '
+        'crop_touches_edges=${cropMeta.touchesAnyImageEdge} '
+        'crop_touches_critical_edges=${cropMeta.touchesCriticalEdge} '
+        'crop_auto_expanded=${cropMeta.autoExpanded} '
+        'crop_expand_iterations=${cropMeta.expandIterations}',
       );
       if (spec.imgSize != _trainingImageSize) {
         _debugLog(
@@ -295,6 +301,11 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final img.Image resized = _preprocessor.resize(cropMeta.image!, _trainingImageSize);
       final bool resizedTo256 = resized.width == 256 && resized.height == 256;
       _debugLog('[FACE_FRAME_DIAG] resized_to_256=$resizedTo256 resized_input_size=${resized.width}x${resized.height}');
+      await _exportCropDebugImages(
+        preprocessed: clahe,
+        cropMeta: cropMeta,
+        resized: resized,
+      );
 
       final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
       _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${secondPass.landmarkCount}');
@@ -503,20 +514,97 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       if (y > maxY) maxY = y;
     }
 
-    final double width = (maxX - minX).abs();
-    final double height = (maxY - minY).abs();
-    final double mx = width * marginRatio;
-    final double my = height * marginRatio;
+    final double faceWidth = (maxX - minX).abs();
+    final double faceHeight = (maxY - minY).abs();
+    final double faceArea = faceWidth * faceHeight;
+    if (faceWidth <= 1 || faceHeight <= 1) {
+      return const _CropWithMeta(
+        image: null,
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        faceCoveragePct: 0,
+        touchesAnyImageEdge: false,
+        touchesCriticalEdge: false,
+        autoExpanded: false,
+        expandIterations: 0,
+      );
+    }
 
-    final int x1 = (minX - mx).floor().clamp(0, source.width - 1);
-    final int y1 = (minY - my).floor().clamp(0, source.height - 1);
-    final int x2 = (maxX + mx).ceil().clamp(1, source.width);
-    final int y2 = (maxY + my).ceil().clamp(1, source.height);
+    final double cx = (minX + maxX) / 2.0;
+    final double cy = (minY + maxY) / 2.0;
+
+    final double baseW = faceWidth * (1.0 + (marginRatio * 2.0) + 0.25);
+    final double baseH = faceHeight * (1.0 + (marginRatio * 2.0) + 0.40);
+    final double targetSide = (baseW > baseH ? baseW : baseH) * 1.05;
+    final double topShift = faceHeight * 0.08;
+
+    int expandIterations = 0;
+    bool autoExpanded = false;
+    int x1 = (cx - (targetSide / 2.0)).floor();
+    int y1 = ((cy - topShift) - (targetSide / 2.0)).floor();
+    int x2 = (cx + (targetSide / 2.0)).ceil();
+    int y2 = ((cy - topShift) + (targetSide / 2.0)).ceil();
+
+    ({int x1, int y1, int x2, int y2}) clampBox(int bx1, int by1, int bx2, int by2) {
+      final int clampedX1 = bx1.clamp(0, source.width - 1);
+      final int clampedY1 = by1.clamp(0, source.height - 1);
+      final int clampedX2 = bx2.clamp(1, source.width);
+      final int clampedY2 = by2.clamp(1, source.height);
+      return (x1: clampedX1, y1: clampedY1, x2: clampedX2, y2: clampedY2);
+    }
+
+    ({int x1, int y1, int x2, int y2}) clamped = clampBox(x1, y1, x2, y2);
+    x1 = clamped.x1;
+    y1 = clamped.y1;
+    x2 = clamped.x2;
+    y2 = clamped.y2;
+
+    double coveragePct() {
+      final double cWidth = (x2 - x1).toDouble();
+      final double cHeight = (y2 - y1).toDouble();
+      if (cWidth <= 0 || cHeight <= 0) {
+        return 100.0;
+      }
+      final double cropArea = cWidth * cHeight;
+      return (faceArea / cropArea) * 100.0;
+    }
+
+    bool touchesCriticalEdge() => x1 <= 0 || y1 <= 0 || x2 >= source.width || y2 >= source.height;
+
+    while ((touchesCriticalEdge() || coveragePct() > 72.0) && expandIterations < 2) {
+      autoExpanded = true;
+      expandIterations++;
+      final double grow = 1.18 + (expandIterations * 0.04);
+      final double halfW = ((x2 - x1) * grow) / 2.0;
+      final double halfH = ((y2 - y1) * grow) / 2.0;
+      final int nx1 = (cx - halfW).floor();
+      final int ny1 = ((cy - topShift) - halfH).floor();
+      final int nx2 = (cx + halfW).ceil();
+      final int ny2 = ((cy - topShift) + halfH).ceil();
+      clamped = clampBox(nx1, ny1, nx2, ny2);
+      x1 = clamped.x1;
+      y1 = clamped.y1;
+      x2 = clamped.x2;
+      y2 = clamped.y2;
+    }
 
     final int cropWidth = x2 - x1;
     final int cropHeight = y2 - y1;
     if (cropWidth <= 1 || cropHeight <= 1) {
-      return const _CropWithMeta(image: null, x: 0, y: 0, width: 0, height: 0);
+      return const _CropWithMeta(
+        image: null,
+        x: 0,
+        y: 0,
+        width: 0,
+        height: 0,
+        faceCoveragePct: 0,
+        touchesAnyImageEdge: false,
+        touchesCriticalEdge: false,
+        autoExpanded: false,
+        expandIterations: 0,
+      );
     }
 
     return _CropWithMeta(
@@ -525,7 +613,50 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       y: y1,
       width: cropWidth,
       height: cropHeight,
+      faceCoveragePct: coveragePct(),
+      touchesAnyImageEdge: touchesCriticalEdge(),
+      touchesCriticalEdge: touchesCriticalEdge(),
+      autoExpanded: autoExpanded,
+      expandIterations: expandIterations,
     );
+  }
+
+  Future<void> _exportCropDebugImages({
+    required img.Image preprocessed,
+    required _CropWithMeta cropMeta,
+    required img.Image resized,
+  }) async {
+    if (!kDebugMode) {
+      return;
+    }
+    try {
+      final Directory outDir = Directory('/storage/emulated/0/Download');
+      if (!await outDir.exists()) {
+        return;
+      }
+      final String frameId = DateTime.now().microsecondsSinceEpoch.toString();
+      final img.Image overlay = preprocessed.clone();
+      img.drawRect(
+        overlay,
+        x1: cropMeta.x,
+        y1: cropMeta.y,
+        x2: cropMeta.x + cropMeta.width - 1,
+        y2: cropMeta.y + cropMeta.height - 1,
+        color: img.ColorRgb8(255, 0, 0),
+        thickness: 3,
+      );
+      await File('${outDir.path}/face_preprocessed_$frameId.jpg').writeAsBytes(_preprocessor.encodeJpg(preprocessed), flush: true);
+      await File('${outDir.path}/face_crop_before_resize_$frameId.jpg').writeAsBytes(_preprocessor.encodeJpg(cropMeta.image!), flush: true);
+      await File('${outDir.path}/face_crop_256_$frameId.jpg').writeAsBytes(_preprocessor.encodeJpg(resized), flush: true);
+      await File('${outDir.path}/face_crop_overlay_$frameId.jpg').writeAsBytes(_preprocessor.encodeJpg(overlay), flush: true);
+      _debugLog(
+        '[FACE_FRAME_DIAG] crop_debug_export frame=$frameId preprocessed=face_preprocessed_$frameId.jpg '
+        'crop_before_resize=face_crop_before_resize_$frameId.jpg crop_256=face_crop_256_$frameId.jpg '
+        'overlay=face_crop_overlay_$frameId.jpg',
+      );
+    } catch (error) {
+      debugPrint('[FACE_ERROR] crop_debug_export_failed error=$error');
+    }
   }
 
   List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<double> std) {
@@ -775,13 +906,29 @@ class _SecondPassResult {
 }
 
 class _CropWithMeta {
-  const _CropWithMeta({required this.image, required this.x, required this.y, required this.width, required this.height});
+  const _CropWithMeta({
+    required this.image,
+    required this.x,
+    required this.y,
+    required this.width,
+    required this.height,
+    required this.faceCoveragePct,
+    required this.touchesAnyImageEdge,
+    required this.touchesCriticalEdge,
+    required this.autoExpanded,
+    required this.expandIterations,
+  });
 
   final img.Image? image;
   final int x;
   final int y;
   final int width;
   final int height;
+  final double faceCoveragePct;
+  final bool touchesAnyImageEdge;
+  final bool touchesCriticalEdge;
+  final bool autoExpanded;
+  final int expandIterations;
 }
 
 class _VectorStats {
