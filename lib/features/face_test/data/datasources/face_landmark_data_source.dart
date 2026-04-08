@@ -298,9 +298,14 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           '[FACE_PIPELINE_DEBUG] spec_img_size_mismatch got=${spec.imgSize} expected=$_trainingImageSize forcing_training_size=true',
         );
       }
-      final img.Image resized = _preprocessor.resize(cropMeta.image!, _trainingImageSize);
+      final _ResizeWithPaddingResult resizeResult = _resizeWithPadding(cropMeta.image!, _trainingImageSize);
+      final img.Image resized = resizeResult.image;
       final bool resizedTo256 = resized.width == 256 && resized.height == 256;
-      _debugLog('[FACE_FRAME_DIAG] resized_to_256=$resizedTo256 resized_input_size=${resized.width}x${resized.height}');
+      _debugLog(
+        '[FACE_FRAME_DIAG] resized_to_256=$resizedTo256 resized_input_size=${resized.width}x${resized.height} '
+        'resize_mode=proportional_with_padding '
+        'padding=${resizeResult.padLeft},${resizeResult.padTop},${resizeResult.padRight},${resizeResult.padBottom}',
+      );
       await _exportCropDebugImages(
         preprocessed: clahe,
         cropMeta: cropMeta,
@@ -659,6 +664,55 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }
   }
 
+  _ResizeWithPaddingResult _resizeWithPadding(img.Image source, int targetSize) {
+    if (targetSize <= 0) {
+      return _ResizeWithPaddingResult(
+        image: source.clone(),
+        padLeft: 0,
+        padTop: 0,
+        padRight: 0,
+        padBottom: 0,
+      );
+    }
+    if (source.width == targetSize && source.height == targetSize) {
+      return _ResizeWithPaddingResult(
+        image: source.clone(),
+        padLeft: 0,
+        padTop: 0,
+        padRight: 0,
+        padBottom: 0,
+      );
+    }
+
+    final double scaleW = targetSize / source.width;
+    final double scaleH = targetSize / source.height;
+    final double scale = scaleW < scaleH ? scaleW : scaleH;
+    final int resizedWidth = ((source.width * scale).round()).clamp(1, targetSize);
+    final int resizedHeight = ((source.height * scale).round()).clamp(1, targetSize);
+    final img.Image resized = img.copyResize(
+      source,
+      width: resizedWidth,
+      height: resizedHeight,
+      interpolation: img.Interpolation.average,
+    );
+
+    final int padLeft = ((targetSize - resizedWidth) / 2).floor();
+    final int padTop = ((targetSize - resizedHeight) / 2).floor();
+    final int padRight = targetSize - resizedWidth - padLeft;
+    final int padBottom = targetSize - resizedHeight - padTop;
+
+    final img.Image canvas = img.Image(width: targetSize, height: targetSize, numChannels: 3);
+    img.fill(canvas, color: img.ColorRgb8(0, 0, 0));
+    img.compositeImage(canvas, resized, dstX: padLeft, dstY: padTop);
+    return _ResizeWithPaddingResult(
+      image: canvas,
+      padLeft: padLeft,
+      padTop: padTop,
+      padRight: padRight,
+      padBottom: padBottom,
+    );
+  }
+
   List<double> _normalizeVector(List<double> inputVector, List<double> mean, List<double> std) {
     if (inputVector.length != mean.length || inputVector.length != std.length) {
       throw const FormatException('Vector/mean/std length mismatch.');
@@ -929,6 +983,22 @@ class _CropWithMeta {
   final bool touchesCriticalEdge;
   final bool autoExpanded;
   final int expandIterations;
+}
+
+class _ResizeWithPaddingResult {
+  const _ResizeWithPaddingResult({
+    required this.image,
+    required this.padLeft,
+    required this.padTop,
+    required this.padRight,
+    required this.padBottom,
+  });
+
+  final img.Image image;
+  final int padLeft;
+  final int padTop;
+  final int padRight;
+  final int padBottom;
 }
 
 class _VectorStats {
