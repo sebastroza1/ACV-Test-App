@@ -59,6 +59,29 @@ def _compare_blocks(train: dict[str, Any], mobile: dict[str, Any]) -> dict[str, 
     return out
 
 
+def _first_divergent_block(block_diffs: dict[str, Any], threshold: float = 0.02) -> str | None:
+    order = [
+        'xy_flatten',
+        'base_measures',
+        'vertical_asymmetry',
+        'horizontal_asymmetry',
+        'eyes',
+        'mouth',
+        'nose-mouth',
+        'brow-eye',
+        'cheek-jaw',
+    ]
+    for name in order:
+        item = block_diffs.get(name)
+        if not item:
+            continue
+        if item.get('status') != 'ok':
+            return name
+        if float(item.get('mean_abs_diff', 0.0)) > threshold:
+            return name
+    return None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('--training-json', required=True, help='Salida de validate_mobile_pipeline.py para la imagen fija')
@@ -82,6 +105,9 @@ def main() -> None:
     score_diff = abs(train_score - mobile_score)
     stage = _infer_divergence_stage(train, mobile, score_diff)
 
+    block_diffs = _compare_blocks(train, mobile)
+    first_divergent = _first_divergent_block(block_diffs)
+
     result = {
         'schema_version': 1,
         'checks': {
@@ -103,7 +129,8 @@ def main() -> None:
             'training_final_label': train.get('final_label'),
             'mobile_final_label': mobile.get('final_label'),
         },
-        'block_diffs': _compare_blocks(train, mobile),
+        'block_diffs': block_diffs,
+        'first_divergent_block': first_divergent,
         'divergence_stage': stage,
         'acceptance': {
             'vector_length_1001_both': int(train.get('feature_vector_length', -1)) == 1001

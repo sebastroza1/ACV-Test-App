@@ -149,7 +149,8 @@ class FaceFeatureBuilder {
       vector: vector,
       blocks: <String, List<double>>{
         'xy_flatten': blockLandmarksXY,
-        'geometry_current': blockGeometryCurrent,
+        'geometry_active': blockGeometryCurrent,
+        if (!use478) 'geometry_active_symmetry_yz': blockGeometryCurrent,
         ...referenceBlocks,
       },
       landmarksRaw: landmarksRaw,
@@ -427,14 +428,14 @@ class FaceFeatureBuilder {
     ]);
 
     return <String, List<double>>{
-      'reference_base_measures': baseMeasures,
-      'reference_vertical_asymmetry': verticalAsymmetry,
-      'reference_horizontal_asymmetry': horizontalAsymmetry,
-      'reference_eye_left_right': eyeLeftRight,
-      'reference_mouth_commissures': mouthCommissures,
-      'reference_nose_mouth': noseMouth,
-      'reference_brow_eye': browEye,
-      'reference_cheek_jaw': cheekJaw,
+      'base_measures': baseMeasures,
+      'vertical_asymmetry': verticalAsymmetry,
+      'horizontal_asymmetry': horizontalAsymmetry,
+      'eyes': eyeLeftRight,
+      'mouth': mouthCommissures,
+      'nose-mouth': noseMouth,
+      'brow-eye': browEye,
+      'cheek-jaw': cheekJaw,
     };
   }
 

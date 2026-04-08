@@ -246,14 +246,14 @@ def symmetry_feature_blocks(pts: np.ndarray) -> dict[str, np.ndarray]:
 
     return {
         'xy_flatten': np.array(xy_flatten, dtype=np.float32),
-        'reference_base_measures': np.array(base_measures, dtype=np.float32),
-        'reference_vertical_asymmetry': np.array(vertical_asymmetry, dtype=np.float32),
-        'reference_horizontal_asymmetry': np.array(horizontal_asymmetry, dtype=np.float32),
-        'reference_eye_left_right': np.array(eye_left_right, dtype=np.float32),
-        'reference_mouth_commissures': np.array(mouth_commissures, dtype=np.float32),
-        'reference_nose_mouth': np.array(nose_mouth, dtype=np.float32),
-        'reference_brow_eye': np.array(brow_eye, dtype=np.float32),
-        'reference_cheek_jaw': np.array(cheek_jaw, dtype=np.float32),
+        'base_measures': np.array(base_measures, dtype=np.float32),
+        'vertical_asymmetry': np.array(vertical_asymmetry, dtype=np.float32),
+        'horizontal_asymmetry': np.array(horizontal_asymmetry, dtype=np.float32),
+        'eyes': np.array(eye_left_right, dtype=np.float32),
+        'mouth': np.array(mouth_commissures, dtype=np.float32),
+        'nose-mouth': np.array(nose_mouth, dtype=np.float32),
+        'brow-eye': np.array(brow_eye, dtype=np.float32),
+        'cheek-jaw': np.array(cheek_jaw, dtype=np.float32),
     }
 
 
@@ -261,14 +261,14 @@ def symmetry_features(pts: np.ndarray) -> np.ndarray:
     blocks = symmetry_feature_blocks(pts)
     feats = np.concatenate([
         blocks['xy_flatten'],
-        blocks['reference_base_measures'],
-        blocks['reference_vertical_asymmetry'],
-        blocks['reference_horizontal_asymmetry'],
-        blocks['reference_eye_left_right'],
-        blocks['reference_mouth_commissures'],
-        blocks['reference_nose_mouth'],
-        blocks['reference_brow_eye'],
-        blocks['reference_cheek_jaw'],
+        blocks['base_measures'],
+        blocks['vertical_asymmetry'],
+        blocks['horizontal_asymmetry'],
+        blocks['eyes'],
+        blocks['mouth'],
+        blocks['nose-mouth'],
+        blocks['brow-eye'],
+        blocks['cheek-jaw'],
     ])
     return feats.astype(np.float32)
 
@@ -288,9 +288,18 @@ def symmetry_features_mobile_468(pts: np.ndarray) -> tuple[np.ndarray, dict[str,
     vec = np.concatenate([xy, np.array(yz, dtype=np.float32), mouth]).astype(np.float32)
     return vec, {
         'xy_flatten': xy,
-        'symmetry_yz': np.array(yz, dtype=np.float32),
-        'mouth_angle': mouth,
+        'geometry_active_symmetry_yz': np.array(yz, dtype=np.float32),
+        'mouth': mouth,
     }
+
+
+def infer_layout(feature_dim: int, mean: np.ndarray, std: np.ndarray) -> str:
+    if feature_dim != 1001 or mean.shape[0] < 4 or std.shape[0] < 4:
+        return 'unknown'
+    nose_tip_anchor = abs(float(mean[2])) < 1e-9 and abs(float(mean[3])) < 1e-9 and abs(float(std[2]) - 1.0) < 1e-9 and abs(float(std[3]) - 1.0) < 1e-9
+    if nose_tip_anchor:
+        return 'symmetry_478_956_plus_45'
+    return 'mobile_468_936_plus_65'
 
 
 def parse_model_output(raw_output: np.ndarray, threshold: float, labels: list[str]) -> tuple[float, str]:
@@ -380,11 +389,24 @@ def main() -> None:
         print(json.dumps(out, indent=2))
         return
 
+    inferred_layout = infer_layout(feature_dim, mean, std)
     feature_blocks = symmetry_feature_blocks(second.pts)
     features_raw = symmetry_features(second.pts)
-    if features_raw.shape[0] != feature_dim and second.count == 468 and feature_dim == 1001:
+    if inferred_layout == 'mobile_468_936_plus_65' and second.count == 468 and feature_dim == 1001:
         features_raw, mobile_blocks = symmetry_features_mobile_468(second.pts)
         feature_blocks = {**feature_blocks, **mobile_blocks}
+    elif inferred_layout == 'symmetry_478_956_plus_45' and second.count == 468:
+        out = {
+            'schema_version': 1,
+            'frame_id': image_path.stem,
+            'detected_landmark_count_first_pass': first.count,
+            'detected_landmark_count_second_pass': second.count,
+            'rejection_reason': 'incompatible_runtime_468_vs_spec_478',
+            'spec_inferred_layout': inferred_layout,
+            'feature_vector_length': int(feature_dim),
+        }
+        print(json.dumps(out, indent=2))
+        return
     if features_raw.shape[0] != feature_dim:
         raise SystemExit(f'Feature length mismatch: got={features_raw.shape[0]} expected={feature_dim}')
 
@@ -441,6 +463,7 @@ def main() -> None:
             'crop_box_xyxy': [int(x1), int(y1), int(x2), int(y2)],
             'resized_input_size': [int(img_size), int(img_size)],
             'expected_feature_dim': feature_dim,
+            'spec_inferred_layout': inferred_layout,
         },
     }
 
