@@ -27,6 +27,7 @@ class FeatureBuildOutput {
 
 class FaceFeatureBuilder {
   const FaceFeatureBuilder();
+  static const int _trainingImageSize = 256;
   static const int _expectedLandmarkCount468 = 468;
   static const int _expectedLandmarkCount478 = 478;
   static const int _leftEyeOuter = 33;
@@ -197,6 +198,11 @@ class FaceFeatureBuilder {
     }
     if (imageSize <= 0) {
       throw const FaceFeatureBuilderException('imageSize inválido para normalización 468');
+    }
+    if (imageSize != _trainingImageSize) {
+      throw FaceFeatureBuilderException(
+        'imageSize incompatible para 468: $imageSize (esperado $_trainingImageSize).',
+      );
     }
     final double s = imageSize.toDouble();
     final List<_Vec3> raw = points.map(_toVec).toList(growable: false);

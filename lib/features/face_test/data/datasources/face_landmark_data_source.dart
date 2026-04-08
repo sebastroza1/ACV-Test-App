@@ -111,6 +111,8 @@ class MockFaceLandmarkDataSource implements FaceLandmarkDataSource {
 }
 
 class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
+  static const int _trainingImageSize = 256;
+
   MlKitFaceLandmarkDataSource(this._config, this._preprocessor, this._featureBuilder, this._previewContext)
       : _faceDetector = FaceDetector(
           options: FaceDetectorOptions(
@@ -284,7 +286,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       _debugLog(
         '[FACE_FRAME_DIAG] crop_box=${cropMeta.x},${cropMeta.y},${cropMeta.width},${cropMeta.height} crop_size_before_resize=${cropMeta.width}x${cropMeta.height}',
       );
-      final img.Image resized = _preprocessor.resize(cropMeta.image!, spec.imgSize);
+      if (spec.imgSize != _trainingImageSize) {
+        _debugLog(
+          '[FACE_PIPELINE_DEBUG] spec_img_size_mismatch got=${spec.imgSize} expected=$_trainingImageSize forcing_training_size=true',
+        );
+      }
+      final img.Image resized = _preprocessor.resize(cropMeta.image!, _trainingImageSize);
       final bool resizedTo256 = resized.width == 256 && resized.height == 256;
       _debugLog('[FACE_FRAME_DIAG] resized_to_256=$resizedTo256 resized_input_size=${resized.width}x${resized.height}');
 
@@ -327,7 +334,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
         points: secondPass.points!,
         expectedLength: spec.vectorLength,
-        imageSize: spec.imgSize,
+        imageSize: _trainingImageSize,
       );
       final List<double> vector = built.vector;
       _debugLog('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
