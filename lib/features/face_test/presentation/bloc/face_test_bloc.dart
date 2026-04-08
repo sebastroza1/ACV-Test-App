@@ -276,6 +276,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       'face_invalid_output_shape',
       'face_feature_spec_invalid',
       'face_invalid_vector_length',
+      'feature_scale_invalid',
       'landmark_count_mismatch',
       'face_mesh_failed',
       'face_inference_failed',

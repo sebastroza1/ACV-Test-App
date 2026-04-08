@@ -422,8 +422,9 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_builder_failed');
       _debugLog('[FACE_ERROR] feature_builder_failed error=$error');
       await _exportRejectedFrameDebug(rejectionReason: 'feature_builder_failed');
+      final String code = error.message.startsWith('feature_scale_invalid') ? 'feature_scale_invalid' : 'face_pipeline_mismatch';
       return Failure<_PipelineArtifacts>(
-        AppError(message: error.message, code: 'face_pipeline_mismatch'),
+        AppError(message: error.message, code: code),
       );
     } catch (error) {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=extract_landmarks_failed');

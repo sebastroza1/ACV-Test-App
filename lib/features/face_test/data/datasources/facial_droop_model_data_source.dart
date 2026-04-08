@@ -147,6 +147,16 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final Tensor inputTensor = interpreter.getInputTensor(0);
       final Tensor outputTensor = interpreter.getOutputTensor(0);
       _debugLog('[FACE_MODEL] input_shape=${inputTensor.shape} output_shape=${outputTensor.shape} output_type=${outputTensor.type}');
+      final List<int> inputShape = inputTensor.shape;
+      final int inputWidth = inputShape.isEmpty ? 0 : inputShape.last;
+      if (inputWidth != spec.vectorLength) {
+        return Failure<FacialDroopPrediction>(
+          AppError(
+            message: 'model_spec_dim_mismatch: model_input=$inputWidth spec_vector=${spec.vectorLength}',
+            code: 'face_invalid_input_dim',
+          ),
+        );
+      }
 
       final List<int> outputShape = outputTensor.shape;
       final int outputElements = outputShape.fold<int>(1, (int acc, int e) => acc * e);

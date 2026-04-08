@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_face_mesh_detection/google_mlkit_face_mesh_detection.dart';
 
 class FaceFeatureBuilderException implements Exception {
@@ -109,8 +110,11 @@ class FaceFeatureBuilder {
     final List<List<double>> landmarksRaw = points
         .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
         .toList(growable: false);
+    _debugLogRaw(landmarksRaw);
     final bool use478 = points.length == _expectedLandmarkCount478;
     final List<_Vec3> normalized = use478 ? normalizeLandmarks478(points) : normalizeLandmarks468(points, imageSize);
+    _debugLogNormalized(normalized);
+    _validateNormalizedScale(normalized);
     final List<List<double>> landmarksNormalized =
         normalized.map((final _Vec3 p) => <double>[p.x, p.y, p.z]).toList(growable: false);
 
@@ -432,6 +436,51 @@ class FaceFeatureBuilder {
       'reference_brow_eye': browEye,
       'reference_cheek_jaw': cheekJaw,
     };
+  }
+
+  void _validateNormalizedScale(List<_Vec3> normalized) {
+    double maxAbsXY = 0;
+    for (final _Vec3 p in normalized) {
+      final double absX = p.x.abs();
+      final double absY = p.y.abs();
+      if (absX > maxAbsXY) {
+        maxAbsXY = absX;
+      }
+      if (absY > maxAbsXY) {
+        maxAbsXY = absY;
+      }
+    }
+    if (maxAbsXY > 2) {
+      throw FaceFeatureBuilderException('feature_scale_invalid: max_abs_xy=$maxAbsXY');
+    }
+  }
+
+  void _debugLogRaw(List<List<double>> raw) {
+    if (!kDebugMode) {
+      return;
+    }
+    final List<double> preview = <double>[];
+    final int limit = raw.length < 5 ? raw.length : 5;
+    for (int i = 0; i < limit; i++) {
+      preview
+        ..add(raw[i][0])
+        ..add(raw[i][1]);
+    }
+    debugPrint('[FACE_DEBUG_RAW] first_10_xy=$preview');
+  }
+
+  void _debugLogNormalized(List<_Vec3> normalized) {
+    if (!kDebugMode) {
+      return;
+    }
+    final List<double> preview = <double>[];
+    final int limit = normalized.length < 5 ? normalized.length : 5;
+    for (int i = 0; i < limit; i++) {
+      preview
+        ..add(normalized[i].x)
+        ..add(normalized[i].y);
+    }
+    debugPrint('[FACE_DEBUG_NORMALIZED] first_10_xy=$preview');
   }
 }
 
