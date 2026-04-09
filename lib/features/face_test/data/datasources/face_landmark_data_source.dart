@@ -94,8 +94,8 @@ class MockFaceLandmarkDataSource implements FaceLandmarkDataSource {
   Future<AppResult<TrainingCompatiblePipelineDebug>> compareTrainingCompatiblePipeline(FaceFrame frame) async {
     return const Success<TrainingCompatiblePipelineDebug>(
       TrainingCompatiblePipelineDebug(
-        detectedLandmarkCountFirstPass: 478,
-        detectedLandmarkCountSecondPass: 478,
+        detectedLandmarkCountFirstPass: 468,
+        detectedLandmarkCountSecondPass: 468,
         featureLength: 1001,
         first20RawFeatures: <double>[],
         first20NormalizedFeatures: <double>[],
@@ -125,7 +125,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         ),
         _meshDetector = FaceMeshDetector(option: FaceMeshDetectorOptions.faceMesh) {
     debugPrint('[FACE_DIAG] landmark_provider=google_mlkit_face_mesh_detection option=faceMesh');
-    debugPrint('[FACE_MODEL] face_mesh_initialized refine_landmarks=true(expected_training)');
+    debugPrint('[FACE_MODEL] face_mesh_initialized refine_landmarks=false(contract_mobile)');
   }
 
   final FaceConfig _config;
@@ -220,6 +220,20 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       );
     }
 
+
+    if (spec.vectorLength != _config.expectedVectorLength || _config.expectedVectorLength != 1001) {
+      debugPrint('[FACE_ERROR] pipeline_mismatch expected_vector=${_config.expectedVectorLength} spec_vector=${spec.vectorLength} required=1001');
+      return const Failure<_PipelineArtifacts>(
+        AppError(message: 'Vector length mismatch entre config/spec (se requiere 1001).', code: 'face_pipeline_mismatch'),
+      );
+    }
+    if (spec.landmarkCount != _config.expectedLandmarkCount || _config.expectedLandmarkCount != 468) {
+      debugPrint('[FACE_ERROR] pipeline_mismatch expected_landmarks=${_config.expectedLandmarkCount} spec_landmarks=${spec.landmarkCount} required=468');
+      return const Failure<_PipelineArtifacts>(
+        AppError(message: 'Landmark count mismatch entre config/spec (se requiere 468).', code: 'face_pipeline_mismatch'),
+      );
+    }
+
     final img.Image? decoded = _preprocessor.decodeImage(frame.bytes);
     if (decoded == null) {
       _debugLog('[FACE_FRAME_DIAG] rejection_reason=decode_failed');
@@ -237,7 +251,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       );
       final _FirstPassResult firstPass = await _firstPassLandmarks(clahe);
       _debugLog('[FACE_DIAG] expected_landmark_count=${_config.expectedLandmarkCount}');
-      _debugLog('[FACE_DIAG] spec_inferred_layout=${spec.inferredLayout.name}');
+      _debugLog('[FACE_DIAG] layout_expected=mobile468_936plus65 layout_spec=${spec.layout}');
       _debugLog('[FACE_FRAME_DIAG] first_pass_landmarks_count=${firstPass.landmarkCount}');
 
       if (!firstPass.faceDetected) {
@@ -315,7 +329,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
       _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${secondPass.landmarkCount}');
       _debugLog('[FACE_DIAG] actual_landmark_count=${secondPass.landmarkCount}');
-      final int expectedLandmarkCountBySpec = _expectedLandmarkCountBySpec(spec);
+      const int expectedLandmarkCountBySpec = 468;
       _debugLog('[FACE_DIAG] expected_landmark_count_by_spec=$expectedLandmarkCountBySpec');
 
       if (!secondPass.landmarksAvailable || secondPass.points == null) {
@@ -330,9 +344,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       }
 
       if (secondPass.landmarkCount != expectedLandmarkCountBySpec) {
-        final String mismatchReason = secondPass.landmarkCount == 468 && expectedLandmarkCountBySpec == 478
-            ? 'incompatible_runtime_468_vs_spec_478'
-            : 'landmark_count_mismatch_runtime_vs_spec';
+        const String mismatchReason = 'landmark_count_mismatch_runtime_vs_spec';
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=$mismatchReason');
         _debugLog('[FACE_DIAG] mismatch_reason_exact=$mismatchReason');
         _debugLog(
@@ -389,7 +401,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       _debugLog('[FACE_DIAG] normalized_vector_mean_abs=${normalizedStats.meanAbs}');
       _debugLog('[FACE_FRAME_DIAG] nan_count=$nanCount');
       _debugLog('[FACE_FRAME_DIAG] inf_count=$infCount');
-      _debugLog('[FACE_FRAME_DIAG] threshold_used=${spec.classifierThreshold}');
+      _debugLog('[FACE_FRAME_DIAG] threshold_used=${spec.classifierThresholdMobile}');
 
       if (nanCount > 0 || infCount > 0) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=normalized_vector_has_nan_or_inf');
@@ -398,7 +410,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=normalized_vector_invalid '
           'rejection_reason=normalized_vector_has_nan_or_inf normalized_min=${normalizedStats.min} '
           'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
-          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThreshold} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThresholdMobile} '
           'feature_vector_length=${vector.length} first_pass_landmarks_count=${firstPass.landmarkCount} '
           'second_pass_landmarks_count=${secondPass.landmarkCount}',
         );
@@ -415,7 +427,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         featureBlocks: built.blocks,
         featuresRaw: vector,
         featuresNormalized: normalized,
-        thresholdUsed: spec.classifierThreshold,
+        thresholdUsed: spec.classifierThresholdMobile,
         firstPassLandmarksCount: firstPass.landmarkCount,
         secondPassLandmarksCount: secondPass.landmarkCount,
         nanCount: nanCount,
@@ -433,7 +445,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           detectedLandmarkCountFirstPass: firstPass.landmarkCount,
           detectedLandmarkCountSecondPass: secondPass.landmarkCount,
           expectedFeatureLength: spec.vectorLength,
-          thresholdUsed: spec.classifierThreshold,
+          thresholdUsed: spec.classifierThresholdMobile,
           nanCount: nanCount,
           infCount: infCount,
           debugFrameId: debugFrameId,
@@ -749,13 +761,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     );
   }
 
-  int _expectedLandmarkCountBySpec(FeatureSpec spec) {
-    return switch (spec.inferredLayout) {
-      FeatureLayout.symmetry478_956plus45 => 478,
-      FeatureLayout.mobile468_936plus65 => 468,
-      FeatureLayout.unknown => _config.expectedLandmarkCount,
-    };
-  }
+
 
   Future<void> _exportDebugFeatureBlocks(FeatureBuildOutput built) async {
     if (!kDebugMode) {
@@ -892,8 +898,12 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }
     final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
     final FeatureSpec spec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+    debugPrint('[FACE_MODEL] feature_spec_loaded_for_landmarks dim=${spec.vectorLength} layout=${spec.layout} landmarks=${spec.landmarkCount} refine=${spec.refineLandmarks} blocks=${spec.xyFlattenDim}+${spec.geometryDim} threshold_mobile=${spec.classifierThresholdMobile}');
     if (!spec.isConsistent) {
-      throw const FormatException('feature spec inconsistent');
+      throw FormatException(
+        'feature spec mobile contract mismatch: dim=${spec.vectorLength} layout=${spec.layout} '
+        'landmarks=${spec.landmarkCount} refine=${spec.refineLandmarks} blocks=${spec.xyFlattenDim}+${spec.geometryDim}',
+      );
     }
     _cachedSpec = spec;
     return spec;

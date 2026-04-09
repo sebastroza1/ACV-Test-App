@@ -38,7 +38,7 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
         label: FacePredictionLabel.normal,
         confidence: 0.86,
         droopScore: 0.22,
-        thresholdUsed: 0.37,
+        thresholdUsed: 0.5,
       ),
     );
   }
@@ -70,9 +70,9 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     }
 
     if (!spec.isConsistent) {
-      debugPrint('[FACE_ERROR] inconsistent_feature_spec vector=${spec.vectorLength} mean=${spec.mean.length} std=${spec.std.length}');
+      debugPrint('[FACE_ERROR] feature_spec_mobile_contract_mismatch dim=${spec.vectorLength} layout=${spec.layout} landmarks=${spec.landmarkCount} refine=${spec.refineLandmarks} blocks=${spec.xyFlattenDim}+${spec.geometryDim}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'feature_spec.json inconsistente', code: 'face_feature_spec_invalid'),
+        AppError(message: 'feature_spec.json no cumple contrato mobile', code: 'face_feature_spec_invalid'),
       );
     }
 
@@ -132,7 +132,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
           '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=pipeline_input_out_of_distribution '
           'rejection_reason=normalized_values_out_of_range normalized_min=${normalizedStats.min} '
           'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
-          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThreshold} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThresholdMobile} '
           'feature_vector_length=${inputVector.length} top_feature_drift=$topDrift',
         );
         debugPrint('[FACE_CAPTURE_ABORT] inference_blocked_invalid_pipeline=true');
@@ -174,7 +174,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
         labels: spec.labels,
-        threshold: spec.classifierThreshold,
+        threshold: spec.classifierThresholdMobile,
       );
 
       _debugLog(
@@ -346,7 +346,12 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return _interpreter!;
     }
 
-    debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath}');
+
+    if (!_config.modelAssetPath.endsWith('palsy_facemesh_mobile.tflite')) {
+      debugPrint('[FACE_ERROR] invalid_model_asset_for_mobile path=${_config.modelAssetPath}');
+      throw const FormatException('Mobile flow requires palsy_facemesh_mobile.tflite');
+    }
+    debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath} required_model=palsy_facemesh_mobile.tflite');
     try {
       _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
       debugPrint('[FACE_MODEL] model_loaded_successfully');
@@ -360,11 +365,11 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
-    debugPrint('[FACE_MODEL] loading_feature_spec path=${_config.featureSpecAssetPath}');
+    debugPrint('[FACE_MODEL] loading_feature_spec path=${_config.featureSpecAssetPath} required_layout=mobile468_936plus65');
     final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
     _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
     debugPrint(
-      '[FACE_MODEL] feature_spec_loaded vector=${_cachedSpec!.vectorLength} threshold=${_cachedSpec!.classifierThreshold.toStringAsFixed(3)} mean=${_cachedSpec!.mean.length} std=${_cachedSpec!.std.length}',
+      '[FACE_MODEL] feature_spec_loaded vector=${_cachedSpec!.vectorLength} layout=${_cachedSpec!.layout} landmarks=${_cachedSpec!.landmarkCount} refine=${_cachedSpec!.refineLandmarks} threshold_mobile=${_cachedSpec!.classifierThresholdMobile.toStringAsFixed(3)} mean=${_cachedSpec!.mean.length} std=${_cachedSpec!.std.length}',
     );
     return _cachedSpec!;
   }

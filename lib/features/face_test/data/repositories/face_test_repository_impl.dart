@@ -247,10 +247,11 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     final double avgScore = valid.isEmpty
         ? 0
         : valid.map((FaceImageAnalysis e) => e.droopScore).reduce((double a, double b) => a + b) / valid.length;
+    final double mobileThreshold = _resolveMobileThreshold(valid);
 
     final FacePredictionLabel label = valid.isEmpty
         ? FacePredictionLabel.inconclusive
-        : avgScore >= config.classifierThreshold
+        : avgScore >= mobileThreshold
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
 
@@ -275,7 +276,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       averageDroopScore: avgScore,
       finalSeriesLabel: label,
       facialDroopDetected: label == FacePredictionLabel.palsy,
-      severity: _severityFromScore(avgScore),
+      severity: _severityFromScore(avgScore, thresholdOverride: mobileThreshold),
     );
   }
 
@@ -297,9 +298,13 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         : valid.map((FaceSeriesAnalysis e) => e.averageConfidence).reduce((double a, double b) => a + b) /
             valid.length;
 
+    final double mobileThreshold = _resolveMobileThreshold(
+      valid.expand((FaceSeriesAnalysis s) => s.individualResults).where((FaceImageAnalysis i) => i.predictedLabel != FacePredictionLabel.inconclusive).toList(),
+    );
+
     final FacePredictionLabel finalLabel = valid.isEmpty
         ? FacePredictionLabel.inconclusive
-        : globalScore >= config.classifierThreshold
+        : globalScore >= mobileThreshold
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
 
@@ -307,7 +312,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       (FaceSeriesAnalysis a, FaceSeriesAnalysis b) => a.averageDroopScore >= b.averageDroopScore ? a : b,
     );
 
-    final FaceRiskSeverity severity = _severityFromScore(globalScore);
+    final FaceRiskSeverity severity = _severityFromScore(globalScore, thresholdOverride: mobileThreshold);
     final bool droopDetected = finalLabel == FacePredictionLabel.palsy;
 
     debugPrint('[FACE_ANALYSIS] final_summary global=${globalScore.toStringAsFixed(4)} label=${finalLabel.name}');
@@ -356,14 +361,26 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     );
   }
 
-  FaceRiskSeverity _severityFromScore(double score) {
+
+
+  double _resolveMobileThreshold(List<FaceImageAnalysis> analyses) {
+    if (analyses.isEmpty) {
+      return config.classifierThreshold;
+    }
+    final double sum = analyses.map((FaceImageAnalysis e) => e.thresholdUsed).reduce((double a, double b) => a + b);
+    final double threshold = sum / analyses.length;
+    debugPrint('[FACE_ANALYSIS] runtime_mobile_threshold=${threshold.toStringAsFixed(4)} source=prediction');
+    return threshold;
+  }
+  FaceRiskSeverity _severityFromScore(double score, {double? thresholdOverride}) {
+    final double threshold = thresholdOverride ?? config.classifierThreshold;
     if (score >= 0.70) {
       return FaceRiskSeverity.high;
     }
     if (score >= 0.55) {
       return FaceRiskSeverity.moderate;
     }
-    if (score >= config.classifierThreshold) {
+    if (score >= threshold) {
       return FaceRiskSeverity.mild;
     }
     return FaceRiskSeverity.none;

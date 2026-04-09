@@ -77,6 +77,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
+            modelStatusMessage: 'face_model_status_loading',
           ),
         );
       },
@@ -100,6 +101,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
+        modelStatusMessage: state.modelStatusMessage,
       ),
     );
   }
@@ -120,6 +122,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: current.finalResult,
         latestSeries: current.latestSeries,
         captureProgress: event.progress,
+        modelStatusMessage: current.modelStatusMessage,
       ),
     );
   }
@@ -142,6 +145,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
+        modelStatusMessage: state.modelStatusMessage,
       ));
       return;
     }
@@ -163,6 +167,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           finalResult: state.finalResult,
           latestSeries: state.latestSeries,
           captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
+          modelStatusMessage: state.modelStatusMessage,
         ),
       );
 
@@ -205,6 +210,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               cameraController: _cameraDataSource.cameraListenable.value,
               detectionStatus: state.detectionStatus,
               captureProgress: state.captureProgress,
+              modelStatusMessage: 'face_model_status_loaded',
             ),
           );
           debugPrint(
@@ -233,6 +239,9 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
+              modelStatusMessage: error.code == 'face_tflite_not_loaded' || error.code == 'face_feature_spec_invalid'
+                  ? 'face_model_status_error'
+                  : state.modelStatusMessage,
             ),
           );
           debugPrint('[FACE_CAPTURE_ABORT] capture_error_recovered_to_camera_ready gesture=${type.name}');
@@ -269,7 +278,6 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
 
   bool _isTechnicalPipelineError(String code) {
     const Set<String> technicalCodes = <String>{
-      'face_pipeline_mismatch',
       'face_invalid_vector',
       'face_invalid_input_dim',
       'face_invalid_normalized_values',
