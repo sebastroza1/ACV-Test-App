@@ -379,7 +379,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         }
       }
 
-      if (!secondPass.landmarksAvailable || secondPass.points == null) {
+      if (!secondPass.landmarksAvailable || secondPass.points == null || secondPass.landmarkCount == 0) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_second_pass');
         await _exportRejectedFrameDebug(rejectionReason: 'landmarks_missing_second_pass');
         return Failure<_PipelineArtifacts>(
