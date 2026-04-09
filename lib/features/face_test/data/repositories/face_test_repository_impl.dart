@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
@@ -37,6 +38,16 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     try {
       debugPrint('[FACE_CAMERA] initializing_face_camera');
       await cameraDataSource.initializeFrontCamera();
+      debugPrint('[FACE_RUNTIME] spec_load_attempt path=${config.featureSpecAssetPath}');
+      try {
+        await rootBundle.loadString(config.featureSpecAssetPath);
+        debugPrint('[FACE_RUNTIME] spec_loaded path=${config.featureSpecAssetPath}');
+      } catch (error) {
+        debugPrint('[FACE_RUNTIME] spec_load_failed error=$error');
+        return const Failure<void>(
+          AppError(message: 'No se pudo cargar artifacts/feature_spec.json', code: 'face_feature_spec_invalid'),
+        );
+      }
       return const Success<void>(null);
     } catch (error) {
       debugPrint('[FACE_ERROR][FACE_CAMERA] initialize_failed error=$error');
