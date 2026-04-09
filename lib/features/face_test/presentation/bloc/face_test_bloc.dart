@@ -83,6 +83,21 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       },
       failure: (error) async {
         debugPrint('[FACE_ERROR][FACE_UI] initialize_failed code=${error.code} message=${error.message}');
+        if (error.code == 'face_tflite_not_loaded' ||
+            error.code == 'face_feature_spec_invalid' ||
+            error.code == 'face_spec_missing') {
+          emit(
+            FaceCameraReady(
+              cameraController: _cameraDataSource.cameraListenable.value,
+              detectionStatus: const FaceDetectionStatus(faceDetected: false, withinGuide: false),
+              completedSeries: state.completedSeries,
+              finalResult: state.finalResult,
+              latestSeries: state.latestSeries,
+              captureProgress: state.captureProgress,
+              modelStatusMessage: 'face_model_status_error',
+            ),
+          );
+        }
         emit(FaceError(error.message));
       },
     );
