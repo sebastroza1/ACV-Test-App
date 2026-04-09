@@ -53,14 +53,21 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   bool _captureInProgress = false;
   FaceGestureType? _activeCaptureGesture;
   static const String _genericCaptureErrorMessage = 'No se pudo analizar esta captura. Intenta nuevamente.';
+  static const String _modelStatusLoading = 'face_model_status_loading';
+  static const String _modelStatusLoaded = 'face_model_status_loaded';
+  static const String _modelStatusError = 'face_model_status_error';
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     debugPrint('[FACE_UI] initialize_face_test');
+    _logModelStatusTransition(from: state.modelStatusMessage, to: _modelStatusLoading);
     emit(const FaceLoading());
     final AppResult<void> init = await _startFaceCameraUseCase();
     await init.when(
       success: (_) async {
         debugPrint('[FACE_UI] camera_initialized_and_listeners_started');
+        _logModelStatusTransition(from: _modelStatusLoading, to: _modelStatusLoaded);
+        debugPrint('[FACE_UI] face_init_success');
+        debugPrint('[FACE_UI] model_status_ui_value=$_modelStatusLoaded');
         _previewSub?.cancel();
         _previewSub = _detectFaceInPreviewUseCase().listen(
           (FaceDetectionStatus detection) => add(FaceDetectedInPreviewChanged(detection)),
@@ -77,15 +84,18 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
-            modelStatusMessage: 'face_model_status_loaded',
+            modelStatusMessage: _modelStatusLoaded,
           ),
         );
       },
       failure: (error) async {
+        debugPrint('[FACE_UI] face_init_failure');
         debugPrint('[FACE_ERROR][FACE_UI] initialize_failed code=${error.code} message=${error.message}');
         if (error.code == 'face_tflite_not_loaded' ||
             error.code == 'face_feature_spec_invalid' ||
             error.code == 'face_spec_missing') {
+          _logModelStatusTransition(from: _modelStatusLoading, to: _modelStatusError);
+          debugPrint('[FACE_UI] model_status_ui_value=$_modelStatusError');
           emit(
             FaceCameraReady(
               cameraController: _cameraDataSource.cameraListenable.value,
@@ -94,10 +104,11 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
-              modelStatusMessage: 'face_model_status_error',
+              modelStatusMessage: _modelStatusError,
             ),
           );
         }
+        debugPrint('[FACE_UI] ui_error_message=${error.message}');
         emit(FaceError(error.message));
       },
     );
@@ -225,7 +236,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               cameraController: _cameraDataSource.cameraListenable.value,
               detectionStatus: state.detectionStatus,
               captureProgress: state.captureProgress,
-              modelStatusMessage: 'face_model_status_loaded',
+              modelStatusMessage: _modelStatusLoaded,
             ),
           );
           debugPrint(
@@ -233,6 +244,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           );
         },
         failure: (error) async {
+          final String previousModelStatus = state.modelStatusMessage;
           final _FaceUiErrorDecision decision = _resolveFaceUiError(
             error: error,
           );
@@ -242,10 +254,18 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             'ui_visible=${decision.showToUser} ui_message=${decision.userMessage ?? 'none'}',
           );
           if (decision.showToUser && decision.userMessage != null) {
+            debugPrint('[FACE_UI] ui_error_message=${decision.userMessage}');
             emit(FaceError(decision.userMessage!));
           } else {
             debugPrint('[FACE_PIPELINE_DEBUG] technical_error_suppressed_from_ui code=${error.code}');
           }
+          final String nextModelStatus = error.code == 'face_tflite_not_loaded' ||
+                  error.code == 'face_feature_spec_invalid' ||
+                  error.code == 'face_spec_missing'
+              ? _modelStatusError
+              : previousModelStatus;
+          _logModelStatusTransition(from: previousModelStatus, to: nextModelStatus);
+          debugPrint('[FACE_UI] model_status_ui_value=$nextModelStatus');
           emit(
             FaceCameraReady(
               cameraController: _cameraDataSource.cameraListenable.value,
@@ -254,11 +274,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
-              modelStatusMessage: error.code == 'face_tflite_not_loaded' ||
-                      error.code == 'face_feature_spec_invalid' ||
-                      error.code == 'face_spec_missing'
-                  ? 'face_model_status_error'
-                  : state.modelStatusMessage,
+              modelStatusMessage: nextModelStatus,
             ),
           );
           debugPrint('[FACE_CAPTURE_ABORT] capture_error_recovered_to_camera_ready gesture=${type.name}');
@@ -307,6 +323,10 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
       'face_inference_failed',
     };
     return technicalCodes.contains(code);
+  }
+
+  void _logModelStatusTransition({required String from, required String to}) {
+    debugPrint('[FACE_UI] model_status_transition from=$from to=$to');
   }
 }
 
