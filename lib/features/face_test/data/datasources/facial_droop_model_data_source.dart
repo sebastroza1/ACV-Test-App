@@ -350,9 +350,12 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     }
 
 
-    if (!_config.modelAssetPath.endsWith('palsy_facemesh_mobile.tflite')) {
+    final bool isSupportedMobileModel =
+        _config.modelAssetPath.endsWith('palsy_facemesh_mobile.tflite') ||
+        _config.modelAssetPath.endsWith('palsy_facemesh_mlp.tflite');
+    if (!isSupportedMobileModel) {
       debugPrint('[FACE_ERROR] invalid_model_asset_for_mobile path=${_config.modelAssetPath}');
-      throw const FormatException('Mobile flow requires palsy_facemesh_mobile.tflite');
+      throw const FormatException('Mobile flow requires palsy_facemesh_mlp.tflite');
     }
     debugPrint('[FACE_RUNTIME] model_load_attempt path=${_config.modelAssetPath}');
     try {

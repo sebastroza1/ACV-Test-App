@@ -58,7 +58,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       } catch (error) {
         debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
         return const Failure<void>(
-          AppError(message: 'No se pudo cargar artifacts/palsy_facemesh_mobile.tflite', code: 'face_tflite_not_loaded'),
+          AppError(message: 'No se pudo cargar ${config.modelAssetPath}', code: 'face_tflite_not_loaded'),
         );
       }
 
