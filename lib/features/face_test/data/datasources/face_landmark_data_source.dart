@@ -345,11 +345,13 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       debugPrint('[FACE_RUNTIME] expected_landmarks=$expectedLandmarkCountBySpec actual_landmarks=${secondPass.landmarkCount}');
 
       if (!secondPass.landmarksAvailable || secondPass.points == null || secondPass.landmarkCount == 0) {
+        _debugLog('[FACE_FRAME_DIAG] fallback_attempt=expanded_crop');
         _debugLog('[FACE_FRAME_DIAG] second_pass_retry=expanded_crop');
+        final double expandedMarginRatio = (cropMeta.touchesCriticalEdge ? 0.30 : 0.20) * 1.30;
         final _CropWithMeta expandedCrop = _cropByLandmarkBoxWithMargin(
           clahe,
           firstPass.points!,
-          marginRatio: cropMeta.touchesCriticalEdge ? 0.40 : 0.34,
+          marginRatio: expandedMarginRatio,
         );
         if (expandedCrop.image != null) {
           final _ResizeWithPaddingResult expandedResize = _resizeWithPadding(expandedCrop.image!, _trainingImageSize);
@@ -358,6 +360,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           if (expandedPass.landmarksAvailable && expandedPass.points != null && expandedPass.landmarkCount > 0) {
             secondPass = expandedPass;
           } else {
+            _debugLog('[FACE_FRAME_DIAG] fallback_attempt=full_frame_resize');
             _debugLog('[FACE_FRAME_DIAG] second_pass_retry=full_frame_resize');
             final _ResizeWithPaddingResult fullFrameResize = _resizeWithPadding(clahe, _trainingImageSize);
             final _SecondPassResult fullFramePass = await _secondPassLandmarks(fullFrameResize.image);
@@ -368,6 +371,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             }
           }
         } else {
+          _debugLog('[FACE_FRAME_DIAG] fallback_attempt=full_frame_resize');
           _debugLog('[FACE_FRAME_DIAG] second_pass_retry=full_frame_resize');
           final _ResizeWithPaddingResult fullFrameResize = _resizeWithPadding(clahe, _trainingImageSize);
           final _SecondPassResult fullFramePass = await _secondPassLandmarks(fullFrameResize.image);
