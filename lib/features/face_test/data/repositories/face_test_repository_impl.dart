@@ -57,7 +57,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         debugPrint('[FACE_RUNTIME] model_asset_loaded path=${config.modelAssetPath}');
       } catch (error) {
         debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
-        return const Failure<void>(
+        return Failure<void>(
           AppError(message: 'No se pudo cargar ${config.modelAssetPath}', code: 'face_tflite_not_loaded'),
         );
       }
