@@ -36,6 +36,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     on<CaptureNeutralSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.neutral));
     on<CaptureSmileSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.smile));
     on<CaptureAngrySeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.angry));
+    on<CaptureCurrentStepRequested>(_onCaptureCurrentStepRequested);
     on<FaceCaptureProgressChanged>(_onCaptureProgressChanged);
     on<ResetFaceTest>((event, emit) {
       _currentModelStatus = _modelStatusLoading;
@@ -60,6 +61,18 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   static const String _modelStatusLoaded = 'face_model_status_loaded';
   static const String _modelStatusError = 'face_model_status_error';
   String _currentModelStatus = _modelStatusLoading;
+
+  Future<void> _onCaptureCurrentStepRequested(
+    CaptureCurrentStepRequested event,
+    Emitter<FaceTestState> emit,
+  ) async {
+    final FaceGestureType? gesture = _gestureForStep(state.currentStep);
+    if (gesture == null) {
+      debugPrint('[FACE_UI] capture_request_ignored reason=flow_done');
+      return;
+    }
+    await _captureSeries(emit, gesture);
+  }
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     debugPrint('[FACE_UI] initialize_face_test');
@@ -89,6 +102,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
             modelStatusMessage: _currentModelStatus,
+            currentStep: FaceStep.neutral,
           ),
         );
       },
@@ -109,6 +123,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
               modelStatusMessage: _currentModelStatus,
+              currentStep: FaceStep.neutral,
             ),
           );
         }
@@ -132,6 +147,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
         modelStatusMessage: _currentModelStatus,
+        currentStep: state.currentStep,
       ),
     );
   }
@@ -153,6 +169,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         latestSeries: current.latestSeries,
         captureProgress: event.progress,
         modelStatusMessage: _currentModelStatus,
+        currentStep: current.currentStep,
       ),
     );
   }
@@ -176,6 +193,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
         modelStatusMessage: _currentModelStatus,
+        currentStep: state.currentStep,
       ));
       return;
     }
@@ -198,8 +216,10 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           latestSeries: state.latestSeries,
           captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
           modelStatusMessage: _currentModelStatus,
+          currentStep: state.currentStep,
         ),
       );
+      debugPrint('[FACE_UI] capture_started step=${state.currentStep.name} gesture=${type.name}');
 
       final FaceCaptureRequest activeRequest = FaceCaptureRequest(
         gestureType: type,
@@ -232,6 +252,20 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             );
           }
 
+          final double score = (series.averageDroopScore * 100);
+          debugPrint('[FACE_UI] score_obtained step=${state.currentStep.name} gesture=${type.name} score=${score.toStringAsFixed(2)}');
+          final double runningAverage = updated.values.fold<double>(
+                0,
+                (double acc, FaceSeriesAnalysis item) => acc + item.averageDroopScore,
+              ) /
+              updated.length;
+          debugPrint('[FACE_UI] average_updated samples=${updated.length} average=${(runningAverage * 100).toStringAsFixed(2)}');
+          final FaceStep previousStep = state.currentStep;
+          final FaceStep nextStep = _nextStep(previousStep);
+          if (previousStep != nextStep) {
+            debugPrint('[FACE_UI] face_step_changed from=${previousStep.name} to=${nextStep.name}');
+          }
+
           emit(
             FaceSeriesCompleted(
               completedSeries: updated,
@@ -241,8 +275,10 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               detectionStatus: state.detectionStatus,
               captureProgress: state.captureProgress,
               modelStatusMessage: _currentModelStatus,
+              currentStep: nextStep,
             ),
           );
+          debugPrint('[FACE_UI] capture_completed step=${previousStep.name} gesture=${type.name}');
           debugPrint(
             '[FACE_UI] capture_finished_success gesture=${type.name} valid=${series.validAnalyses}/${series.totalImages}',
           );
@@ -279,6 +315,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
               modelStatusMessage: _currentModelStatus,
+              currentStep: state.currentStep,
             ),
           );
           debugPrint('[FACE_CAPTURE_ABORT] capture_error_recovered_to_camera_ready gesture=${type.name}');
@@ -339,6 +376,24 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     }
     _logModelStatusTransition(from: _currentModelStatus, to: next);
     _currentModelStatus = next;
+  }
+
+  FaceStep _nextStep(FaceStep current) {
+    return switch (current) {
+      FaceStep.neutral => FaceStep.smile,
+      FaceStep.smile => FaceStep.angry,
+      FaceStep.angry => FaceStep.done,
+      FaceStep.done => FaceStep.done,
+    };
+  }
+
+  FaceGestureType? _gestureForStep(FaceStep step) {
+    return switch (step) {
+      FaceStep.neutral => FaceGestureType.neutral,
+      FaceStep.smile => FaceGestureType.smile,
+      FaceStep.angry => FaceGestureType.angry,
+      FaceStep.done => null,
+    };
   }
 }
 
