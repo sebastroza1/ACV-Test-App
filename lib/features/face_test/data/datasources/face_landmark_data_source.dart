@@ -331,6 +331,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       _debugLog('[FACE_DIAG] actual_landmark_count=${secondPass.landmarkCount}');
       const int expectedLandmarkCountBySpec = 468;
       _debugLog('[FACE_DIAG] expected_landmark_count_by_spec=$expectedLandmarkCountBySpec');
+      debugPrint('[FACE_RUNTIME] expected_landmarks=$expectedLandmarkCountBySpec actual_landmarks=${secondPass.landmarkCount}');
 
       if (!secondPass.landmarksAvailable || secondPass.points == null) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_second_pass');
@@ -372,6 +373,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final List<double> vector = built.vector;
       _debugLog('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
       _debugLog('[FACE_FRAME_DIAG] feature_vector_length=${vector.length}');
+      debugPrint('[FACE_RUNTIME] expected_feature_dim=${spec.vectorLength} actual_feature_dim=${vector.length}');
 
       if (vector.length != 1001 || vector.length != spec.vectorLength) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=feature_vector_length_mismatch');
@@ -898,7 +900,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     }
     final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
     final FeatureSpec spec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
-    debugPrint('[FACE_MODEL] feature_spec_loaded_for_landmarks dim=${spec.vectorLength} layout=${spec.layout} landmarks=${spec.landmarkCount} refine=${spec.refineLandmarks} blocks=${spec.xyFlattenDim}+${spec.geometryDim} threshold_mobile=${spec.classifierThresholdMobile}');
+    debugPrint('[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${spec.landmarkCount} expected_feature_dim=${spec.vectorLength} threshold_mobile=${spec.classifierThresholdMobile} layout=${spec.layout}');
     if (!spec.isConsistent) {
       throw FormatException(
         'feature spec mobile contract mismatch: dim=${spec.vectorLength} layout=${spec.layout} '

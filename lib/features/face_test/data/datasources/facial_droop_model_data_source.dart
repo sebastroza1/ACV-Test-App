@@ -76,6 +76,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       );
     }
 
+    debugPrint('[FACE_RUNTIME] expected_feature_dim=${spec.vectorLength} actual_feature_dim=${inputVector.length} threshold_mobile=${spec.classifierThresholdMobile}');
     if (inputVector.length != spec.vectorLength) {
       debugPrint('[FACE_ERROR] invalid_feature_vector got=${inputVector.length} expected=${spec.vectorLength}');
       return const Failure<FacialDroopPrediction>(
@@ -170,6 +171,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
       _debugLog('[FACE_FRAME_DIAG] raw_output_tensor=$rawOutput');
+      final double rawScore = rawOutput.isEmpty ? double.nan : rawOutput.first;
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
@@ -183,6 +185,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       _debugLog('[FACE_FRAME_DIAG] threshold_used=${parsed.thresholdUsed}');
       _debugLog('[FACE_FRAME_DIAG] final_score=${parsed.droopScore}');
       _debugLog('[FACE_FRAME_DIAG] final_label=${parsed.label.name}');
+      debugPrint('[FACE_RUNTIME] raw_score=$rawScore final_score=${parsed.droopScore} final_label=${parsed.label.name} threshold_mobile=${parsed.thresholdUsed}');
 
       await _exportDebugFeatures(
         featuresRaw: inputVector,
@@ -354,7 +357,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath} required_model=palsy_facemesh_mobile.tflite');
     try {
       _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
-      debugPrint('[FACE_MODEL] model_loaded_successfully');
+      debugPrint('[FACE_RUNTIME] model_asset_loaded=${_config.modelAssetPath}');
       return _interpreter!;
     } on ArgumentError {
       throw FlutterError('TFLite model not found');
@@ -369,7 +372,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
     _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
     debugPrint(
-      '[FACE_MODEL] feature_spec_loaded vector=${_cachedSpec!.vectorLength} layout=${_cachedSpec!.layout} landmarks=${_cachedSpec!.landmarkCount} refine=${_cachedSpec!.refineLandmarks} threshold_mobile=${_cachedSpec!.classifierThresholdMobile.toStringAsFixed(3)} mean=${_cachedSpec!.mean.length} std=${_cachedSpec!.std.length}',
+      '[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${_cachedSpec!.landmarkCount} expected_feature_dim=${_cachedSpec!.vectorLength} threshold_mobile=${_cachedSpec!.classifierThresholdMobile.toStringAsFixed(3)} layout=${_cachedSpec!.layout}',
     );
     return _cachedSpec!;
   }
