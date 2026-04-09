@@ -286,7 +286,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         );
       }
 
-      final _CropWithMeta cropMeta = _cropByLandmarkBoxWithMargin(clahe, firstPass.points!, marginRatio: 0.20);
+      _CropWithMeta cropMeta = _cropByLandmarkBoxWithMargin(clahe, firstPass.points!, marginRatio: 0.20);
       if (cropMeta.image == null) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=invalid_crop_box');
         await _exportRejectedFrameDebug(rejectionReason: 'invalid_crop_box');
@@ -296,6 +296,16 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
             code: 'face_pipeline_mismatch',
           ),
         );
+      }
+      if (cropMeta.touchesCriticalEdge) {
+        final _CropWithMeta relaxedCrop = _cropByLandmarkBoxWithMargin(
+          clahe,
+          firstPass.points!,
+          marginRatio: 0.30,
+        );
+        if (relaxedCrop.image != null) {
+          cropMeta = relaxedCrop;
+        }
       }
 
       _debugLog(
@@ -326,12 +336,48 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         resized: resized,
       );
 
-      final _SecondPassResult secondPass = await _secondPassLandmarks(resized);
+      _SecondPassResult secondPass = await _secondPassLandmarks(resized);
+      String finalLandmarkSource = 'second_pass_crop';
       _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${secondPass.landmarkCount}');
       _debugLog('[FACE_DIAG] actual_landmark_count=${secondPass.landmarkCount}');
       const int expectedLandmarkCountBySpec = 468;
       _debugLog('[FACE_DIAG] expected_landmark_count_by_spec=$expectedLandmarkCountBySpec');
       debugPrint('[FACE_RUNTIME] expected_landmarks=$expectedLandmarkCountBySpec actual_landmarks=${secondPass.landmarkCount}');
+
+      if (!secondPass.landmarksAvailable || secondPass.points == null || secondPass.landmarkCount == 0) {
+        _debugLog('[FACE_FRAME_DIAG] second_pass_retry=expanded_crop');
+        final _CropWithMeta expandedCrop = _cropByLandmarkBoxWithMargin(
+          clahe,
+          firstPass.points!,
+          marginRatio: cropMeta.touchesCriticalEdge ? 0.40 : 0.34,
+        );
+        if (expandedCrop.image != null) {
+          final _ResizeWithPaddingResult expandedResize = _resizeWithPadding(expandedCrop.image!, _trainingImageSize);
+          final _SecondPassResult expandedPass = await _secondPassLandmarks(expandedResize.image);
+          _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${expandedPass.landmarkCount}');
+          if (expandedPass.landmarksAvailable && expandedPass.points != null && expandedPass.landmarkCount > 0) {
+            secondPass = expandedPass;
+          } else {
+            _debugLog('[FACE_FRAME_DIAG] second_pass_retry=full_frame_resize');
+            final _ResizeWithPaddingResult fullFrameResize = _resizeWithPadding(clahe, _trainingImageSize);
+            final _SecondPassResult fullFramePass = await _secondPassLandmarks(fullFrameResize.image);
+            _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${fullFramePass.landmarkCount}');
+            secondPass = fullFramePass;
+            if (fullFramePass.landmarksAvailable && fullFramePass.points != null && fullFramePass.landmarkCount > 0) {
+              finalLandmarkSource = 'full_frame_fallback';
+            }
+          }
+        } else {
+          _debugLog('[FACE_FRAME_DIAG] second_pass_retry=full_frame_resize');
+          final _ResizeWithPaddingResult fullFrameResize = _resizeWithPadding(clahe, _trainingImageSize);
+          final _SecondPassResult fullFramePass = await _secondPassLandmarks(fullFrameResize.image);
+          _debugLog('[FACE_FRAME_DIAG] second_pass_landmarks_count=${fullFramePass.landmarkCount}');
+          secondPass = fullFramePass;
+          if (fullFramePass.landmarksAvailable && fullFramePass.points != null && fullFramePass.landmarkCount > 0) {
+            finalLandmarkSource = 'full_frame_fallback';
+          }
+        }
+      }
 
       if (!secondPass.landmarksAvailable || secondPass.points == null) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=landmarks_missing_second_pass');
@@ -343,6 +389,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           ),
         );
       }
+      _debugLog('[FACE_FRAME_DIAG] final_landmark_source=$finalLandmarkSource');
 
       if (secondPass.landmarkCount != expectedLandmarkCountBySpec) {
         const String mismatchReason = 'landmark_count_mismatch_runtime_vs_spec';

@@ -181,7 +181,12 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                 analysisErrors++;
                 if (error.code == 'face_pipeline_mismatch') {
                   pipelineMismatchErrors++;
-                  fatalPipelineMismatch = true;
+                  final bool isFirstAnalyzedFrame = analyzedCount == 0 && validItems.isEmpty;
+                  if (!isFirstAnalyzedFrame) {
+                    fatalPipelineMismatch = true;
+                  } else {
+                    debugPrint('[FACE_DIAG] face_pipeline_mismatch_first_frame_deferred=true');
+                  }
                 }
                 analyzedCount++;
                 debugPrint('[FACE_ERROR][FACE_MODEL] inference_failed index=$capturedCount code=${error.code}');
@@ -201,7 +206,12 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
             analysisErrors++;
             if (error.code == 'face_pipeline_mismatch') {
               pipelineMismatchErrors++;
-              fatalPipelineMismatch = true;
+              final bool isFirstAnalyzedFrame = analyzedCount == 0 && validItems.isEmpty;
+              if (!isFirstAnalyzedFrame) {
+                fatalPipelineMismatch = true;
+              } else {
+                debugPrint('[FACE_DIAG] face_pipeline_mismatch_first_frame_deferred=true');
+              }
             }
             analyzedCount++;
             debugPrint('[FACE_ERROR][FACE_ANALYSIS] landmark_pipeline_failed index=$capturedCount code=${error.code}');
