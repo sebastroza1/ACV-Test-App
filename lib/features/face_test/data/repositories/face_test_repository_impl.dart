@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
@@ -37,6 +39,29 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     try {
       debugPrint('[FACE_CAMERA] initializing_face_camera');
       await cameraDataSource.initializeFrontCamera();
+      debugPrint('[FACE_RUNTIME] spec_load_attempt path=${config.featureSpecAssetPath}');
+      try {
+        await rootBundle.loadString(config.featureSpecAssetPath);
+        debugPrint('[FACE_RUNTIME] spec_loaded path=${config.featureSpecAssetPath}');
+      } catch (error) {
+        debugPrint('[FACE_RUNTIME] spec_load_failed error=$error');
+        return const Failure<void>(
+          AppError(message: 'No se pudo cargar artifacts/feature_spec.json', code: 'face_feature_spec_invalid'),
+        );
+      }
+
+      debugPrint('[FACE_RUNTIME] model_load_attempt path=${config.modelAssetPath}');
+      try {
+        final Interpreter warmupInterpreter = await Interpreter.fromAsset(config.modelAssetPath);
+        warmupInterpreter.close();
+        debugPrint('[FACE_RUNTIME] model_asset_loaded path=${config.modelAssetPath}');
+      } catch (error) {
+        debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
+        return const Failure<void>(
+          AppError(message: 'No se pudo cargar artifacts/palsy_facemesh_mobile.tflite', code: 'face_tflite_not_loaded'),
+        );
+      }
+
       return const Success<void>(null);
     } catch (error) {
       debugPrint('[FACE_ERROR][FACE_CAMERA] initialize_failed error=$error');
@@ -247,10 +272,11 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     final double avgScore = valid.isEmpty
         ? 0
         : valid.map((FaceImageAnalysis e) => e.droopScore).reduce((double a, double b) => a + b) / valid.length;
+    final double mobileThreshold = _resolveMobileThreshold(valid);
 
     final FacePredictionLabel label = valid.isEmpty
         ? FacePredictionLabel.inconclusive
-        : avgScore >= config.classifierThreshold
+        : avgScore >= mobileThreshold
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
 
@@ -275,7 +301,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       averageDroopScore: avgScore,
       finalSeriesLabel: label,
       facialDroopDetected: label == FacePredictionLabel.palsy,
-      severity: _severityFromScore(avgScore),
+      severity: _severityFromScore(avgScore, thresholdOverride: mobileThreshold),
     );
   }
 
@@ -297,9 +323,13 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         : valid.map((FaceSeriesAnalysis e) => e.averageConfidence).reduce((double a, double b) => a + b) /
             valid.length;
 
+    final double mobileThreshold = _resolveMobileThreshold(
+      valid.expand((FaceSeriesAnalysis s) => s.individualResults).where((FaceImageAnalysis i) => i.predictedLabel != FacePredictionLabel.inconclusive).toList(),
+    );
+
     final FacePredictionLabel finalLabel = valid.isEmpty
         ? FacePredictionLabel.inconclusive
-        : globalScore >= config.classifierThreshold
+        : globalScore >= mobileThreshold
             ? FacePredictionLabel.palsy
             : FacePredictionLabel.normal;
 
@@ -307,7 +337,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
       (FaceSeriesAnalysis a, FaceSeriesAnalysis b) => a.averageDroopScore >= b.averageDroopScore ? a : b,
     );
 
-    final FaceRiskSeverity severity = _severityFromScore(globalScore);
+    final FaceRiskSeverity severity = _severityFromScore(globalScore, thresholdOverride: mobileThreshold);
     final bool droopDetected = finalLabel == FacePredictionLabel.palsy;
 
     debugPrint('[FACE_ANALYSIS] final_summary global=${globalScore.toStringAsFixed(4)} label=${finalLabel.name}');
@@ -356,14 +386,26 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     );
   }
 
-  FaceRiskSeverity _severityFromScore(double score) {
+
+
+  double _resolveMobileThreshold(List<FaceImageAnalysis> analyses) {
+    if (analyses.isEmpty) {
+      return config.classifierThreshold;
+    }
+    final double sum = analyses.map((FaceImageAnalysis e) => e.thresholdUsed).reduce((double a, double b) => a + b);
+    final double threshold = sum / analyses.length;
+    debugPrint('[FACE_ANALYSIS] runtime_mobile_threshold=${threshold.toStringAsFixed(4)} source=prediction');
+    return threshold;
+  }
+  FaceRiskSeverity _severityFromScore(double score, {double? thresholdOverride}) {
+    final double threshold = thresholdOverride ?? config.classifierThreshold;
     if (score >= 0.70) {
       return FaceRiskSeverity.high;
     }
     if (score >= 0.55) {
       return FaceRiskSeverity.moderate;
     }
-    if (score >= config.classifierThreshold) {
+    if (score >= threshold) {
       return FaceRiskSeverity.mild;
     }
     return FaceRiskSeverity.none;

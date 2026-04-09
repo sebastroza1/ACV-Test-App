@@ -38,7 +38,7 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
         label: FacePredictionLabel.normal,
         confidence: 0.86,
         droopScore: 0.22,
-        thresholdUsed: 0.37,
+        thresholdUsed: 0.5,
       ),
     );
   }
@@ -70,12 +70,13 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     }
 
     if (!spec.isConsistent) {
-      debugPrint('[FACE_ERROR] inconsistent_feature_spec vector=${spec.vectorLength} mean=${spec.mean.length} std=${spec.std.length}');
+      debugPrint('[FACE_ERROR] feature_spec_mobile_contract_mismatch dim=${spec.vectorLength} layout=${spec.layout} landmarks=${spec.landmarkCount} refine=${spec.refineLandmarks} blocks=${spec.xyFlattenDim}+${spec.geometryDim}');
       return const Failure<FacialDroopPrediction>(
-        AppError(message: 'feature_spec.json inconsistente', code: 'face_feature_spec_invalid'),
+        AppError(message: 'feature_spec.json no cumple contrato mobile', code: 'face_feature_spec_invalid'),
       );
     }
 
+    debugPrint('[FACE_RUNTIME] expected_feature_dim=${spec.vectorLength} actual_feature_dim=${inputVector.length} threshold_mobile=${spec.classifierThresholdMobile}');
     if (inputVector.length != spec.vectorLength) {
       debugPrint('[FACE_ERROR] invalid_feature_vector got=${inputVector.length} expected=${spec.vectorLength}');
       return const Failure<FacialDroopPrediction>(
@@ -132,7 +133,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
           '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=pipeline_input_out_of_distribution '
           'rejection_reason=normalized_values_out_of_range normalized_min=${normalizedStats.min} '
           'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
-          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThreshold} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThresholdMobile} '
           'feature_vector_length=${inputVector.length} top_feature_drift=$topDrift',
         );
         debugPrint('[FACE_CAPTURE_ABORT] inference_blocked_invalid_pipeline=true');
@@ -170,11 +171,12 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
       _debugLog('[FACE_FRAME_DIAG] raw_output_tensor=$rawOutput');
+      final double rawScore = rawOutput.isEmpty ? double.nan : rawOutput.first;
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
         labels: spec.labels,
-        threshold: spec.classifierThreshold,
+        threshold: spec.classifierThresholdMobile,
       );
 
       _debugLog(
@@ -183,6 +185,7 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       _debugLog('[FACE_FRAME_DIAG] threshold_used=${parsed.thresholdUsed}');
       _debugLog('[FACE_FRAME_DIAG] final_score=${parsed.droopScore}');
       _debugLog('[FACE_FRAME_DIAG] final_label=${parsed.label.name}');
+      debugPrint('[FACE_RUNTIME] raw_score=$rawScore final_score=${parsed.droopScore} final_label=${parsed.label.name} threshold_mobile=${parsed.thresholdUsed}');
 
       await _exportDebugFeatures(
         featuresRaw: inputVector,
@@ -346,13 +349,19 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return _interpreter!;
     }
 
-    debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath}');
+
+    if (!_config.modelAssetPath.endsWith('palsy_facemesh_mobile.tflite')) {
+      debugPrint('[FACE_ERROR] invalid_model_asset_for_mobile path=${_config.modelAssetPath}');
+      throw const FormatException('Mobile flow requires palsy_facemesh_mobile.tflite');
+    }
+    debugPrint('[FACE_RUNTIME] model_load_attempt path=${_config.modelAssetPath}');
     try {
       _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
-      debugPrint('[FACE_MODEL] model_loaded_successfully');
+      debugPrint('[FACE_RUNTIME] model_asset_loaded path=${_config.modelAssetPath}');
       return _interpreter!;
-    } on ArgumentError {
-      throw FlutterError('TFLite model not found');
+    } catch (error) {
+      debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
+      throw FlutterError('TFLite model not found at ${_config.modelAssetPath}');
     }
   }
 
@@ -360,14 +369,20 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
-    debugPrint('[FACE_MODEL] loading_feature_spec path=${_config.featureSpecAssetPath}');
-    final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
-    _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
-    debugPrint(
-      '[FACE_MODEL] feature_spec_loaded vector=${_cachedSpec!.vectorLength} threshold=${_cachedSpec!.classifierThreshold.toStringAsFixed(3)} mean=${_cachedSpec!.mean.length} std=${_cachedSpec!.std.length}',
-    );
-    return _cachedSpec!;
+    debugPrint('[FACE_RUNTIME] spec_load_attempt path=${_config.featureSpecAssetPath}');
+    try {
+      final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
+      _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+      debugPrint(
+        '[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${_cachedSpec!.landmarkCount} expected_feature_dim=${_cachedSpec!.vectorLength} threshold_mobile=${_cachedSpec!.classifierThresholdMobile.toStringAsFixed(3)} layout=${_cachedSpec!.layout}',
+      );
+      return _cachedSpec!;
+    } catch (error) {
+      debugPrint('[FACE_RUNTIME] spec_load_failed error=$error');
+      rethrow;
+    }
   }
+
 }
 
 Object _buildOutputContainer(List<int> shape) {

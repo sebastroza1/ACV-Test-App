@@ -127,6 +127,12 @@ class _FaceTestPageState extends State<FaceTestPage> {
                         style: TextStyle(color: Theme.of(context).colorScheme.error),
                       ),
                     ),
+
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.t(state.modelStatusMessage),
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,

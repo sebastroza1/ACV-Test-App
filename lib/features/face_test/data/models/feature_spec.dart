@@ -1,24 +1,22 @@
 class FeatureSpec {
   const FeatureSpec({
     required this.vectorLength,
-    required this.classifierThreshold,
+    required this.classifierThresholdMobile,
     required this.mean,
     required this.std,
     required this.labels,
     required this.imgSize,
-    required this.inferredLayout,
+    required this.layout,
+    required this.landmarkCount,
+    required this.refineLandmarks,
+    required this.xyFlattenDim,
+    required this.geometryDim,
   });
 
   factory FeatureSpec.fromJson(Map<String, dynamic> json) {
-    final int resolvedVectorLength =
-        (json['feature_dim'] ?? json['input_dim'] ?? json['vectorLength'] ?? json['vector_length'] ?? 1404) as int;
-
-    final List<double> meanValues = _parseList(
-      json['mean'] as List<dynamic>? ?? List<dynamic>.filled(resolvedVectorLength, 0),
-    );
-    final List<double> stdValues = _parseList(
-      json['std'] as List<dynamic>? ?? List<dynamic>.filled(resolvedVectorLength, 1),
-    );
+    final int resolvedVectorLength = (json['feature_dim'] ?? json['input_dim'] ?? json['vector_dim'] ?? 0) as int;
+    final List<double> meanValues = _parseList(json['mean'] as List<dynamic>? ?? const <dynamic>[]);
+    final List<double> stdValues = _parseList(json['std'] as List<dynamic>? ?? const <dynamic>[]);
 
     final dynamic rawLabels = json['labels'];
     final List<String> labels = switch (rawLabels) {
@@ -31,22 +29,26 @@ class FeatureSpec {
       _ => const <String>['normal', 'palsy'],
     };
 
-    final num? mobileThreshold = json['classifier_threshold_mobile'] as num?;
-    final num? genericThreshold = json['classifier_threshold'] as num?;
-    final num? camelThreshold = json['classifierThreshold'] as num?;
+    final Map<String, dynamic>? runtimeContract = json['runtime_contract'] as Map<String, dynamic>?;
+    final Map<String, dynamic>? pipeline = json['pipeline'] as Map<String, dynamic>?;
+    final Map<String, dynamic>? featureBlocks = json['feature_blocks'] as Map<String, dynamic>?;
+
+    final int landmarkCount = (runtimeContract?['landmarks'] ?? pipeline?['landmark_count'] ?? 0) as int;
+    final bool refineLandmarks = (runtimeContract?['refine_landmarks'] ?? json['refine_landmarks'] ?? false) as bool;
+    final String layout = (runtimeContract?['layout'] ?? json['feature_layout'] ?? pipeline?['feature_layout'] ?? 'unknown').toString();
 
     return FeatureSpec(
       vectorLength: resolvedVectorLength,
-      classifierThreshold: (mobileThreshold ?? genericThreshold ?? camelThreshold ?? 0.5).toDouble(),
+      classifierThresholdMobile: (json['classifier_threshold_mobile'] as num? ?? double.nan).toDouble(),
       mean: meanValues,
       std: stdValues,
       labels: labels,
       imgSize: (json['img_size'] as num? ?? 256).toInt(),
-      inferredLayout: _inferLayout(
-        vectorLength: resolvedVectorLength,
-        mean: meanValues,
-        std: stdValues,
-      ),
+      layout: layout,
+      landmarkCount: landmarkCount,
+      refineLandmarks: refineLandmarks,
+      xyFlattenDim: (featureBlocks?['xy_flatten'] as num? ?? 0).toInt(),
+      geometryDim: (featureBlocks?['geometry'] as num? ?? 0).toInt(),
     );
   }
 
@@ -55,34 +57,25 @@ class FeatureSpec {
   }
 
   final int vectorLength;
-  final double classifierThreshold;
+  final double classifierThresholdMobile;
   final List<double> mean;
   final List<double> std;
   final List<String> labels;
   final int imgSize;
-  final FeatureLayout inferredLayout;
+  final String layout;
+  final int landmarkCount;
+  final bool refineLandmarks;
+  final int xyFlattenDim;
+  final int geometryDim;
 
-  bool get isConsistent => mean.length == vectorLength && std.length == vectorLength;
-
-  static FeatureLayout _inferLayout({
-    required int vectorLength,
-    required List<double> mean,
-    required List<double> std,
-  }) {
-    if (vectorLength != 1001 || mean.length < 4 || std.length < 4) {
-      return FeatureLayout.unknown;
-    }
-    final bool noseTipAnchoredXY =
-        mean[2].abs() < 1e-9 && mean[3].abs() < 1e-9 && (std[2] - 1.0).abs() < 1e-9 && (std[3] - 1.0).abs() < 1e-9;
-    if (noseTipAnchoredXY) {
-      return FeatureLayout.symmetry478_956plus45;
-    }
-    return FeatureLayout.mobile468_936plus65;
-  }
-}
-
-enum FeatureLayout {
-  symmetry478_956plus45,
-  mobile468_936plus65,
-  unknown,
+  bool get isConsistent =>
+      vectorLength == 1001 &&
+      mean.length == 1001 &&
+      std.length == 1001 &&
+      !classifierThresholdMobile.isNaN &&
+      landmarkCount == 468 &&
+      refineLandmarks == false &&
+      layout == 'mobile468_936plus65' &&
+      xyFlattenDim == 936 &&
+      geometryDim == 65;
 }

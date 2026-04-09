@@ -72,5 +72,8 @@
   "face_feedback_landmarks_failed": "Landmark detection failed in image {index}",
   "face_feedback_analyze_failed": "Error analyzing image {index}",
   "face_feedback_analysis_done": "Analysis completed",
-  "face_feedback_analyzing": "Analyzing image {index} of 10"
+  "face_feedback_analyzing": "Analyzing image {index} of 10",
+  "face_model_status_loading": "Model status: loading mobile contract...",
+  "face_model_status_loaded": "Model status: ready (mobile468_936plus65).",
+  "face_model_status_error": "Model status: mobile pipeline load error."
 }

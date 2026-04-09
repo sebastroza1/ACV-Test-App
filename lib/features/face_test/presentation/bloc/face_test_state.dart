@@ -8,6 +8,7 @@ sealed class FaceTestState extends Equatable {
     this.finalResult,
     this.latestSeries,
     this.captureProgress = const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: ''),
+    this.modelStatusMessage = 'face_model_status_loading',
   });
 
   final CameraController? cameraController;
@@ -16,6 +17,7 @@ sealed class FaceTestState extends Equatable {
   final FaceTestResult? finalResult;
   final FaceSeriesAnalysis? latestSeries;
   final FaceCaptureProgress captureProgress;
+  final String modelStatusMessage;
 
   @override
   List<Object?> get props => <Object?>[
@@ -25,6 +27,7 @@ sealed class FaceTestState extends Equatable {
         finalResult,
         latestSeries,
         captureProgress,
+        modelStatusMessage,
       ];
 }
 
@@ -44,6 +47,7 @@ class FaceCameraReady extends FaceTestState {
     required super.finalResult,
     required super.latestSeries,
     required super.captureProgress,
+    required super.modelStatusMessage,
   });
 }
 
@@ -55,6 +59,7 @@ class FaceWaitingForFace extends FaceTestState {
     required super.finalResult,
     required super.latestSeries,
     required super.captureProgress,
+    required super.modelStatusMessage,
   });
 }
 
@@ -69,6 +74,7 @@ class FaceCapturingSeries extends FaceTestState {
     required super.finalResult,
     required super.latestSeries,
     required super.captureProgress,
+    required super.modelStatusMessage,
   });
 
   final FaceGestureType gestureType;
@@ -86,6 +92,7 @@ class FaceCapturingSeries extends FaceTestState {
         finalResult,
         latestSeries,
         captureProgress,
+        modelStatusMessage,
       ];
 }
 
@@ -97,6 +104,7 @@ class FaceSeriesCompleted extends FaceTestState {
     required super.cameraController,
     required super.detectionStatus,
     required super.captureProgress,
+    required super.modelStatusMessage,
   });
 }
 
