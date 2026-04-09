@@ -57,8 +57,8 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         debugPrint('[FACE_RUNTIME] model_asset_loaded path=${config.modelAssetPath}');
       } catch (error) {
         debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
-        return const Failure<void>(
-          AppError(message: 'No se pudo cargar artifacts/palsy_facemesh_mobile.tflite', code: 'face_tflite_not_loaded'),
+        return Failure<void>(
+          AppError(message: 'No se pudo cargar ${config.modelAssetPath}', code: 'face_tflite_not_loaded'),
         );
       }
 
@@ -80,11 +80,13 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     int noFaceErrors = 0;
     int analysisErrors = 0;
     int pipelineMismatchErrors = 0;
-    bool fatalPipelineMismatch = false;
     int capturedCount = 0;
     int analyzedCount = 0;
 
-    debugPrint('[FACE_ANALYSIS] start_capture_series gesture=${request.gestureType.name} target=${request.imageCount}');
+    debugPrint(
+      '[FACE_ANALYSIS] start_capture_series gesture=${request.gestureType.name} '
+      'target_valid_frames=${request.minValidFrames} image_target=${request.imageCount} max_attempts=${request.maxAttempts}',
+    );
     _progressController.add(
       FaceCaptureProgress(captured: 0, analyzed: 0, target: request.imageCount, message: 'capture_started'),
     );
@@ -92,11 +94,23 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
     while (validItems.length < request.imageCount && attempts < request.maxAttempts) {
       attempts++;
       final int remainingAttempts = request.maxAttempts - attempts + 1;
-      final int possibleValid = validItems.length + remainingAttempts;
-      if (possibleValid < request.minValidFrames) {
-        debugPrint('[FACE_ERROR][FACE_ANALYSIS] abort_reason=insufficient_possible_valid attempts=$attempts valid=${validItems.length} remaining=$remainingAttempts');
+      final int failedFrames = captureErrors + noFaceErrors + analysisErrors;
+      final int remainingPossibleValidFrames = validItems.length + remainingAttempts;
+      debugPrint(
+        '[FACE_ANALYSIS] current_attempt=$attempts '
+        'valid_frames_count=${validItems.length} failed_frames_count=$failedFrames '
+        'remaining_attempts=$remainingAttempts remaining_possible_valid_frames=$remainingPossibleValidFrames',
+      );
+      // Abort only when it is mathematically impossible to reach min valid frames.
+      if (remainingPossibleValidFrames < request.minValidFrames) {
+        debugPrint(
+          '[FACE_ANALYSIS] abort_decision reason=insufficient_possible_valid block_continues=false '
+          'math=valid(${validItems.length})+remaining_attempts($remainingAttempts)='
+          '$remainingPossibleValidFrames < min_valid(${request.minValidFrames})',
+        );
         break;
       }
+      debugPrint('[FACE_ANALYSIS] abort_decision reason=none block_continues=true');
       try {
         final FaceFrame captured = await cameraDataSource.captureStill();
         if (!captured.hasImageData) {
@@ -181,7 +195,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
                 analysisErrors++;
                 if (error.code == 'face_pipeline_mismatch') {
                   pipelineMismatchErrors++;
-                  fatalPipelineMismatch = true;
+                  debugPrint('[FACE_DIAG] frame_marked_invalid reason=face_pipeline_mismatch block_continues=true');
                 }
                 analyzedCount++;
                 debugPrint('[FACE_ERROR][FACE_MODEL] inference_failed index=$capturedCount code=${error.code}');
@@ -201,7 +215,7 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
             analysisErrors++;
             if (error.code == 'face_pipeline_mismatch') {
               pipelineMismatchErrors++;
-              fatalPipelineMismatch = true;
+              debugPrint('[FACE_DIAG] frame_marked_invalid reason=face_pipeline_mismatch block_continues=true');
             }
             analyzedCount++;
             debugPrint('[FACE_ERROR][FACE_ANALYSIS] landmark_pipeline_failed index=$capturedCount code=${error.code}');
@@ -234,11 +248,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         captureErrors++;
       }
 
-      debugPrint('[FACE_ANALYSIS] valid_frames_count=${validItems.length} failed_frames_count=${captureErrors + noFaceErrors + analysisErrors} attempts=$attempts/${request.maxAttempts}');
-      if (fatalPipelineMismatch) {
-        debugPrint('[FACE_DIAG] mismatch_reason_exact=fatal_pipeline_mismatch_abort_capture_block');
-        break;
-      }
+      debugPrint(
+        '[FACE_ANALYSIS] valid_frames_count=${validItems.length} '
+        'failed_frames_count=${captureErrors + noFaceErrors + analysisErrors} attempts=$attempts/${request.maxAttempts}',
+      );
       await Future<void>.delayed(Duration(milliseconds: request.captureIntervalMs));
     }
 
