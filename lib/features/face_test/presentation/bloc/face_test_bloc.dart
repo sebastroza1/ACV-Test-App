@@ -71,7 +71,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         debugPrint('[FACE_UI] camera_initialized_and_listeners_started');
         _setModelStatus(_modelStatusLoaded);
         debugPrint('[FACE_UI] face_init_success');
-        debugPrint('[FACE_UI] model_status_ui_value=$_modelStatusLoaded');
+        debugPrint('[FACE_UI] model_status_ui_value=$_currentModelStatus');
         _previewSub?.cancel();
         _previewSub = _detectFaceInPreviewUseCase().listen(
           (FaceDetectionStatus detection) => add(FaceDetectedInPreviewChanged(detection)),
@@ -99,7 +99,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             error.code == 'face_feature_spec_invalid' ||
             error.code == 'face_spec_missing') {
           _setModelStatus(_modelStatusError);
-          debugPrint('[FACE_UI] model_status_ui_value=$_modelStatusError');
+          debugPrint('[FACE_UI] model_status_ui_value=$_currentModelStatus');
           emit(
             FaceCameraReady(
               cameraController: _cameraDataSource.cameraListenable.value,
@@ -269,7 +269,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               ? _modelStatusError
               : previousModelStatus;
           _setModelStatus(nextModelStatus);
-          debugPrint('[FACE_UI] model_status_ui_value=$nextModelStatus');
+          debugPrint('[FACE_UI] model_status_ui_value=$_currentModelStatus');
           emit(
             FaceCameraReady(
               cameraController: _cameraDataSource.cameraListenable.value,
