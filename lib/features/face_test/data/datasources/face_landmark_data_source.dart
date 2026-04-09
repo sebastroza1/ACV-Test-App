@@ -898,14 +898,16 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
-    final bool specDeclared = await _isAssetDeclared(_config.featureSpecAssetPath);
-    if (!specDeclared) {
-      debugPrint('[FACE_ERROR] feature_spec_asset_not_declared_in_bundle path=${_config.featureSpecAssetPath}');
-      throw FlutterError('Feature spec asset missing in Flutter bundle');
+    debugPrint('[FACE_RUNTIME] spec_load_attempt path=${_config.featureSpecAssetPath}');
+    FeatureSpec spec;
+    try {
+      final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
+      spec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+      debugPrint('[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${spec.landmarkCount} expected_feature_dim=${spec.vectorLength} threshold_mobile=${spec.classifierThresholdMobile} layout=${spec.layout}');
+    } catch (error) {
+      debugPrint('[FACE_RUNTIME] spec_load_failed error=$error');
+      rethrow;
     }
-    final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
-    final FeatureSpec spec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
-    debugPrint('[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${spec.landmarkCount} expected_feature_dim=${spec.vectorLength} threshold_mobile=${spec.classifierThresholdMobile} layout=${spec.layout}');
     if (!spec.isConsistent) {
       throw FormatException(
         'feature spec mobile contract mismatch: dim=${spec.vectorLength} layout=${spec.layout} '
@@ -917,16 +919,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
   }
 
 
-  Future<bool> _isAssetDeclared(String assetPath) async {
-    try {
-      final String manifest = await rootBundle.loadString('AssetManifest.json');
-      final Map<String, dynamic> entries = jsonDecode(manifest) as Map<String, dynamic>;
-      return entries.containsKey(assetPath);
-    } catch (error) {
-      debugPrint('[FACE_ERROR] asset_manifest_read_failed error=$error');
-      return false;
-    }
-  }
+
 
   @override
   Future<void> dispose() async {

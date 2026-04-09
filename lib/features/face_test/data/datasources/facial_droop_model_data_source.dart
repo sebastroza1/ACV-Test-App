@@ -354,18 +354,14 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       debugPrint('[FACE_ERROR] invalid_model_asset_for_mobile path=${_config.modelAssetPath}');
       throw const FormatException('Mobile flow requires palsy_facemesh_mobile.tflite');
     }
-    final bool modelDeclared = await _isAssetDeclared(_config.modelAssetPath);
-    if (!modelDeclared) {
-      debugPrint('[FACE_ERROR] model_asset_not_declared_in_bundle path=${_config.modelAssetPath}');
-      throw FlutterError('Model asset missing in Flutter bundle');
-    }
-    debugPrint('[FACE_MODEL] loading_tflite path=${_config.modelAssetPath} required_model=palsy_facemesh_mobile.tflite');
+    debugPrint('[FACE_RUNTIME] model_load_attempt path=${_config.modelAssetPath}');
     try {
       _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
-      debugPrint('[FACE_RUNTIME] model_asset_loaded=${_config.modelAssetPath}');
+      debugPrint('[FACE_RUNTIME] model_asset_loaded path=${_config.modelAssetPath}');
       return _interpreter!;
-    } on ArgumentError {
-      throw FlutterError('TFLite model not found');
+    } catch (error) {
+      debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
+      throw FlutterError('TFLite model not found at ${_config.modelAssetPath}');
     }
   }
 
@@ -373,28 +369,17 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
     if (_cachedSpec != null) {
       return _cachedSpec!;
     }
-    final bool specDeclared = await _isAssetDeclared(_config.featureSpecAssetPath);
-    if (!specDeclared) {
-      debugPrint('[FACE_ERROR] feature_spec_asset_not_declared_in_bundle path=${_config.featureSpecAssetPath}');
-      throw FlutterError('Feature spec asset missing in Flutter bundle');
-    }
-    debugPrint('[FACE_MODEL] loading_feature_spec path=${_config.featureSpecAssetPath} required_layout=mobile468_936plus65');
-    final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
-    _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
-    debugPrint(
-      '[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${_cachedSpec!.landmarkCount} expected_feature_dim=${_cachedSpec!.vectorLength} threshold_mobile=${_cachedSpec!.classifierThresholdMobile.toStringAsFixed(3)} layout=${_cachedSpec!.layout}',
-    );
-    return _cachedSpec!;
-  }
-
-  Future<bool> _isAssetDeclared(String assetPath) async {
+    debugPrint('[FACE_RUNTIME] spec_load_attempt path=${_config.featureSpecAssetPath}');
     try {
-      final String manifest = await rootBundle.loadString('AssetManifest.json');
-      final Map<String, dynamic> entries = jsonDecode(manifest) as Map<String, dynamic>;
-      return entries.containsKey(assetPath);
+      final String rawSpec = await rootBundle.loadString(_config.featureSpecAssetPath);
+      _cachedSpec = FeatureSpec.fromJson(json.decode(rawSpec) as Map<String, dynamic>);
+      debugPrint(
+        '[FACE_RUNTIME] spec_loaded path=${_config.featureSpecAssetPath} expected_landmarks=${_cachedSpec!.landmarkCount} expected_feature_dim=${_cachedSpec!.vectorLength} threshold_mobile=${_cachedSpec!.classifierThresholdMobile.toStringAsFixed(3)} layout=${_cachedSpec!.layout}',
+      );
+      return _cachedSpec!;
     } catch (error) {
-      debugPrint('[FACE_ERROR] asset_manifest_read_failed error=$error');
-      return false;
+      debugPrint('[FACE_RUNTIME] spec_load_failed error=$error');
+      rethrow;
     }
   }
 

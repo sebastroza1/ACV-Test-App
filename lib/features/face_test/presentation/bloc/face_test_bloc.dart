@@ -239,7 +239,9 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
-              modelStatusMessage: error.code == 'face_tflite_not_loaded' || error.code == 'face_feature_spec_invalid'
+              modelStatusMessage: error.code == 'face_tflite_not_loaded' ||
+                      error.code == 'face_feature_spec_invalid' ||
+                      error.code == 'face_spec_missing'
                   ? 'face_model_status_error'
                   : state.modelStatusMessage,
             ),
