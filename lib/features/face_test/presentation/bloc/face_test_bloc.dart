@@ -77,7 +77,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
-            modelStatusMessage: 'face_model_status_loading',
+            modelStatusMessage: 'face_model_status_loaded',
           ),
         );
       },
