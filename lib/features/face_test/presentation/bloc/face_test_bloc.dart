@@ -37,7 +37,10 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     on<CaptureSmileSeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.smile));
     on<CaptureAngrySeriesRequested>((event, emit) => _captureSeries(emit, FaceGestureType.angry));
     on<FaceCaptureProgressChanged>(_onCaptureProgressChanged);
-    on<ResetFaceTest>((event, emit) => emit(const FaceInitial()));
+    on<ResetFaceTest>((event, emit) {
+      _currentModelStatus = _modelStatusLoading;
+      emit(const FaceInitial());
+    });
   }
 
   final StartFaceCameraUseCase _startFaceCameraUseCase;
@@ -56,16 +59,17 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   static const String _modelStatusLoading = 'face_model_status_loading';
   static const String _modelStatusLoaded = 'face_model_status_loaded';
   static const String _modelStatusError = 'face_model_status_error';
+  String _currentModelStatus = _modelStatusLoading;
 
   Future<void> _onInitialize(InitializeFaceTest event, Emitter<FaceTestState> emit) async {
     debugPrint('[FACE_UI] initialize_face_test');
-    _logModelStatusTransition(from: state.modelStatusMessage, to: _modelStatusLoading);
+    _setModelStatus(_modelStatusLoading);
     emit(const FaceLoading());
     final AppResult<void> init = await _startFaceCameraUseCase();
     await init.when(
       success: (_) async {
         debugPrint('[FACE_UI] camera_initialized_and_listeners_started');
-        _logModelStatusTransition(from: _modelStatusLoading, to: _modelStatusLoaded);
+        _setModelStatus(_modelStatusLoaded);
         debugPrint('[FACE_UI] face_init_success');
         debugPrint('[FACE_UI] model_status_ui_value=$_modelStatusLoaded');
         _previewSub?.cancel();
@@ -84,7 +88,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
             finalResult: state.finalResult,
             latestSeries: state.latestSeries,
             captureProgress: state.captureProgress,
-            modelStatusMessage: _modelStatusLoaded,
+            modelStatusMessage: _currentModelStatus,
           ),
         );
       },
@@ -94,7 +98,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         if (error.code == 'face_tflite_not_loaded' ||
             error.code == 'face_feature_spec_invalid' ||
             error.code == 'face_spec_missing') {
-          _logModelStatusTransition(from: _modelStatusLoading, to: _modelStatusError);
+          _setModelStatus(_modelStatusError);
           debugPrint('[FACE_UI] model_status_ui_value=$_modelStatusError');
           emit(
             FaceCameraReady(
@@ -104,7 +108,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
-              modelStatusMessage: _modelStatusError,
+              modelStatusMessage: _currentModelStatus,
             ),
           );
         }
@@ -127,7 +131,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
-        modelStatusMessage: state.modelStatusMessage,
+        modelStatusMessage: _currentModelStatus,
       ),
     );
   }
@@ -148,7 +152,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: current.finalResult,
         latestSeries: current.latestSeries,
         captureProgress: event.progress,
-        modelStatusMessage: current.modelStatusMessage,
+        modelStatusMessage: _currentModelStatus,
       ),
     );
   }
@@ -171,7 +175,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
         finalResult: state.finalResult,
         latestSeries: state.latestSeries,
         captureProgress: state.captureProgress,
-        modelStatusMessage: state.modelStatusMessage,
+        modelStatusMessage: _currentModelStatus,
       ));
       return;
     }
@@ -193,7 +197,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           finalResult: state.finalResult,
           latestSeries: state.latestSeries,
           captureProgress: const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: 'capture_started'),
-          modelStatusMessage: state.modelStatusMessage,
+          modelStatusMessage: _currentModelStatus,
         ),
       );
 
@@ -236,7 +240,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               cameraController: _cameraDataSource.cameraListenable.value,
               detectionStatus: state.detectionStatus,
               captureProgress: state.captureProgress,
-              modelStatusMessage: _modelStatusLoaded,
+              modelStatusMessage: _currentModelStatus,
             ),
           );
           debugPrint(
@@ -244,7 +248,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
           );
         },
         failure: (error) async {
-          final String previousModelStatus = state.modelStatusMessage;
+          final String previousModelStatus = _currentModelStatus;
           final _FaceUiErrorDecision decision = _resolveFaceUiError(
             error: error,
           );
@@ -264,7 +268,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
                   error.code == 'face_spec_missing'
               ? _modelStatusError
               : previousModelStatus;
-          _logModelStatusTransition(from: previousModelStatus, to: nextModelStatus);
+          _setModelStatus(nextModelStatus);
           debugPrint('[FACE_UI] model_status_ui_value=$nextModelStatus');
           emit(
             FaceCameraReady(
@@ -274,7 +278,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
               finalResult: state.finalResult,
               latestSeries: state.latestSeries,
               captureProgress: state.captureProgress,
-              modelStatusMessage: nextModelStatus,
+              modelStatusMessage: _currentModelStatus,
             ),
           );
           debugPrint('[FACE_CAPTURE_ABORT] capture_error_recovered_to_camera_ready gesture=${type.name}');
@@ -327,6 +331,14 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
 
   void _logModelStatusTransition({required String from, required String to}) {
     debugPrint('[FACE_UI] model_status_transition from=$from to=$to');
+  }
+
+  void _setModelStatus(String next) {
+    if (_currentModelStatus == next) {
+      return;
+    }
+    _logModelStatusTransition(from: _currentModelStatus, to: next);
+    _currentModelStatus = next;
   }
 }
 
