@@ -223,7 +223,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
 
   Future<void> _restoreSystemUi() async {
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    await SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
+    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
   }
 
   void _showFeedback(BuildContext context, String message, {bool isError = false}) {
