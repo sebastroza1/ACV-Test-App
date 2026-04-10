@@ -75,5 +75,16 @@
   "face_feedback_analyzing": "Analizando imagen {index} de 10",
   "face_model_status_loading": "Estado del modelo: cargando contrato mobile...",
   "face_model_status_loaded": "Estado del modelo: listo (mobile468_936plus65).",
-  "face_model_status_error": "Estado del modelo: error de carga del pipeline móvil."
+  "face_model_status_error": "Estado del modelo: error de carga del pipeline móvil.",
+  "face_asymmetry_title": "Asimetría facial: {value}%",
+  "face_instruction_neutral": "Mantén el rostro neutro dentro del óvalo",
+  "face_instruction_smile": "Sonríe y mantén el rostro dentro del óvalo",
+  "face_instruction_angry": "Frunce el ceño y mantén el rostro dentro del óvalo",
+  "face_instruction_done": "Evaluación facial finalizada",
+  "face_centered_ok": "Rostro centrado correctamente",
+  "face_capture_expression": "Capturar expresión",
+  "face_capture_done": "Completado",
+  "face_processing": "Procesando...",
+  "face_switch_camera": "Cambiar cámara",
+  "face_skip": "Omitir"
 }

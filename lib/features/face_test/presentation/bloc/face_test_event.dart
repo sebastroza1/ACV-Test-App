@@ -41,6 +41,14 @@ class CaptureAngrySeriesRequested extends FaceTestEvent {
   const CaptureAngrySeriesRequested();
 }
 
+class CaptureCurrentStepRequested extends FaceTestEvent {
+  const CaptureCurrentStepRequested();
+}
+
+class ToggleCameraRequested extends FaceTestEvent {
+  const ToggleCameraRequested();
+}
+
 class ResetFaceTest extends FaceTestEvent {
   const ResetFaceTest();
 }
