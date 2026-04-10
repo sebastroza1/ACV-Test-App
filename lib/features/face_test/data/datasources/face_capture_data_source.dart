@@ -37,8 +37,11 @@ class FacePreviewFrame {
 
 abstract class FaceCameraDataSource {
   ValueListenable<CameraController?> get cameraListenable;
+  CameraLensDirection get activeLensDirection;
 
   Future<void> initializeFrontCamera();
+  Future<void> switchCamera();
+  Future<bool> canSwitchCamera();
 
   Stream<FacePreviewFrame> previewFrames();
 
@@ -54,12 +57,17 @@ class CameraFaceDataSource implements FaceCameraDataSource {
   final StreamController<FacePreviewFrame> _previewController = StreamController<FacePreviewFrame>.broadcast();
 
   CameraController? _controller;
+  List<CameraDescription> _availableCameras = <CameraDescription>[];
+  CameraLensDirection _activeLensDirection = CameraLensDirection.front;
   bool _streaming = false;
   bool _busy = false;
   bool _capturing = false;
 
   @override
   ValueListenable<CameraController?> get cameraListenable => _controllerNotifier;
+
+  @override
+  CameraLensDirection get activeLensDirection => _activeLensDirection;
 
   @override
   Future<void> initializeFrontCamera() async {
@@ -74,13 +82,57 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       throw CameraException('face_camera_permission_denied', 'Camera permission denied.');
     }
 
-    final List<CameraDescription> cameras = await availableCameras();
-    final CameraDescription selected = cameras.firstWhere(
-      (CameraDescription camera) => camera.lensDirection == CameraLensDirection.front,
-      orElse: () => cameras.first,
+    _availableCameras = await availableCameras();
+    await _initializeCameraForLens(CameraLensDirection.front, fallbackToFirst: true);
+  }
+
+  @override
+  Future<bool> canSwitchCamera() async {
+    if (_availableCameras.isEmpty) {
+      _availableCameras = await availableCameras();
+    }
+    final Set<CameraLensDirection> supportedLens = _availableCameras
+        .map((CameraDescription camera) => camera.lensDirection)
+        .toSet();
+    return supportedLens.contains(CameraLensDirection.front) && supportedLens.contains(CameraLensDirection.back);
+  }
+
+  @override
+  Future<void> switchCamera() async {
+    final bool canToggle = await canSwitchCamera();
+    if (!canToggle || _capturing) {
+      return;
+    }
+    final CameraLensDirection next = _activeLensDirection == CameraLensDirection.front
+        ? CameraLensDirection.back
+        : CameraLensDirection.front;
+    await _initializeCameraForLens(next, fallbackToFirst: false);
+  }
+
+  Future<void> _initializeCameraForLens(
+    CameraLensDirection lensDirection, {
+    required bool fallbackToFirst,
+  }) async {
+    if (_availableCameras.isEmpty) {
+      _availableCameras = await availableCameras();
+    }
+    if (_availableCameras.isEmpty) {
+      throw CameraException('face_camera_unavailable', 'No camera available.');
+    }
+
+    final CameraDescription selected = _availableCameras.firstWhere(
+      (CameraDescription camera) => camera.lensDirection == lensDirection,
+      orElse: () => fallbackToFirst ? _availableCameras.first : _availableCameras.first,
     );
 
-    debugPrint('[FACE_CAMERA] initializing_front_camera name=${selected.name}');
+    final CameraController? previous = _controller;
+    if (previous != null && previous.value.isStreamingImages) {
+      await previous.stopImageStream();
+      _streaming = false;
+    }
+    await previous?.dispose();
+
+    debugPrint('[FACE_CAMERA] initializing_camera lens=${selected.lensDirection.name} name=${selected.name}');
     final CameraController controller = CameraController(
       selected,
       ResolutionPreset.medium,
@@ -91,7 +143,8 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     await controller.initialize();
     _controller = controller;
     _controllerNotifier.value = controller;
-    debugPrint('[FACE_CAMERA] camera_initialized');
+    _activeLensDirection = selected.lensDirection;
+    debugPrint('[FACE_CAMERA] camera_initialized lens=${_activeLensDirection.name}');
     await _startStreaming(controller);
   }
 
@@ -203,6 +256,12 @@ class MockFaceDataSource implements FaceCameraDataSource {
   ValueListenable<CameraController?> get cameraListenable => _controller;
 
   @override
+  CameraLensDirection get activeLensDirection => CameraLensDirection.front;
+
+  @override
+  Future<bool> canSwitchCamera() async => false;
+
+  @override
   Future<FaceFrame> captureStill() async {
     return const FaceFrame(bytes: <int>[1, 2, 3, 4], width: 640, height: 480);
   }
@@ -212,6 +271,9 @@ class MockFaceDataSource implements FaceCameraDataSource {
 
   @override
   Future<void> initializeFrontCamera() async {}
+
+  @override
+  Future<void> switchCamera() async {}
 
   @override
   Stream<FacePreviewFrame> previewFrames() => const Stream<FacePreviewFrame>.empty();

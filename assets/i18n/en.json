@@ -75,5 +75,16 @@
   "face_feedback_analyzing": "Analyzing image {index} of 10",
   "face_model_status_loading": "Model status: loading mobile contract...",
   "face_model_status_loaded": "Model status: ready (mobile468_936plus65).",
-  "face_model_status_error": "Model status: mobile pipeline load error."
+  "face_model_status_error": "Model status: mobile pipeline load error.",
+  "face_asymmetry_title": "Facial asymmetry: {value}%",
+  "face_instruction_neutral": "Keep your face neutral inside the oval",
+  "face_instruction_smile": "Smile and keep your face inside the oval",
+  "face_instruction_angry": "Frown and keep your face inside the oval",
+  "face_instruction_done": "Facial evaluation completed",
+  "face_centered_ok": "Face centered correctly",
+  "face_capture_expression": "Capture expression",
+  "face_capture_done": "Completed",
+  "face_processing": "Processing...",
+  "face_switch_camera": "Switch camera",
+  "face_skip": "Skip"
 }

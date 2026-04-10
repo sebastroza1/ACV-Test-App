@@ -12,6 +12,8 @@ sealed class FaceTestState extends Equatable {
     this.captureProgress = const FaceCaptureProgress(captured: 0, analyzed: 0, target: 10, message: ''),
     this.modelStatusMessage = 'face_model_status_loading',
     this.currentStep = FaceStep.neutral,
+    this.canFlipCamera = false,
+    this.activeLensDirection = CameraLensDirection.front,
   });
 
   final CameraController? cameraController;
@@ -22,6 +24,8 @@ sealed class FaceTestState extends Equatable {
   final FaceCaptureProgress captureProgress;
   final String modelStatusMessage;
   final FaceStep currentStep;
+  final bool canFlipCamera;
+  final CameraLensDirection activeLensDirection;
 
   @override
   List<Object?> get props => <Object?>[
@@ -33,6 +37,8 @@ sealed class FaceTestState extends Equatable {
         captureProgress,
         modelStatusMessage,
         currentStep,
+        canFlipCamera,
+        activeLensDirection,
       ];
 }
 
@@ -54,6 +60,8 @@ class FaceCameraReady extends FaceTestState {
     required super.captureProgress,
     required super.modelStatusMessage,
     required super.currentStep,
+    required super.canFlipCamera,
+    required super.activeLensDirection,
   });
 }
 
@@ -67,6 +75,8 @@ class FaceWaitingForFace extends FaceTestState {
     required super.captureProgress,
     required super.modelStatusMessage,
     required super.currentStep,
+    required super.canFlipCamera,
+    required super.activeLensDirection,
   });
 }
 
@@ -83,6 +93,8 @@ class FaceCapturingSeries extends FaceTestState {
     required super.captureProgress,
     required super.modelStatusMessage,
     required super.currentStep,
+    required super.canFlipCamera,
+    required super.activeLensDirection,
   });
 
   final FaceGestureType gestureType;
@@ -114,6 +126,8 @@ class FaceSeriesCompleted extends FaceTestState {
     required super.captureProgress,
     required super.modelStatusMessage,
     required super.currentStep,
+    required super.canFlipCamera,
+    required super.activeLensDirection,
   });
 }
 
