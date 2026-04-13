@@ -47,6 +47,11 @@ class MockFacialDroopModelDataSource implements FacialDroopModelDataSource {
 class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
   TfliteFacialDroopModelDataSource(this._config);
 
+  static const List<String> _supportedModelAssets = <String>[
+    'artifacts/palsy_facemesh_mobile.tflite',
+    'artifacts/palsy_facemesh_mlp.tflite',
+  ];
+
   final FaceConfig _config;
 
   FeatureSpec? _cachedSpec;
@@ -349,23 +354,32 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       return _interpreter!;
     }
 
-
-    final bool isSupportedMobileModel =
-        _config.modelAssetPath.endsWith('palsy_facemesh_mobile.tflite') ||
-        _config.modelAssetPath.endsWith('palsy_facemesh_mlp.tflite');
-    if (!isSupportedMobileModel) {
+    if (!_supportedModelAssets.contains(_config.modelAssetPath)) {
       debugPrint('[FACE_ERROR] invalid_model_asset_for_mobile path=${_config.modelAssetPath}');
-      throw const FormatException('Mobile flow requires palsy_facemesh_mlp.tflite');
+      throw const FormatException('Mobile flow requires a supported mobile TFLite asset');
     }
-    debugPrint('[FACE_RUNTIME] model_load_attempt path=${_config.modelAssetPath}');
-    try {
-      _interpreter = await Interpreter.fromAsset(_config.modelAssetPath);
-      debugPrint('[FACE_RUNTIME] model_asset_loaded path=${_config.modelAssetPath}');
-      return _interpreter!;
-    } catch (error) {
-      debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
-      throw FlutterError('TFLite model not found at ${_config.modelAssetPath}');
+
+    final List<String> candidatePaths = <String>[
+      _config.modelAssetPath,
+      ..._supportedModelAssets.where((String path) => path != _config.modelAssetPath),
+    ];
+
+    final List<String> failedPaths = <String>[];
+    for (final String candidatePath in candidatePaths) {
+      debugPrint('[FACE_RUNTIME] model_load_attempt path=$candidatePath');
+      try {
+        _interpreter = await Interpreter.fromAsset(candidatePath);
+        if (candidatePath != _config.modelAssetPath) {
+          debugPrint('[FACE_RUNTIME] model_asset_fallback_used configured=${_config.modelAssetPath} loaded=$candidatePath');
+        }
+        debugPrint('[FACE_RUNTIME] model_asset_loaded path=$candidatePath');
+        return _interpreter!;
+      } catch (error) {
+        failedPaths.add(candidatePath);
+        debugPrint('[FACE_RUNTIME] model_load_failed path=$candidatePath error=$error');
+      }
     }
+    throw FlutterError('TFLite model not found. Tried: ${failedPaths.join(', ')}');
   }
 
   Future<FeatureSpec> _loadFeatureSpec() async {
