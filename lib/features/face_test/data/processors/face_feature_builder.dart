@@ -209,7 +209,7 @@ class FaceFeatureBuilder {
           (final _Vec3 p) => _Vec3(
             (p.x / w) - 0.5,
             (p.y / h) - 0.5,
-            p.z / w,
+            p.z,
           ),
         )
         .toList(growable: false);
