@@ -28,6 +28,10 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
   final FaceLandmarkDataSource landmarkDataSource;
   final FacialDroopModelDataSource modelDataSource;
   final FaceConfig config;
+  static const List<String> _supportedModelAssets = <String>[
+    'artifacts/palsy_facemesh_mobile.tflite',
+    'artifacts/palsy_facemesh_mlp.tflite',
+  ];
   static final StreamController<FaceCaptureProgress> _progressController =
       StreamController<FaceCaptureProgress>.broadcast();
 
@@ -50,15 +54,41 @@ class FaceTestRepositoryImpl implements FaceTestRepository {
         );
       }
 
-      debugPrint('[FACE_RUNTIME] model_load_attempt path=${config.modelAssetPath}');
-      try {
-        final Interpreter warmupInterpreter = await Interpreter.fromAsset(config.modelAssetPath);
-        warmupInterpreter.close();
-        debugPrint('[FACE_RUNTIME] model_asset_loaded path=${config.modelAssetPath}');
-      } catch (error) {
-        debugPrint('[FACE_RUNTIME] model_load_failed error=$error');
+      if (!_supportedModelAssets.contains(config.modelAssetPath)) {
         return Failure<void>(
-          AppError(message: 'No se pudo cargar ${config.modelAssetPath}', code: 'face_tflite_not_loaded'),
+          AppError(
+            message: 'Modelo no soportado para flujo mobile: ${config.modelAssetPath}',
+            code: 'face_tflite_not_loaded',
+          ),
+        );
+      }
+
+      final List<String> modelCandidates = <String>[
+        config.modelAssetPath,
+        ..._supportedModelAssets.where((String path) => path != config.modelAssetPath),
+      ];
+      bool modelLoaded = false;
+      for (final String candidate in modelCandidates) {
+        debugPrint('[FACE_RUNTIME] model_load_attempt path=$candidate');
+        try {
+          final Interpreter warmupInterpreter = await Interpreter.fromAsset(candidate);
+          warmupInterpreter.close();
+          modelLoaded = true;
+          if (candidate != config.modelAssetPath) {
+            debugPrint('[FACE_RUNTIME] model_asset_fallback_used configured=${config.modelAssetPath} loaded=$candidate');
+          }
+          debugPrint('[FACE_RUNTIME] model_asset_loaded path=$candidate');
+          break;
+        } catch (error) {
+          debugPrint('[FACE_RUNTIME] model_load_failed path=$candidate error=$error');
+        }
+      }
+      if (!modelLoaded) {
+        return Failure<void>(
+          AppError(
+            message: 'No se pudo cargar el modelo facial (intentados: ${modelCandidates.join(', ')})',
+            code: 'face_tflite_not_loaded',
+          ),
         );
       }
 

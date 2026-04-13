@@ -71,7 +71,7 @@ class FaceConfig {
             (json['classifierThreshold'] as num? ?? 0.37).toDouble(),
         minConfidence: (json['minConfidence'] as num? ?? 0.55).toDouble(),
         modelAssetPath: json['modelAssetPath'] as String? ??
-            'artifacts/palsy_facemesh_mlp.tflite',
+            'artifacts/palsy_facemesh_mobile.tflite',
         featureSpecAssetPath: json['featureSpecAssetPath'] as String? ??
             'artifacts/feature_spec.json',
         expectedLandmarkCount: json['expectedLandmarkCount'] as int? ?? 468,

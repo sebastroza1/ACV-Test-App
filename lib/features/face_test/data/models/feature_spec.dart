@@ -2,6 +2,7 @@ class FeatureSpec {
   const FeatureSpec({
     required this.vectorLength,
     required this.classifierThresholdMobile,
+    required this.classifierThresholdTraining,
     required this.mean,
     required this.std,
     required this.labels,
@@ -40,6 +41,7 @@ class FeatureSpec {
     return FeatureSpec(
       vectorLength: resolvedVectorLength,
       classifierThresholdMobile: (json['classifier_threshold_mobile'] as num? ?? double.nan).toDouble(),
+      classifierThresholdTraining: (json['classifier_threshold_usual'] as num? ?? 0.23).toDouble(),
       mean: meanValues,
       std: stdValues,
       labels: labels,
@@ -58,6 +60,7 @@ class FeatureSpec {
 
   final int vectorLength;
   final double classifierThresholdMobile;
+  final double classifierThresholdTraining;
   final List<double> mean;
   final List<double> std;
   final List<String> labels;
@@ -78,4 +81,6 @@ class FeatureSpec {
       layout == 'mobile468_936plus65' &&
       xyFlattenDim == 936 &&
       geometryDim == 65;
+
+  double get resolvedThreshold => classifierThresholdTraining;
 }

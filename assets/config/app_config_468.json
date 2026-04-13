@@ -9,7 +9,7 @@
   "face": {
     "classifierThreshold": 0.37,
     "minConfidence": 0.55,
-    "modelAssetPath": "artifacts/palsy_facemesh_mlp.tflite",
+    "modelAssetPath": "artifacts/palsy_facemesh_mobile.tflite",
     "featureSpecAssetPath": "artifacts/feature_spec.json",
     "expectedLandmarkCount": 468,
     "expectedVectorLength": 1001,
