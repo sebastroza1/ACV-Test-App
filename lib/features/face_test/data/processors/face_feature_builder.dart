@@ -98,7 +98,8 @@ class FaceFeatureBuilder {
   FeatureBuildOutput buildFeaturesDetailed({
     required List<FaceMeshPoint> points,
     required int expectedLength,
-    required int imageSize,
+    required int imageWidth,
+    required int imageHeight,
   }) {
     if (points.length != _expectedLandmarkCount468) {
       throw FaceFeatureBuilderException(
@@ -110,7 +111,11 @@ class FaceFeatureBuilder {
         .map((FaceMeshPoint p) => <double>[p.x.toDouble(), p.y.toDouble(), p.z.toDouble()])
         .toList(growable: false);
     _debugLogRaw(landmarksRaw);
-    final List<_Vec3> normalized = normalizeLandmarks468(points, imageSize);
+    final List<_Vec3> normalized = normalizeLandmarks468(
+      points,
+      imageWidth: imageWidth,
+      imageHeight: imageHeight,
+    );
     _debugLogNormalized(normalized);
     _validateNormalizedScale(normalized);
     final List<List<double>> landmarksNormalized =
@@ -180,26 +185,31 @@ class FaceFeatureBuilder {
     return math.sqrt((dx * dx) + (dy * dy));
   }
 
-  List<_Vec3> normalizeLandmarks468(List<FaceMeshPoint> points, int imageSize) {
+  List<_Vec3> normalizeLandmarks468(
+    List<FaceMeshPoint> points, {
+    required int imageWidth,
+    required int imageHeight,
+  }) {
     if (points.length != _expectedLandmarkCount468) {
       throw FaceFeatureBuilderException('Se esperaban $_expectedLandmarkCount468 landmarks FaceMesh.');
     }
-    if (imageSize <= 0) {
-      throw const FaceFeatureBuilderException('imageSize inválido para normalización 468');
+    if (imageWidth <= 0 || imageHeight <= 0) {
+      throw const FaceFeatureBuilderException('image dimensions inválidas para normalización 468');
     }
-    if (imageSize != _trainingImageSize) {
+    if (imageWidth != _trainingImageSize || imageHeight != _trainingImageSize) {
       throw FaceFeatureBuilderException(
-        'imageSize incompatible para 468: $imageSize (esperado $_trainingImageSize).',
+        'imageSize incompatible para 468: ${imageWidth}x$imageHeight (esperado ${_trainingImageSize}x$_trainingImageSize).',
       );
     }
-    final double s = imageSize.toDouble();
+    final double w = imageWidth.toDouble();
+    final double h = imageHeight.toDouble();
     final List<_Vec3> raw = points.map(_toVec).toList(growable: false);
     return raw
         .map(
           (final _Vec3 p) => _Vec3(
-            (p.x / s) - 0.5,
-            (p.y / s) - 0.5,
-            p.z / s,
+            (p.x / w) - 0.5,
+            (p.y / h) - 0.5,
+            p.z / w,
           ),
         )
         .toList(growable: false);

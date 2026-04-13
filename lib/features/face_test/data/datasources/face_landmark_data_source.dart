@@ -419,7 +419,8 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       final FeatureBuildOutput built = _featureBuilder.buildFeaturesDetailed(
         points: secondPass.points!,
         expectedLength: spec.vectorLength,
-        imageSize: _trainingImageSize,
+        imageWidth: _trainingImageSize,
+        imageHeight: _trainingImageSize,
       );
       final List<double> vector = built.vector;
       _debugLog('[FACE_DIAG] actual_vector_length_before_validation=${vector.length}');
@@ -454,7 +455,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
       _debugLog('[FACE_DIAG] normalized_vector_mean_abs=${normalizedStats.meanAbs}');
       _debugLog('[FACE_FRAME_DIAG] nan_count=$nanCount');
       _debugLog('[FACE_FRAME_DIAG] inf_count=$infCount');
-      _debugLog('[FACE_FRAME_DIAG] threshold_used=${spec.classifierThresholdMobile}');
+      _debugLog('[FACE_FRAME_DIAG] threshold_used=${spec.resolvedThreshold}');
 
       if (nanCount > 0 || infCount > 0) {
         _debugLog('[FACE_FRAME_DIAG] rejection_reason=normalized_vector_has_nan_or_inf');
@@ -463,7 +464,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=normalized_vector_invalid '
           'rejection_reason=normalized_vector_has_nan_or_inf normalized_min=${normalizedStats.min} '
           'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
-          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThresholdMobile} '
+          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.resolvedThreshold} '
           'feature_vector_length=${vector.length} first_pass_landmarks_count=${firstPass.landmarkCount} '
           'second_pass_landmarks_count=${secondPass.landmarkCount}',
         );
@@ -480,7 +481,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
         featureBlocks: built.blocks,
         featuresRaw: vector,
         featuresNormalized: normalized,
-        thresholdUsed: spec.classifierThresholdMobile,
+        thresholdUsed: spec.resolvedThreshold,
         firstPassLandmarksCount: firstPass.landmarkCount,
         secondPassLandmarksCount: secondPass.landmarkCount,
         nanCount: nanCount,
@@ -498,7 +499,7 @@ class MlKitFaceLandmarkDataSource implements FaceLandmarkDataSource {
           detectedLandmarkCountFirstPass: firstPass.landmarkCount,
           detectedLandmarkCountSecondPass: secondPass.landmarkCount,
           expectedFeatureLength: spec.vectorLength,
-          thresholdUsed: spec.classifierThresholdMobile,
+          thresholdUsed: spec.resolvedThreshold,
           nanCount: nanCount,
           infCount: infCount,
           debugFrameId: debugFrameId,

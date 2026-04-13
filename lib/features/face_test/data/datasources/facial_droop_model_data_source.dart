@@ -81,11 +81,29 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       );
     }
 
-    debugPrint('[FACE_RUNTIME] expected_feature_dim=${spec.vectorLength} actual_feature_dim=${inputVector.length} threshold_mobile=${spec.classifierThresholdMobile}');
+    debugPrint(
+      '[FACE_RUNTIME] expected_feature_dim=${spec.vectorLength} actual_feature_dim=${inputVector.length} '
+      'threshold_used=${spec.resolvedThreshold}',
+    );
     if (inputVector.length != spec.vectorLength) {
       debugPrint('[FACE_ERROR] invalid_feature_vector got=${inputVector.length} expected=${spec.vectorLength}');
       return const Failure<FacialDroopPrediction>(
         AppError(message: 'Error construyendo features faciales', code: 'face_invalid_vector'),
+      );
+    }
+    if (inputVector.length != 1001) {
+      return Failure<FacialDroopPrediction>(
+        AppError(
+          message: 'Longitud inválida de input para modelo: ${inputVector.length} (esperado 1001).',
+          code: 'face_invalid_input_dim',
+        ),
+      );
+    }
+    final int rawNanCount = inputVector.where((double v) => v.isNaN).length;
+    final int rawInfCount = inputVector.where((double v) => v.isInfinite).length;
+    if (rawNanCount > 0 || rawInfCount > 0) {
+      return const Failure<FacialDroopPrediction>(
+        AppError(message: 'Input del modelo contiene NaN/Inf.', code: 'face_invalid_vector'),
       );
     }
 
@@ -116,9 +134,12 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       _debugLog('[FACE_FRAME_DIAG] normalized_max=${normalizedStats.max}');
       _debugLog('[FACE_FRAME_DIAG] normalized_mean=${normalizedStats.mean}');
       _debugLog('[FACE_DIAG] normalized_vector_mean_abs=$meanAbs');
+      _debugLog('[FACE_DEBUG] raw_feature_stats min=${rawStats.min} max=${rawStats.max} mean=${rawStats.mean}');
+      _debugLog(
+        '[FACE_DEBUG] normalized_feature_stats min=${normalizedStats.min} max=${normalizedStats.max} mean=${normalizedStats.mean}',
+      );
 
-      final bool severeMismatch = normalizedStats.max.abs() > 30 || normalizedStats.min.abs() > 30;
-      final bool criticalMismatch = normalizedStats.max.abs() > 100 || normalizedStats.min.abs() > 100;
+      final bool pipelineMismatchDetected = normalizedStats.max > 10 || normalizedStats.min < -10;
       final List<Map<String, Object>> topDrift = _topFeatureDrift(
         raw: inputVector,
         normalized: normalized,
@@ -126,19 +147,13 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
         std: spec.std,
       );
       _debugLog('[FACE_FRAME_DIAG] top_feature_drift=$topDrift');
-      if (normalizedStats.max > 20 || normalizedStats.min < -20) {
-        debugPrint('[FACE_ERROR] feature_out_of_range min=${normalizedStats.min} max=${normalizedStats.max}');
-        debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_out_of_range');
-      }
-      if (criticalMismatch) {
-        debugPrint('[FACE_ERROR] training_pipeline_mismatch_detected reason=normalized_values_critical');
-      }
-      if (severeMismatch) {
+      if (pipelineMismatchDetected) {
+        debugPrint('PIPELINE_MISMATCH_DETECTED min=${normalizedStats.min} max=${normalizedStats.max}');
         debugPrint(
           '[FACE_PIPELINE_ERROR] code=face_pipeline_mismatch message=pipeline_input_out_of_distribution '
           'rejection_reason=normalized_values_out_of_range normalized_min=${normalizedStats.min} '
-          'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} '
-          'nan_count=$nanCount inf_count=$infCount threshold_used=${spec.classifierThresholdMobile} '
+          'normalized_max=${normalizedStats.max} normalized_mean=${normalizedStats.mean} raw_nan_count=$rawNanCount '
+          'raw_inf_count=$rawInfCount nan_count=$nanCount inf_count=$infCount threshold_used=${spec.resolvedThreshold} '
           'feature_vector_length=${inputVector.length} top_feature_drift=$topDrift',
         );
         debugPrint('[FACE_CAPTURE_ABORT] inference_blocked_invalid_pipeline=true');
@@ -176,12 +191,16 @@ class TfliteFacialDroopModelDataSource implements FacialDroopModelDataSource {
       interpreter.run(<List<double>>[normalized], modelOutput);
       final List<double> rawOutput = _flattenOutput(modelOutput);
       _debugLog('[FACE_FRAME_DIAG] raw_output_tensor=$rawOutput');
+      _debugLog('[FACE_DEBUG] model_output_raw=$rawOutput');
       final double rawScore = rawOutput.isEmpty ? double.nan : rawOutput.first;
+      if (rawScore.isNaN || rawScore.isInfinite || rawScore < 0 || rawScore > 1) {
+        debugPrint('INVALID_MODEL_OUTPUT raw_score=$rawScore raw_output=$rawOutput');
+      }
 
       final _ParsedPrediction parsed = _parseOutput(
         rawOutput: rawOutput,
         labels: spec.labels,
-        threshold: spec.classifierThresholdMobile,
+        threshold: spec.resolvedThreshold,
       );
 
       _debugLog(
