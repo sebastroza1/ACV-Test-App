@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/di/injection_container.dart';
 import 'core/i18n/app_localizations.dart';
 import 'core/presentation/home_screen.dart';
+import 'core/presentation/launch_gate_page.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
 import 'features/arm_test/presentation/pages/arm_test_page.dart';
 import 'features/face_test/presentation/bloc/face_test_bloc.dart';
@@ -13,6 +14,8 @@ import 'features/result_test/presentation/bloc/result_test_bloc.dart';
 import 'features/result_test/presentation/pages/result_page.dart';
 import 'features/speech_test/presentation/bloc/speech_test_bloc.dart';
 import 'features/speech_test/presentation/pages/speech_test_page.dart';
+import 'features/user_profile/presentation/cubit/user_profile_cubit.dart';
+import 'features/user_profile/presentation/pages/profile_form_page.dart';
 
 class AcvTestApp extends StatelessWidget {
   const AcvTestApp({super.key});
@@ -29,11 +32,22 @@ class AcvTestApp extends StatelessWidget {
         GlobalCupertinoLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
-      initialRoute: HomeScreen.routeName,
+      initialRoute: LaunchGatePage.routeName,
       onGenerateRoute: (RouteSettings settings) {
         switch (settings.name) {
+          case LaunchGatePage.routeName:
+            return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
           case HomeScreen.routeName:
             return MaterialPageRoute<void>(builder: (_) => const HomeScreen());
+          case ProfileFormPage.routeName:
+            final ProfileFormPageArgs args =
+                (settings.arguments as ProfileFormPageArgs?) ?? const ProfileFormPageArgs(isMandatory: false);
+            return MaterialPageRoute<void>(
+              builder: (_) => BlocProvider<UserProfileCubit>(
+                create: (_) => getIt<UserProfileCubit>(),
+                child: ProfileFormPage(args: args),
+              ),
+            );
           case SpeechTestPage.routeName:
             final SpeechRoutePayload payload =
                 (settings.arguments as SpeechRoutePayload?) ?? const SpeechRoutePayload();
@@ -67,7 +81,7 @@ class AcvTestApp extends StatelessWidget {
               ),
             );
           default:
-            return MaterialPageRoute<void>(builder: (_) => const HomeScreen());
+            return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
         }
       },
       theme: ThemeData(
