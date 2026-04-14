@@ -1,4 +1,5 @@
 import 'package:get_it/get_it.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/arm_test/data/datasources/motion_data_sources.dart';
 import '../../features/arm_test/data/processors/motion_signal_processor.dart';
@@ -25,6 +26,12 @@ import '../../features/speech_test/data/repositories/speech_test_repository_impl
 import '../../features/speech_test/domain/repositories/speech_test_repository.dart';
 import '../../features/speech_test/domain/usecases/run_speech_test_usecase.dart';
 import '../../features/speech_test/presentation/bloc/speech_test_bloc.dart';
+import '../../features/user_profile/data/datasources/user_profile_local_data_source.dart';
+import '../../features/user_profile/data/repositories/user_profile_repository_impl.dart';
+import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
+import '../../features/user_profile/domain/services/profile_recommendations_builder.dart';
+import '../../features/user_profile/domain/services/profile_risk_scorer.dart';
+import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import '../utils/app_config.dart';
 import '../utils/config_loader.dart';
 
@@ -33,9 +40,16 @@ final GetIt getIt = GetIt.instance;
 Future<void> configureDependencies() async {
   const ConfigLoader loader = ConfigLoader();
   final AppConfig config = await loader.load();
+  final SharedPreferences sharedPreferences = await SharedPreferences.getInstance();
 
   getIt
     ..registerSingleton<AppConfig>(config)
+    ..registerSingleton<SharedPreferences>(sharedPreferences)
+    ..registerLazySingleton<UserProfileLocalDataSource>(() => UserProfileLocalDataSource(getIt()))
+    ..registerLazySingleton<UserProfileRepository>(() => UserProfileRepositoryImpl(getIt()))
+    ..registerLazySingleton<ProfileRiskScorer>(ProfileRiskScorer.new)
+    ..registerLazySingleton<ProfileRecommendationsBuilder>(ProfileRecommendationsBuilder.new)
+    ..registerFactory<UserProfileCubit>(() => UserProfileCubit(getIt(), getIt(), getIt()))
     ..registerLazySingleton<SpeechRecognitionDataSource>(
       () => config.useMocks
           ? MockSpeechRecognitionDataSource()
