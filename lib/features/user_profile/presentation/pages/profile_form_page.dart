@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/presentation/home_screen.dart';
+import '../../domain/entities/profile_risk_assessment.dart';
 import '../../domain/entities/user_profile.dart';
 import '../cubit/user_profile_cubit.dart';
 import '../cubit/user_profile_state.dart';
@@ -86,7 +88,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                 ..showSnackBar(SnackBar(content: Text(l10n.t('profile_save_success'))));
 
               if (widget.args.isMandatory) {
-                Navigator.of(context).pushNamedAndRemoveUntil('/', (Route<dynamic> route) => false);
+                Navigator.of(context).pushNamedAndRemoveUntil(HomeScreen.routeName, (Route<dynamic> route) => false);
               }
             }
 
@@ -111,7 +113,8 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: <Widget>[
-                  if (state.profile != null) _SummaryCard(profile: _buildProfile()),
+                  if (state.profile != null && state.assessment != null)
+                    _SummaryCard(profile: state.profile!, assessment: state.assessment!),
                   _sectionTitle(l10n.t('profile_section_personal')),
                   TextFormField(
                     controller: _fullNameController,
@@ -303,6 +306,16 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     decoration: InputDecoration(labelText: l10n.t('profile_clinical_observations')),
                     maxLines: 3,
                   ),
+                  const SizedBox(height: 16),
+                  if (state.assessment != null)
+                    OutlinedButton.icon(
+                      onPressed: () => _showRecommendations(
+                        recommendations: state.recommendations,
+                        assessment: state.assessment!,
+                      ),
+                      icon: const Icon(Icons.tips_and_updates_outlined),
+                      label: Text(l10n.t('profile_recommendations_button')),
+                    ),
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     onPressed: state.status == UserProfileStatus.saving ? null : _save,
@@ -436,20 +449,110 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     final UserProfile profile = _buildProfile();
     context.read<UserProfileCubit>().saveProfile(profile);
   }
+
+  void _showRecommendations({
+    required List<String> recommendations,
+    required ProfileRiskAssessment assessment,
+  }) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  l10n.t('profile_recommendations_title'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${l10n.t('profile_score_label')}: ${assessment.score}/100 • ${l10n.t(_levelKey(assessment.level))}',
+                ),
+                const SizedBox(height: 12),
+                ...recommendations.map(
+                  (String key) => ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.check_circle_outline),
+                    title: Text(l10n.t(key)),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  l10n.t('profile_recommendations_disclaimer'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  String _levelKey(ProfileRiskLevel level) {
+    switch (level) {
+      case ProfileRiskLevel.low:
+        return 'profile_risk_level_low';
+      case ProfileRiskLevel.medium:
+        return 'profile_risk_level_medium';
+      case ProfileRiskLevel.high:
+        return 'profile_risk_level_high';
+      case ProfileRiskLevel.veryHigh:
+        return 'profile_risk_level_very_high';
+    }
+  }
 }
 
 class _SummaryCard extends StatelessWidget {
-  const _SummaryCard({required this.profile});
+  const _SummaryCard({required this.profile, required this.assessment});
 
   final UserProfile profile;
+  final ProfileRiskAssessment assessment;
+
+  String _levelKey(ProfileRiskLevel level) {
+    switch (level) {
+      case ProfileRiskLevel.low:
+        return 'profile_risk_level_low';
+      case ProfileRiskLevel.medium:
+        return 'profile_risk_level_medium';
+      case ProfileRiskLevel.high:
+        return 'profile_risk_level_high';
+      case ProfileRiskLevel.veryHigh:
+        return 'profile_risk_level_very_high';
+    }
+  }
+
+  Color _colorForRisk(ProfileRiskColor color) {
+    switch (color) {
+      case ProfileRiskColor.green:
+        return Colors.green;
+      case ProfileRiskColor.yellow:
+        return Colors.amber.shade700;
+      case ProfileRiskColor.orange:
+        return Colors.orange;
+      case ProfileRiskColor.red:
+        return Colors.red;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final String ageText = profile.age?.toString() ?? '--';
-    final String riskSummary = profile.riskFactorKeys.isEmpty
+    final String contributors = assessment.topContributors.isEmpty
         ? l10n.t('profile_no_main_risks')
-        : profile.riskFactorKeys.map(l10n.t).join(', ');
+        : assessment.topContributors
+            .map((RiskContribution item) => '${l10n.t(item.factorKey)} (+${item.points})')
+            .join(', ');
+
+    final Color accentColor = _colorForRisk(assessment.color);
 
     return Card(
       margin: const EdgeInsets.only(bottom: 16),
@@ -462,7 +565,25 @@ class _SummaryCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text('${l10n.t('profile_full_name')}: ${profile.fullName}'),
             Text('${l10n.t('profile_age')}: $ageText'),
-            Text('${l10n.t('profile_summary_main_risks')}: $riskSummary'),
+            const SizedBox(height: 12),
+            Row(
+              children: <Widget>[
+                Text(
+                  '${assessment.score} / 100',
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        color: accentColor,
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(width: 12),
+                Chip(
+                  label: Text(l10n.t(_levelKey(assessment.level))),
+                  backgroundColor: accentColor.withAlpha(35),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text('${l10n.t('profile_summary_main_risks')}: $contributors'),
           ],
         ),
       ),

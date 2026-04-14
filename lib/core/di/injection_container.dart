@@ -29,6 +29,8 @@ import '../../features/speech_test/presentation/bloc/speech_test_bloc.dart';
 import '../../features/user_profile/data/datasources/user_profile_local_data_source.dart';
 import '../../features/user_profile/data/repositories/user_profile_repository_impl.dart';
 import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
+import '../../features/user_profile/domain/services/profile_recommendations_builder.dart';
+import '../../features/user_profile/domain/services/profile_risk_scorer.dart';
 import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import '../utils/app_config.dart';
 import '../utils/config_loader.dart';
@@ -45,7 +47,9 @@ Future<void> configureDependencies() async {
     ..registerSingleton<SharedPreferences>(sharedPreferences)
     ..registerLazySingleton<UserProfileLocalDataSource>(() => UserProfileLocalDataSource(getIt()))
     ..registerLazySingleton<UserProfileRepository>(() => UserProfileRepositoryImpl(getIt()))
-    ..registerFactory<UserProfileCubit>(() => UserProfileCubit(getIt()))
+    ..registerLazySingleton<ProfileRiskScorer>(ProfileRiskScorer.new)
+    ..registerLazySingleton<ProfileRecommendationsBuilder>(ProfileRecommendationsBuilder.new)
+    ..registerFactory<UserProfileCubit>(() => UserProfileCubit(getIt(), getIt(), getIt()))
     ..registerLazySingleton<SpeechRecognitionDataSource>(
       () => config.useMocks
           ? MockSpeechRecognitionDataSource()
