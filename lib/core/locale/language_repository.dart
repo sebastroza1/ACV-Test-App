@@ -3,12 +3,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 class LanguageRepository {
   LanguageRepository(this._sharedPreferences);
 
-  static const String _localeKey = 'app_locale_code';
+  static const String _localeTagKey = 'app_locale_tag';
   final SharedPreferences _sharedPreferences;
 
-  String? getSavedLocaleCode() => _sharedPreferences.getString(_localeKey);
+  String? getSavedLocaleTag() => _sharedPreferences.getString(_localeTagKey);
 
-  Future<void> saveLocaleCode(String code) async {
-    await _sharedPreferences.setString(_localeKey, code);
+  Future<void> saveLocaleTag(String tag) async {
+    await _sharedPreferences.setString(_localeTagKey, tag);
   }
 }

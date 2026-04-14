@@ -41,7 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _showLanguageSelector(BuildContext context) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final Locale current = context.read<LocaleCubit>().state;
+    final LocaleCubit localeCubit = context.read<LocaleCubit>();
+    final String currentTag = localeCubit.speechLocaleTag;
     await showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
@@ -51,23 +52,23 @@ class _HomeScreenState extends State<HomeScreen> {
             children: <Widget>[
               ListTile(title: Text(l10n.t('language_selector_title'))),
               RadioListTile<String>(
-                value: 'es',
-                groupValue: current.languageCode,
+                value: LocaleCubit.spanishTag,
+                groupValue: currentTag,
                 title: Text(l10n.t('language_spanish')),
                 onChanged: (String? value) async {
                   if (value != null) {
-                    await context.read<LocaleCubit>().setLocale(value);
+                    await context.read<LocaleCubit>().setLocaleTag(value);
                   }
                   if (sheetContext.mounted) Navigator.of(sheetContext).pop();
                 },
               ),
               RadioListTile<String>(
-                value: 'en',
-                groupValue: current.languageCode,
+                value: LocaleCubit.englishTag,
+                groupValue: currentTag,
                 title: Text(l10n.t('language_english')),
                 onChanged: (String? value) async {
                   if (value != null) {
-                    await context.read<LocaleCubit>().setLocale(value);
+                    await context.read<LocaleCubit>().setLocaleTag(value);
                   }
                   if (sheetContext.mounted) Navigator.of(sheetContext).pop();
                 },

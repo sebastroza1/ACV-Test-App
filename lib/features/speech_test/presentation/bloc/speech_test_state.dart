@@ -13,7 +13,7 @@ class SpeechTestState extends Equatable {
     this.errorMessage,
     this.assessment,
     this.profile,
-    this.localeCode = 'es',
+    this.localeCode = 'es-CL',
   });
 
   final SpeechUiStatus status;

@@ -10,6 +10,7 @@ class SpeechAssessment extends Equatable {
     required this.score,
     required this.transcript,
     this.speakRiskLabel = 'speak_risk_low',
+    this.speakSummaryKey = 'speak_summary_low',
     this.flags = const <String>[],
     this.evaluations = const <SpeakEvaluation>[],
     this.phraseRepetitionScore = 0,
@@ -24,6 +25,7 @@ class SpeechAssessment extends Equatable {
   final double score;
   final String transcript;
   final String speakRiskLabel;
+  final String speakSummaryKey;
   final List<String> flags;
   final List<SpeakEvaluation> evaluations;
   final double phraseRepetitionScore;
@@ -39,6 +41,7 @@ class SpeechAssessment extends Equatable {
         score,
         transcript,
         speakRiskLabel,
+        speakSummaryKey,
         flags,
         evaluations,
         phraseRepetitionScore,

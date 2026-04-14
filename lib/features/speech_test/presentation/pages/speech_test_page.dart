@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/locale/locale_cubit.dart';
 import '../../../arm_test/presentation/models/arm_route_payload.dart';
 import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
@@ -30,8 +31,8 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   @override
   void initState() {
     super.initState();
-    final String localeCode = Localizations.localeOf(context).languageCode;
-    context.read<SpeechTestBloc>().add(SpeechFlowInitialized(localeCode));
+    final String localeTag = context.read<LocaleCubit>().speechLocaleTag;
+    context.read<SpeechTestBloc>().add(SpeechFlowInitialized(localeTag));
   }
 
   @override
@@ -173,7 +174,7 @@ class _PromptView extends StatelessWidget {
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 18),
-        Text(l10n.t('speak_task_title'), style: Theme.of(context).textTheme.titleLarge),
+        Text(l10n.t(prompt.questionPromptKey), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(l10n.t(prompt.visibleText), style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 10),
@@ -229,6 +230,8 @@ class _ResultView extends StatelessWidget {
         Text('${l10n.t('speak_result_score')}: ${assessment.score.toStringAsFixed(0)}', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}'),
+        const SizedBox(height: 8),
+        Text(l10n.t(assessment.speakSummaryKey)),
         const SizedBox(height: 8),
         Text(l10n.t('speak_result_disclaimer')),
         const SizedBox(height: 16),

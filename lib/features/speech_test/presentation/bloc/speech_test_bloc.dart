@@ -243,6 +243,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       score: result.score.finalScore,
       transcript: transcripts.join(' | '),
       speakRiskLabel: result.riskLabel,
+      speakSummaryKey: result.summary,
       flags: result.flags,
       evaluations: result.evaluations,
       phraseRepetitionScore: result.score.phraseRepetitionScore,

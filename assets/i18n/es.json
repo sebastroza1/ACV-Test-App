@@ -215,5 +215,7 @@
   "language_selector_title": "Idioma",
   "language_spanish": "Español",
   "language_english": "English",
-  "speak_retry_hint": "No pudimos entenderte, intenta una vez más."
+  "speak_retry_hint": "No pudimos entenderte, intenta una vez más.",
+  "speak_prompt_repeat_phrase": "Repite la frase con claridad",
+  "speak_prompt_personal_question": "Responde la pregunta con voz clara"
 }

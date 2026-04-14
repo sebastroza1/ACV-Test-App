@@ -10,6 +10,7 @@ class SpeakPrompt extends Equatable {
     required this.type,
     required this.visibleText,
     required this.expectedAnswer,
+    required this.questionPromptKey,
     required this.maxDurationSeconds,
     required this.allowRetry,
     this.profileFieldKey,
@@ -19,6 +20,7 @@ class SpeakPrompt extends Equatable {
   final SpeakPromptType type;
   final String visibleText;
   final String expectedAnswer;
+  final String questionPromptKey;
   final int maxDurationSeconds;
   final bool allowRetry;
   final SpeakProfileFieldKey? profileFieldKey;
@@ -29,6 +31,7 @@ class SpeakPrompt extends Equatable {
         type,
         visibleText,
         expectedAnswer,
+        questionPromptKey,
         maxDurationSeconds,
         allowRetry,
         profileFieldKey,

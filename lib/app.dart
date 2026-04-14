@@ -30,71 +30,71 @@ class AcvTestApp extends StatelessWidget {
         builder: (BuildContext context, Locale locale) {
           return MaterialApp(
             locale: locale,
-      onGenerateTitle: (BuildContext context) => AppLocalizations.of(context).t('app_title'),
-      debugShowCheckedModeBanner: false,
-      localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
-        AppLocalizationsDelegate(),
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: AppLocalizations.supportedLocales,
-      initialRoute: LaunchGatePage.routeName,
-      onGenerateRoute: (RouteSettings settings) {
-        switch (settings.name) {
-          case LaunchGatePage.routeName:
-            return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
-          case HomeScreen.routeName:
-            return MaterialPageRoute<void>(builder: (_) => const HomeScreen());
-          case ProfileFormPage.routeName:
-            final ProfileFormPageArgs args =
-                (settings.arguments as ProfileFormPageArgs?) ?? const ProfileFormPageArgs(isMandatory: false);
-            return MaterialPageRoute<void>(
-              builder: (_) => BlocProvider<UserProfileCubit>(
-                create: (_) => getIt<UserProfileCubit>(),
-                child: ProfileFormPage(args: args),
-              ),
-            );
-          case SpeechTestPage.routeName:
-            final SpeechRoutePayload payload =
-                (settings.arguments as SpeechRoutePayload?) ?? const SpeechRoutePayload();
-            return MaterialPageRoute<void>(
-              builder: (_) => BlocProvider<SpeechTestBloc>(
-                create: (_) => getIt<SpeechTestBloc>(),
-                child: SpeechTestPage(payload: payload),
-              ),
-            );
-          case FaceTestPage.routeName:
-            return MaterialPageRoute<void>(
-              builder: (_) => BlocProvider<FaceTestBloc>(
-                create: (_) => getIt<FaceTestBloc>(),
-                child: const FaceTestPage(),
-              ),
-            );
-          case ArmTestPage.routeName:
-            final ArmRoutePayload payload = settings.arguments! as ArmRoutePayload;
-            return MaterialPageRoute<void>(
-              builder: (_) => BlocProvider<ArmTestBloc>(
-                create: (_) => getIt<ArmTestBloc>(),
-                child: ArmTestPage(payload: payload),
-              ),
-            );
-          case ResultPage.routeName:
-            final ResultRoutePayload payload = settings.arguments! as ResultRoutePayload;
-            return MaterialPageRoute<void>(
-              builder: (_) => BlocProvider<ResultTestBloc>(
-                create: (_) => getIt<ResultTestBloc>()..add(ResultStarted(payload)),
-                child: ResultPage(payload: payload),
-              ),
-            );
-          default:
-            return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
-        }
-      },
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.redAccent),
-        useMaterial3: true,
-      ),
+            onGenerateTitle: (BuildContext context) => AppLocalizations.of(context).t('app_title'),
+            debugShowCheckedModeBanner: false,
+            localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
+              AppLocalizationsDelegate(),
+              GlobalMaterialLocalizations.delegate,
+              GlobalWidgetsLocalizations.delegate,
+              GlobalCupertinoLocalizations.delegate,
+            ],
+            supportedLocales: AppLocalizations.supportedLocales,
+            initialRoute: LaunchGatePage.routeName,
+            onGenerateRoute: (RouteSettings settings) {
+              switch (settings.name) {
+                case LaunchGatePage.routeName:
+                  return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
+                case HomeScreen.routeName:
+                  return MaterialPageRoute<void>(builder: (_) => const HomeScreen());
+                case ProfileFormPage.routeName:
+                  final ProfileFormPageArgs args =
+                      (settings.arguments as ProfileFormPageArgs?) ?? const ProfileFormPageArgs(isMandatory: false);
+                  return MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider<UserProfileCubit>(
+                      create: (_) => getIt<UserProfileCubit>(),
+                      child: ProfileFormPage(args: args),
+                    ),
+                  );
+                case SpeechTestPage.routeName:
+                  final SpeechRoutePayload payload =
+                      (settings.arguments as SpeechRoutePayload?) ?? const SpeechRoutePayload();
+                  return MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider<SpeechTestBloc>(
+                      create: (_) => getIt<SpeechTestBloc>(),
+                      child: SpeechTestPage(payload: payload),
+                    ),
+                  );
+                case FaceTestPage.routeName:
+                  return MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider<FaceTestBloc>(
+                      create: (_) => getIt<FaceTestBloc>(),
+                      child: const FaceTestPage(),
+                    ),
+                  );
+                case ArmTestPage.routeName:
+                  final ArmRoutePayload payload = settings.arguments! as ArmRoutePayload;
+                  return MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider<ArmTestBloc>(
+                      create: (_) => getIt<ArmTestBloc>(),
+                      child: ArmTestPage(payload: payload),
+                    ),
+                  );
+                case ResultPage.routeName:
+                  final ResultRoutePayload payload = settings.arguments! as ResultRoutePayload;
+                  return MaterialPageRoute<void>(
+                    builder: (_) => BlocProvider<ResultTestBloc>(
+                      create: (_) => getIt<ResultTestBloc>()..add(ResultStarted(payload)),
+                      child: ResultPage(payload: payload),
+                    ),
+                  );
+                default:
+                  return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
+              }
+            },
+            theme: ThemeData(
+              colorScheme: ColorScheme.fromSeed(seedColor: Colors.redAccent),
+              useMaterial3: true,
+            ),
           );
         },
       ),
