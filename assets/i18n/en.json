@@ -194,7 +194,6 @@
   "speak_status_recording": "Listening…",
   "speak_status_processing": "Processing response…",
   "speak_status_done": "Response captured",
-  "speech_retry_hint": "We could not understand you, please try once more.",
   "speech_error_no_prompts": "No questions are available for this module.",
   "speak_progress_counter": "Step {current} of {total}",
   "speak_result_title": "SPEAK result",

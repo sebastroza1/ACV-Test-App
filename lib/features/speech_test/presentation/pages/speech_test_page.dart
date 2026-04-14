@@ -31,7 +31,7 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   @override
   void initState() {
     super.initState();
-    final String localeTag = context.read<LocaleCubit>().speechLocaleTag;
+    final String localeTag = context.read<LocaleCubit>().localeTag;
     context.read<SpeechTestBloc>().add(SpeechFlowInitialized(localeTag));
   }
 

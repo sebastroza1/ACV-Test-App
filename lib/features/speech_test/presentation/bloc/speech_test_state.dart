@@ -13,7 +13,7 @@ class SpeechTestState extends Equatable {
     this.errorMessage,
     this.assessment,
     this.profile,
-    this.localeCode = 'es-CL',
+    this.localeTag = 'es-CL',
   });
 
   final SpeechUiStatus status;
@@ -25,7 +25,7 @@ class SpeechTestState extends Equatable {
   final String? errorMessage;
   final SpeechAssessment? assessment;
   final UserProfile? profile;
-  final String localeCode;
+  final String localeTag;
 
   SpeakPrompt? get currentPrompt => currentIndex >= prompts.length ? null : prompts[currentIndex];
 
@@ -42,7 +42,7 @@ class SpeechTestState extends Equatable {
     bool clearError = false,
     SpeechAssessment? assessment,
     UserProfile? profile,
-    String? localeCode,
+    String? localeTag,
   }) {
     return SpeechTestState(
       status: status ?? this.status,
@@ -54,7 +54,7 @@ class SpeechTestState extends Equatable {
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       assessment: assessment ?? this.assessment,
       profile: profile ?? this.profile,
-      localeCode: localeCode ?? this.localeCode,
+      localeTag: localeTag ?? this.localeTag,
     );
   }
 
@@ -69,6 +69,6 @@ class SpeechTestState extends Equatable {
         errorMessage,
         assessment,
         profile,
-        localeCode,
+        localeTag,
       ];
 }
