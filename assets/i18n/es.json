@@ -170,5 +170,10 @@
   "profile_recommendation_cardiology_followup": "Mantener control cardiológico por antecedente cardiovascular.",
   "profile_recommendation_urgent_checkup": "Solicitar chequeo preventivo prioritario por acumulación de factores.",
   "profile_recommendation_maintain_habits": "Mantener hábitos actuales y controles preventivos regulares.",
-  "profile_recommendation_general_prevention": "Revisar factores de riesgo con un profesional de salud al menos una vez al año."
+  "profile_recommendation_general_prevention": "Revisar factores de riesgo con un profesional de salud al menos una vez al año.",
+  "profile_first_name": "Nombre",
+  "profile_last_name": "Apellido",
+  "profile_error_required_first_name": "El nombre es obligatorio.",
+  "profile_error_required_last_name": "El apellido es obligatorio.",
+  "profile_error_birth_date_required": "Debes seleccionar la fecha de nacimiento."
 }

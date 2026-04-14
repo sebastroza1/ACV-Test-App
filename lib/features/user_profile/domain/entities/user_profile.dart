@@ -8,8 +8,10 @@ enum DietQuality { healthy, intermediate, poor }
 
 class UserProfile extends Equatable {
   const UserProfile({
-    required this.fullName,
+    required this.firstName,
+    required this.lastName,
     required this.sex,
+    required this.birthDate,
     required this.isSmoker,
     required this.drinksAlcohol,
     required this.physicalActivityLevel,
@@ -21,7 +23,6 @@ class UserProfile extends Equatable {
     required this.hasHeartDisease,
     required this.hasHighCholesterol,
     this.age,
-    this.birthDate,
     this.runIdentifier,
     this.phoneNumber,
     this.relevantMedication,
@@ -29,10 +30,11 @@ class UserProfile extends Equatable {
     this.clinicalObservations,
   });
 
-  final String fullName;
+  final String firstName;
+  final String lastName;
   final int? age;
   final BiologicalSex sex;
-  final DateTime? birthDate;
+  final DateTime birthDate;
   final String? runIdentifier;
   final String? phoneNumber;
 
@@ -50,6 +52,8 @@ class UserProfile extends Equatable {
   final String? relevantMedication;
   final String? relevantAllergies;
   final String? clinicalObservations;
+
+  String get fullName => '$firstName $lastName'.trim();
 
   bool get hasRelevantRiskFactors =>
       hasHypertension ||
@@ -71,12 +75,12 @@ class UserProfile extends Equatable {
   }
 
   UserProfile copyWith({
-    String? fullName,
+    String? firstName,
+    String? lastName,
     int? age,
     bool clearAge = false,
     BiologicalSex? sex,
     DateTime? birthDate,
-    bool clearBirthDate = false,
     String? runIdentifier,
     String? phoneNumber,
     String? relevantMedication,
@@ -95,10 +99,11 @@ class UserProfile extends Equatable {
     bool? hasHighCholesterol,
   }) {
     return UserProfile(
-      fullName: fullName ?? this.fullName,
+      firstName: firstName ?? this.firstName,
+      lastName: lastName ?? this.lastName,
       age: clearAge ? null : age ?? this.age,
       sex: sex ?? this.sex,
-      birthDate: clearBirthDate ? null : birthDate ?? this.birthDate,
+      birthDate: birthDate ?? this.birthDate,
       runIdentifier: runIdentifier ?? this.runIdentifier,
       phoneNumber: phoneNumber ?? this.phoneNumber,
       isSmoker: isSmoker ?? this.isSmoker,
@@ -118,10 +123,12 @@ class UserProfile extends Equatable {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
+        'firstName': firstName,
+        'lastName': lastName,
         'fullName': fullName,
         'age': age,
         'sex': sex.name,
-        'birthDate': birthDate?.toIso8601String(),
+        'birthDate': birthDate.toIso8601String(),
         'runIdentifier': runIdentifier,
         'phoneNumber': phoneNumber,
         'isSmoker': isSmoker,
@@ -140,15 +147,27 @@ class UserProfile extends Equatable {
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
+    final String fullName = (json['fullName'] as String? ?? '').trim();
+    final String firstName = (json['firstName'] as String? ?? '').trim();
+    final String lastName = (json['lastName'] as String? ?? '').trim();
+    final List<String> split = fullName.split(RegExp(r'\s+')).where((String part) => part.isNotEmpty).toList();
+
+    final int? parsedAge = json['age'] as int?;
+    final DateTime now = DateTime.now();
+    final DateTime fallbackBirthDate = parsedAge == null ? DateTime(now.year - 30, now.month, now.day) : DateTime(now.year - parsedAge, now.month, now.day);
+    final DateTime parsedBirthDate = json['birthDate'] == null
+        ? fallbackBirthDate
+        : (DateTime.tryParse(json['birthDate'] as String) ?? fallbackBirthDate);
+
     return UserProfile(
-      fullName: json['fullName'] as String,
-      age: json['age'] as int?,
+      firstName: firstName.isNotEmpty ? firstName : (split.isNotEmpty ? split.first : ''),
+      lastName: lastName.isNotEmpty ? lastName : (split.length > 1 ? split.sublist(1).join(' ') : ''),
+      age: parsedAge,
       sex: BiologicalSex.values.firstWhere(
         (BiologicalSex value) => value.name == json['sex'],
         orElse: () => BiologicalSex.other,
       ),
-      birthDate:
-          json['birthDate'] == null ? null : DateTime.tryParse(json['birthDate'] as String),
+      birthDate: parsedBirthDate,
       runIdentifier: json['runIdentifier'] as String?,
       phoneNumber: json['phoneNumber'] as String?,
       isSmoker: json['isSmoker'] as bool? ?? false,
@@ -175,7 +194,8 @@ class UserProfile extends Equatable {
 
   @override
   List<Object?> get props => <Object?>[
-        fullName,
+        firstName,
+        lastName,
         age,
         sex,
         birthDate,

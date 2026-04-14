@@ -28,8 +28,8 @@ class ProfileFormPage extends StatefulWidget {
 class _ProfileFormPageState extends State<ProfileFormPage> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
 
-  final TextEditingController _fullNameController = TextEditingController();
-  final TextEditingController _ageController = TextEditingController();
+  final TextEditingController _firstNameController = TextEditingController();
+  final TextEditingController _lastNameController = TextEditingController();
   final TextEditingController _runController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _sleepHoursController = TextEditingController();
@@ -59,8 +59,8 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   @override
   void dispose() {
-    _fullNameController.dispose();
-    _ageController.dispose();
+    _firstNameController.dispose();
+    _lastNameController.dispose();
     _runController.dispose();
     _phoneController.dispose();
     _sleepHoursController.dispose();
@@ -117,51 +117,44 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     _SummaryCard(profile: state.profile!, assessment: state.assessment!),
                   _sectionTitle(l10n.t('profile_section_personal')),
                   TextFormField(
-                    controller: _fullNameController,
-                    decoration: InputDecoration(labelText: l10n.t('profile_full_name')),
+                    controller: _firstNameController,
+                    decoration: InputDecoration(labelText: l10n.t('profile_first_name')),
                     validator: (String? value) {
                       if (value == null || value.trim().isEmpty) {
-                        return l10n.t('profile_error_required_full_name');
+                        return l10n.t('profile_error_required_first_name');
                       }
                       return null;
                     },
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: TextFormField(
-                          controller: _ageController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(labelText: l10n.t('profile_age')),
-                          validator: (String? value) {
-                            if ((value == null || value.trim().isEmpty) && _birthDate == null) {
-                              return l10n.t('profile_error_age_or_birth_date');
-                            }
-                            if (value != null && value.trim().isNotEmpty) {
-                              final int? parsed = int.tryParse(value);
-                              if (parsed == null || parsed <= 0 || parsed > 120) {
-                                return l10n.t('profile_error_age_invalid');
-                              }
-                            }
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _pickBirthDate,
-                          icon: const Icon(Icons.calendar_today_outlined),
-                          label: Text(
-                            _birthDate == null
-                                ? l10n.t('profile_birth_date')
-                                : '${_birthDate!.day}/${_birthDate!.month}/${_birthDate!.year}',
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextFormField(
+                    controller: _lastNameController,
+                    decoration: InputDecoration(labelText: l10n.t('profile_last_name')),
+                    validator: (String? value) {
+                      if (value == null || value.trim().isEmpty) {
+                        return l10n.t('profile_error_required_last_name');
+                      }
+                      return null;
+                    },
                   ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: _pickBirthDate,
+                    icon: const Icon(Icons.calendar_today_outlined),
+                    label: Text(
+                      _birthDate == null
+                          ? l10n.t('profile_birth_date')
+                          : '${_birthDate!.day}/${_birthDate!.month}/${_birthDate!.year}',
+                    ),
+                  ),
+                  if (_birthDate != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        '${l10n.t('profile_age')}: ${_calculateAge(_birthDate!)}',
+                        style: Theme.of(context).textTheme.bodyMedium,
+                      ),
+                    ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<BiologicalSex>(
                     value: _sex,
@@ -379,13 +372,24 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     }
   }
 
+  int _calculateAge(DateTime birthDate) {
+    final DateTime now = DateTime.now();
+    int age = now.year - birthDate.year;
+    final bool birthdayPending =
+        now.month < birthDate.month || (now.month == birthDate.month && now.day < birthDate.day);
+    if (birthdayPending) {
+      age--;
+    }
+    return age;
+  }
+
   void _loadForm(UserProfile? profile) {
     if (profile == null) {
       return;
     }
 
-    _fullNameController.text = profile.fullName;
-    _ageController.text = profile.age?.toString() ?? '';
+    _firstNameController.text = profile.firstName;
+    _lastNameController.text = profile.lastName;
     _runController.text = profile.runIdentifier ?? '';
     _phoneController.text = profile.phoneNumber ?? '';
     _sleepHoursController.text = profile.sleepHours?.toString() ?? '';
@@ -407,11 +411,13 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   }
 
   UserProfile _buildProfile() {
+    final DateTime birthDate = _birthDate!;
     return UserProfile(
-      fullName: _fullNameController.text.trim(),
-      age: int.tryParse(_ageController.text.trim()),
+      firstName: _firstNameController.text.trim(),
+      lastName: _lastNameController.text.trim(),
+      age: _calculateAge(birthDate),
       sex: _sex ?? BiologicalSex.other,
-      birthDate: _birthDate,
+      birthDate: birthDate,
       runIdentifier: _runController.text.trim().isEmpty ? null : _runController.text.trim(),
       phoneNumber: _phoneController.text.trim().isEmpty ? null : _phoneController.text.trim(),
       isSmoker: _isSmoker ?? false,
@@ -434,6 +440,13 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   void _save() {
     final bool valid = _formKey.currentState?.validate() ?? false;
     if (!valid) {
+      return;
+    }
+
+    if (_birthDate == null) {
+      ScaffoldMessenger.of(context)
+        ..clearSnackBars()
+        ..showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).t('profile_error_birth_date_required'))));
       return;
     }
 

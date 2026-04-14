@@ -170,5 +170,10 @@
   "profile_recommendation_cardiology_followup": "Maintain cardiology follow-up due to cardiovascular history.",
   "profile_recommendation_urgent_checkup": "Request a priority preventive check-up due to multiple risk factors.",
   "profile_recommendation_maintain_habits": "Maintain your current habits and regular preventive check-ups.",
-  "profile_recommendation_general_prevention": "Review risk factors with a healthcare professional at least once a year."
+  "profile_recommendation_general_prevention": "Review risk factors with a healthcare professional at least once a year.",
+  "profile_first_name": "First name",
+  "profile_last_name": "Last name",
+  "profile_error_required_first_name": "First name is required.",
+  "profile_error_required_last_name": "Last name is required.",
+  "profile_error_birth_date_required": "You must select birth date."
 }
