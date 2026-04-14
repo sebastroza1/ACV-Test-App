@@ -7,15 +7,26 @@ sealed class SpeechTestEvent extends Equatable {
   List<Object?> get props => <Object?>[];
 }
 
-class SpeechTestStarted extends SpeechTestEvent {
-  const SpeechTestStarted(this.expectedPhrase);
-
-  final String expectedPhrase;
-
-  @override
-  List<Object?> get props => <Object?>[expectedPhrase];
+class SpeechFlowInitialized extends SpeechTestEvent {
+  const SpeechFlowInitialized();
 }
 
-class SpeechTestRetried extends SpeechTestEvent {
-  const SpeechTestRetried();
+class SpeechFlowStarted extends SpeechTestEvent {
+  const SpeechFlowStarted();
+}
+
+class SpeechRecordPressed extends SpeechTestEvent {
+  const SpeechRecordPressed();
+}
+
+class SpeechRetryPressed extends SpeechTestEvent {
+  const SpeechRetryPressed();
+}
+
+class SpeechPromptSkipped extends SpeechTestEvent {
+  const SpeechPromptSkipped();
+}
+
+class SpeechContinueRequested extends SpeechTestEvent {
+  const SpeechContinueRequested();
 }

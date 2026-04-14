@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'speak_evaluation.dart';
+
 class SpeechAssessment extends Equatable {
   const SpeechAssessment({
     required this.wordsPerMinute,
@@ -7,6 +9,13 @@ class SpeechAssessment extends Equatable {
     required this.errorRate,
     required this.score,
     required this.transcript,
+    this.speakRiskLabel = 'speak_risk_low',
+    this.flags = const <String>[],
+    this.evaluations = const <SpeakEvaluation>[],
+    this.phraseRepetitionScore = 0,
+    this.personalResponseScore = 0,
+    this.fluencyScore = 0,
+    this.intelligibilityScore = 0,
   });
 
   final double wordsPerMinute;
@@ -14,6 +23,13 @@ class SpeechAssessment extends Equatable {
   final double errorRate;
   final double score;
   final String transcript;
+  final String speakRiskLabel;
+  final List<String> flags;
+  final List<SpeakEvaluation> evaluations;
+  final double phraseRepetitionScore;
+  final double personalResponseScore;
+  final double fluencyScore;
+  final double intelligibilityScore;
 
   @override
   List<Object?> get props => <Object?>[
@@ -22,5 +38,12 @@ class SpeechAssessment extends Equatable {
         errorRate,
         score,
         transcript,
+        speakRiskLabel,
+        flags,
+        evaluations,
+        phraseRepetitionScore,
+        personalResponseScore,
+        fluencyScore,
+        intelligibilityScore,
       ];
 }

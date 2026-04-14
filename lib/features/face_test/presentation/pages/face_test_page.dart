@@ -5,17 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
-import '../../../arm_test/presentation/pages/arm_test_page.dart';
-import '../../../speech_test/domain/entities/speech_assessment.dart';
+import '../../../speech_test/presentation/pages/speech_test_page.dart';
 import '../../domain/entities/face_assessment.dart';
 import '../bloc/face_test_bloc.dart';
-
-class ArmRoutePayload {
-  const ArmRoutePayload({required this.speechAssessment, required this.faceAssessment});
-
-  final SpeechAssessment speechAssessment;
-  final FaceAssessment faceAssessment;
-}
 
 class FaceTestPage extends StatefulWidget {
   const FaceTestPage({super.key});
@@ -28,7 +20,7 @@ class FaceTestPage extends StatefulWidget {
 
 class _FaceTestPageState extends State<FaceTestPage> {
   String _lastToastKey = '';
-  bool _didNavigateToArm = false;
+  bool _didNavigateToSpeak = false;
 
   @override
   void initState() {
@@ -62,13 +54,13 @@ class _FaceTestPageState extends State<FaceTestPage> {
           if (!mounted) {
             return;
           }
-          if (state.currentStep == FaceStep.done && state.finalResult != null && !_didNavigateToArm) {
-            _didNavigateToArm = true;
+          if (state.currentStep == FaceStep.done && state.finalResult != null && !_didNavigateToSpeak) {
+            _didNavigateToSpeak = true;
             await Future<void>.delayed(const Duration(seconds: 2));
             if (!mounted) {
               return;
             }
-            _goToArm(context, state.finalResult!);
+            _goToSpeak(context, state.finalResult!);
             return;
           }
           if (state is FaceError) {
@@ -162,7 +154,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                             child: _TopOverlayButton(
                               tooltip: l10n.t('face_skip'),
                               label: l10n.t('face_skip'),
-                              onPressed: () => _goToArm(context, state.finalResult),
+                              onPressed: () => _goToSpeak(context, state.finalResult),
                             ),
                           ),
                           if (captureInProgress)
@@ -295,7 +287,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
     return (sum / series.length) * 100;
   }
 
-  void _goToArm(BuildContext context, FaceTestResult? finalResult) {
+  void _goToSpeak(BuildContext context, FaceTestResult? finalResult) {
     final FaceAssessment faceAssessment = finalResult == null
         ? const FaceAssessment(
             predictedLabel: 'inconclusive',
@@ -312,15 +304,8 @@ class _FaceTestPageState extends State<FaceTestPage> {
           );
 
     Navigator.of(context).pushNamed(
-      ArmTestPage.routeName,
-      arguments: ArmRoutePayload(
-        speechAssessment: const SpeechAssessment(
-          wordsPerMinute: 0,
-          pauseCount: 0,
-          errorRate: 0,
-          score: 0,
-          transcript: '',
-        ),
+      SpeechTestPage.routeName,
+      arguments: SpeechRoutePayload(
         faceAssessment: faceAssessment,
       ),
     );

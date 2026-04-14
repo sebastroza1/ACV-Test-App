@@ -1,37 +1,89 @@
-class SpeechRecognitionSample {
-  const SpeechRecognitionSample({
+import 'dart:math';
+
+class RecorderAudioSample {
+  const RecorderAudioSample({
+    required this.audioPath,
+    required this.startedAt,
+    required this.endedAt,
+    required this.latencyMs,
+    required this.durationMs,
+  });
+
+  final String? audioPath;
+  final DateTime startedAt;
+  final DateTime endedAt;
+  final int latencyMs;
+  final int durationMs;
+}
+
+class SpeechRecognitionResult {
+  const SpeechRecognitionResult({
     required this.transcript,
-    required this.durationSeconds,
-    required this.pauseCount,
+    this.confidence,
   });
 
   final String transcript;
-  final double durationSeconds;
-  final int pauseCount;
+  final double? confidence;
 }
 
-abstract class SpeechRecognitionDataSource {
-  Future<SpeechRecognitionSample> captureSpeech();
+abstract class SpeechRecorderService {
+  Future<RecorderAudioSample> record({required int maxDurationSeconds});
 }
 
-class MockSpeechRecognitionDataSource implements SpeechRecognitionDataSource {
+abstract class SpeechRecognitionService {
+  Future<SpeechRecognitionResult> transcribe({String? audioPath});
+}
+
+class MockSpeechRecorderService implements SpeechRecorderService {
   @override
-  Future<SpeechRecognitionSample> captureSpeech() async {
-    return const SpeechRecognitionSample(
-      transcript: 'Today is a bright and calm day',
-      durationSeconds: 4.8,
-      pauseCount: 1,
+  Future<RecorderAudioSample> record({required int maxDurationSeconds}) async {
+    final DateTime start = DateTime.now();
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    final DateTime end = DateTime.now();
+    return RecorderAudioSample(
+      audioPath: '/tmp/speak_${start.millisecondsSinceEpoch}.wav',
+      startedAt: start,
+      endedAt: end,
+      latencyMs: 500,
+      durationMs: min(maxDurationSeconds * 1000, 3200),
     );
   }
 }
 
-class SpeechToTextSpeechRecognitionDataSource implements SpeechRecognitionDataSource {
+class MockSpeechRecognitionService implements SpeechRecognitionService {
   @override
-  Future<SpeechRecognitionSample> captureSpeech() async {
-    return const SpeechRecognitionSample(
-      transcript: 'Today is a bright and calm day',
-      durationSeconds: 5.1,
-      pauseCount: 1,
+  Future<SpeechRecognitionResult> transcribe({String? audioPath}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    return const SpeechRecognitionResult(
+      transcript: 'el cielo es azul',
+      confidence: 0.86,
+    );
+  }
+}
+
+class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
+  @override
+  Future<RecorderAudioSample> record({required int maxDurationSeconds}) async {
+    final DateTime start = DateTime.now();
+    await Future<void>.delayed(Duration(seconds: maxDurationSeconds.clamp(2, 6)));
+    final DateTime end = DateTime.now();
+    return RecorderAudioSample(
+      audioPath: '/tmp/stt_${start.millisecondsSinceEpoch}.wav',
+      startedAt: start,
+      endedAt: end,
+      latencyMs: 650,
+      durationMs: end.difference(start).inMilliseconds,
+    );
+  }
+}
+
+class SpeechToTextRecognitionService implements SpeechRecognitionService {
+  @override
+  Future<SpeechRecognitionResult> transcribe({String? audioPath}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    return const SpeechRecognitionResult(
+      transcript: 'hoy es un buen dia',
+      confidence: 0.78,
     );
   }
 }

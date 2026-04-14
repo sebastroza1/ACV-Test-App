@@ -24,6 +24,8 @@ import '../../features/result_test/presentation/bloc/result_test_bloc.dart';
 import '../../features/speech_test/data/datasources/speech_recognition_data_source.dart';
 import '../../features/speech_test/data/repositories/speech_test_repository_impl.dart';
 import '../../features/speech_test/domain/repositories/speech_test_repository.dart';
+import '../../features/speech_test/domain/services/personal_answer_validation_service.dart';
+import '../../features/speech_test/domain/services/speak_scoring_service.dart';
 import '../../features/speech_test/domain/usecases/run_speech_test_usecase.dart';
 import '../../features/speech_test/presentation/bloc/speech_test_bloc.dart';
 import '../../features/user_profile/data/datasources/user_profile_local_data_source.dart';
@@ -50,16 +52,19 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<ProfileRiskScorer>(ProfileRiskScorer.new)
     ..registerLazySingleton<ProfileRecommendationsBuilder>(ProfileRecommendationsBuilder.new)
     ..registerFactory<UserProfileCubit>(() => UserProfileCubit(getIt(), getIt(), getIt()))
-    ..registerLazySingleton<SpeechRecognitionDataSource>(
-      () => config.useMocks
-          ? MockSpeechRecognitionDataSource()
-          : SpeechToTextSpeechRecognitionDataSource(),
+    ..registerLazySingleton<SpeechRecorderService>(
+      () => config.useMocks ? MockSpeechRecorderService() : SpeechToTextSpeechRecorderService(),
+    )
+    ..registerLazySingleton<SpeechRecognitionService>(
+      () => config.useMocks ? MockSpeechRecognitionService() : SpeechToTextRecognitionService(),
     )
     ..registerLazySingleton<SpeechTestRepository>(
-      () => SpeechTestRepositoryImpl(getIt()),
+      () => SpeechTestRepositoryImpl(recorderService: getIt(), recognitionService: getIt()),
     )
     ..registerLazySingleton<RunSpeechTestUseCase>(() => RunSpeechTestUseCase(getIt()))
-    ..registerFactory<SpeechTestBloc>(() => SpeechTestBloc(getIt()))
+    ..registerLazySingleton<PersonalAnswerValidationService>(PersonalAnswerValidationService.new)
+    ..registerLazySingleton<SpeakScoringService>(SpeakScoringService.new)
+    ..registerFactory<SpeechTestBloc>(() => SpeechTestBloc(getIt(), getIt(), getIt(), getIt()))
     ..registerLazySingleton<FaceCameraDataSource>(
       () => config.useMocks ? MockFaceDataSource() : CameraFaceDataSource(),
     )

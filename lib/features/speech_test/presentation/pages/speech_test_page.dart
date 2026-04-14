@@ -14,123 +14,226 @@ class SpeechRoutePayload {
   final FaceAssessment? faceAssessment;
 }
 
-class SpeechTestPage extends StatelessWidget {
+class SpeechTestPage extends StatefulWidget {
   const SpeechTestPage({required this.payload, super.key});
 
   static const String routeName = '/speech';
 
   final SpeechRoutePayload payload;
 
-  Future<void> _omit(BuildContext context) async {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    await showDialog<void>(
-      context: context,
-      builder: (BuildContext dialogContext) => AlertDialog(
-        title: Text(l10n.t('module_skip')),
-        content: TextField(decoration: InputDecoration(hintText: l10n.t('omit_reason_placeholder'))),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () {
-              Navigator.of(dialogContext).pop();
-              Navigator.of(context).pushNamed(
-                ArmTestPage.routeName,
-                arguments: ArmRoutePayload(
-                  speechAssessment: const SpeechAssessment(
-                    wordsPerMinute: 0,
-                    pauseCount: 0,
-                    errorRate: 1,
-                    score: 0,
-                    transcript: '',
-                  ),
-                  faceAssessment: _resolvedFaceAssessment(),
-                ),
-              );
-            },
-            child: Text(l10n.t('module_continue')),
-          ),
-        ],
-      ),
-    );
+  @override
+  State<SpeechTestPage> createState() => _SpeechTestPageState();
+}
+
+class _SpeechTestPageState extends State<SpeechTestPage> {
+  @override
+  void initState() {
+    super.initState();
+    context.read<SpeechTestBloc>().add(const SpeechFlowInitialized());
   }
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final String expectedPhrase = l10n.t('speech_expected_phrase');
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('speech_title'))),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: BlocBuilder<SpeechTestBloc, SpeechTestState>(
-          builder: (BuildContext context, SpeechTestState state) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(l10n.t('speech_subtitle')),
-                const SizedBox(height: 16),
-                Text(expectedPhrase, style: Theme.of(context).textTheme.titleMedium),
-                const SizedBox(height: 24),
-                if (state.status == SpeechTestStatus.success && state.assessment != null) ...<Widget>[
-                  _MetricRow(label: l10n.t('speech_wpm'), value: state.assessment!.wordsPerMinute.toStringAsFixed(1)),
-                  _MetricRow(label: l10n.t('speech_pauses'), value: '${state.assessment!.pauseCount}'),
-                  _MetricRow(label: l10n.t('speech_error_rate'), value: '${(state.assessment!.errorRate * 100).toStringAsFixed(0)}%'),
-                  _MetricRow(label: l10n.t('speech_score'), value: state.assessment!.score.toStringAsFixed(0)),
-                ] else if (state.status == SpeechTestStatus.failure) ...<Widget>[
-                  Text(state.errorMessage ?? l10n.t('generic_error')),
-                ] else if (state.status == SpeechTestStatus.loading) ...<Widget>[
-                  const Center(child: CircularProgressIndicator()),
-                ],
-                const Spacer(),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: <Widget>[
-                    FilledButton(
-                      onPressed: state.status == SpeechTestStatus.loading
-                          ? null
-                          : () => context.read<SpeechTestBloc>().add(SpeechTestStarted(expectedPhrase)),
-                      child: Text(l10n.t('speech_start')),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => context.read<SpeechTestBloc>().add(const SpeechTestRetried()),
-                      child: Text(l10n.t('module_retry')),
-                    ),
-                    TextButton(
-                      onPressed: () => _omit(context),
-                      child: Text(l10n.t('module_skip')),
-                    ),
-                    if (state.assessment != null)
-                      FilledButton.tonal(
-                        onPressed: () {
-                          Navigator.of(context).pushNamed(
-                            ArmTestPage.routeName,
-                            arguments: ArmRoutePayload(
-                              speechAssessment: state.assessment!,
-                              faceAssessment: _resolvedFaceAssessment(),
-                            ),
-                          );
-                        },
-                        child: Text(l10n.t('module_continue')),
-                      ),
-                  ],
-                ),
-              ],
-            );
-          },
+      appBar: AppBar(title: Text(l10n.t('speak_title'))),
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: BlocBuilder<SpeechTestBloc, SpeechTestState>(
+            builder: (BuildContext context, SpeechTestState state) {
+              if (state.status == SpeechUiStatus.idle) {
+                return _IntroView(
+                  onStart: () => context.read<SpeechTestBloc>().add(const SpeechFlowStarted()),
+                  onSkip: () => _continueToArm(context, _emptyAssessment()),
+                );
+              }
+
+              if (state.status == SpeechUiStatus.completed && state.assessment != null) {
+                return _ResultView(
+                  assessment: state.assessment!,
+                  onContinue: () => _continueToArm(context, state.assessment!),
+                );
+              }
+
+              return _PromptView(
+                state: state,
+                onRecord: () => context.read<SpeechTestBloc>().add(const SpeechRecordPressed()),
+                onRetry: () => context.read<SpeechTestBloc>().add(const SpeechRetryPressed()),
+                onSkip: () => context.read<SpeechTestBloc>().add(const SpeechPromptSkipped()),
+                l10n: l10n,
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  FaceAssessment _resolvedFaceAssessment() {
-    return payload.faceAssessment ??
-        const FaceAssessment(
-          predictedLabel: 'inconclusive',
-          confidence: 0,
-          score: 0,
-          controlledFailure: true,
-        );
+  SpeechAssessment _emptyAssessment() => const SpeechAssessment(
+        wordsPerMinute: 0,
+        pauseCount: 0,
+        errorRate: 1,
+        score: 0,
+        transcript: '',
+      );
+
+  void _continueToArm(BuildContext context, SpeechAssessment assessment) {
+    Navigator.of(context).pushNamed(
+      ArmTestPage.routeName,
+      arguments: ArmRoutePayload(
+        speechAssessment: assessment,
+        faceAssessment: widget.payload.faceAssessment ??
+            const FaceAssessment(
+              predictedLabel: 'inconclusive',
+              confidence: 0,
+              score: 0,
+              controlledFailure: true,
+            ),
+      ),
+    );
+  }
+}
+
+class _IntroView extends StatelessWidget {
+  const _IntroView({required this.onStart, required this.onSkip});
+
+  final VoidCallback onStart;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(l10n.t('speak_intro_title'), style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        Text(l10n.t('speak_intro_subtitle'), style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 12),
+        Text(l10n.t('speak_disclaimer')),
+        const Spacer(),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(onPressed: onStart, child: Text(l10n.t('speak_start'))),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
+        ),
+      ],
+    );
+  }
+}
+
+class _PromptView extends StatelessWidget {
+  const _PromptView({
+    required this.state,
+    required this.onRecord,
+    required this.onRetry,
+    required this.onSkip,
+    required this.l10n,
+  });
+
+  final SpeechTestState state;
+  final VoidCallback onRecord;
+  final VoidCallback onRetry;
+  final VoidCallback onSkip;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final prompt = state.currentPrompt;
+    if (prompt == null) {
+      return Center(child: Text(l10n.t('generic_error')));
+    }
+
+    String statusText = l10n.t('speak_status_press');
+    if (state.status == SpeechUiStatus.recording) {
+      statusText = l10n.t('speak_status_recording');
+    } else if (state.status == SpeechUiStatus.processing) {
+      statusText = l10n.t('speak_status_processing');
+    } else if (state.status == SpeechUiStatus.success) {
+      statusText = l10n.t('speak_status_done');
+    } else if (state.status == SpeechUiStatus.error) {
+      statusText = l10n.t(state.errorMessage ?? 'speak_retry_hint');
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        LinearProgressIndicator(value: (state.currentIndex + 1) / state.prompts.length),
+        const SizedBox(height: 12),
+        Text(
+          l10n.t('speak_progress_counter').replaceFirst('{current}', '${state.currentIndex + 1}').replaceFirst('{total}', '${state.prompts.length}'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 18),
+        Text(l10n.t('speak_task_title'), style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text(l10n.t(prompt.visibleText), style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 14),
+        Text(statusText, style: Theme.of(context).textTheme.titleMedium),
+        const Spacer(),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton(
+            onPressed: state.status == SpeechUiStatus.processing || state.status == SpeechUiStatus.recording
+                ? null
+                : onRecord,
+            child: Text(l10n.t('speak_record_button')),
+          ),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton(
+            onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
+            child: Text(l10n.t('module_retry')),
+          ),
+        ),
+        const SizedBox(height: 8),
+        SizedBox(
+          width: double.infinity,
+          child: TextButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
+        ),
+      ],
+    );
+  }
+}
+
+class _ResultView extends StatelessWidget {
+  const _ResultView({required this.assessment, required this.onContinue});
+
+  final SpeechAssessment assessment;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(l10n.t('speak_result_title'), style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 12),
+        Text('${l10n.t('speak_result_score')}: ${assessment.score.toStringAsFixed(0)}', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}'),
+        const SizedBox(height: 8),
+        Text(l10n.t('speak_result_disclaimer')),
+        const SizedBox(height: 16),
+        _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
+        _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
+        _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0)),
+        const Spacer(),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.tonal(onPressed: onContinue, child: Text(l10n.t('module_continue'))),
+        ),
+      ],
+    );
   }
 }
 
@@ -143,7 +246,7 @@ class _MetricRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: <Widget>[Text(label), Text(value)],
