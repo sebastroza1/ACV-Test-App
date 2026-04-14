@@ -4,7 +4,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
-import '../../../face_test/presentation/pages/face_test_page.dart';
 import '../../domain/entities/speech_assessment.dart';
 import '../bloc/speech_test_bloc.dart';
 
