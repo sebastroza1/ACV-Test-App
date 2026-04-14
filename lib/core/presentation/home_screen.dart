@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
 import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import '../di/injection_container.dart';
 import '../i18n/app_localizations.dart';
+import '../locale/locale_cubit.dart';
 import '../utils/permission_service.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -36,6 +38,48 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+
+  Future<void> _showLanguageSelector(BuildContext context) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    final LocaleCubit localeCubit = context.read<LocaleCubit>();
+    final String currentTag = localeCubit.speechLocaleTag;
+    await showModalBottomSheet<void>(
+      context: context,
+      builder: (BuildContext sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(title: Text(l10n.t('language_selector_title'))),
+              RadioListTile<String>(
+                value: LocaleCubit.spanishTag,
+                groupValue: currentTag,
+                title: Text(l10n.t('language_spanish')),
+                onChanged: (String? value) async {
+                  if (value != null) {
+                    await context.read<LocaleCubit>().setLocaleTag(value);
+                  }
+                  if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                },
+              ),
+              RadioListTile<String>(
+                value: LocaleCubit.englishTag,
+                groupValue: currentTag,
+                title: Text(l10n.t('language_english')),
+                onChanged: (String? value) async {
+                  if (value != null) {
+                    await context.read<LocaleCubit>().setLocaleTag(value);
+                  }
+                  if (sheetContext.mounted) Navigator.of(sheetContext).pop();
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -44,7 +88,13 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Text(l10n.t('home_title')),
         actions: <Widget>[
           IconButton(
+            icon: const Icon(Icons.translate_rounded),
+            tooltip: l10n.t('language_selector_title'),
+            onPressed: () => _showLanguageSelector(context),
+          ),
+          IconButton(
             icon: const Icon(Icons.account_circle_outlined),
+            tooltip: l10n.t('profile_title'),
             onPressed: () {
               Navigator.of(context).pushNamed(
                 ProfileFormPage.routeName,

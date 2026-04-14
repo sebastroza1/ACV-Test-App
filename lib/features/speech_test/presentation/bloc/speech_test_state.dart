@@ -1,30 +1,74 @@
 part of 'speech_test_bloc.dart';
 
-enum SpeechTestStatus { initial, loading, success, failure }
+enum SpeechUiStatus { idle, asking, recording, processing, success, error, completed }
 
 class SpeechTestState extends Equatable {
   const SpeechTestState({
-    this.status = SpeechTestStatus.initial,
-    this.assessment,
+    this.status = SpeechUiStatus.idle,
+    this.prompts = const <SpeakPrompt>[],
+    this.attempts = const <SpeakAttempt>[],
+    this.evaluations = const <SpeakEvaluation>[],
+    this.retryUsedPromptIds = const <String>{},
+    this.currentIndex = 0,
     this.errorMessage,
+    this.assessment,
+    this.profile,
+    this.localeCode = 'es-CL',
   });
 
-  final SpeechTestStatus status;
-  final SpeechAssessment? assessment;
+  final SpeechUiStatus status;
+  final List<SpeakPrompt> prompts;
+  final List<SpeakAttempt> attempts;
+  final List<SpeakEvaluation> evaluations;
+  final Set<String> retryUsedPromptIds;
+  final int currentIndex;
   final String? errorMessage;
+  final SpeechAssessment? assessment;
+  final UserProfile? profile;
+  final String localeCode;
+
+  SpeakPrompt? get currentPrompt => currentIndex >= prompts.length ? null : prompts[currentIndex];
+
+  double get progress => prompts.isEmpty ? 0 : (currentIndex / prompts.length).clamp(0, 1);
 
   SpeechTestState copyWith({
-    SpeechTestStatus? status,
-    SpeechAssessment? assessment,
+    SpeechUiStatus? status,
+    List<SpeakPrompt>? prompts,
+    List<SpeakAttempt>? attempts,
+    List<SpeakEvaluation>? evaluations,
+    Set<String>? retryUsedPromptIds,
+    int? currentIndex,
     String? errorMessage,
+    bool clearError = false,
+    SpeechAssessment? assessment,
+    UserProfile? profile,
+    String? localeCode,
   }) {
     return SpeechTestState(
       status: status ?? this.status,
+      prompts: prompts ?? this.prompts,
+      attempts: attempts ?? this.attempts,
+      evaluations: evaluations ?? this.evaluations,
+      retryUsedPromptIds: retryUsedPromptIds ?? this.retryUsedPromptIds,
+      currentIndex: currentIndex ?? this.currentIndex,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       assessment: assessment ?? this.assessment,
-      errorMessage: errorMessage ?? this.errorMessage,
+      profile: profile ?? this.profile,
+      localeCode: localeCode ?? this.localeCode,
     );
   }
 
   @override
-  List<Object?> get props => <Object?>[status, assessment, errorMessage];
+  List<Object?> get props => <Object?>[
+        status,
+        prompts,
+        attempts,
+        evaluations,
+        retryUsedPromptIds,
+        currentIndex,
+        errorMessage,
+        assessment,
+        profile,
+        localeCode,
+      ];
 }

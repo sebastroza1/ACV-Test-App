@@ -1,41 +1,58 @@
 import '../../../../core/errors/app_error.dart';
 import '../../../../core/errors/app_result.dart';
-import '../../domain/entities/speech_assessment.dart';
+import '../../domain/entities/speak_attempt.dart';
+import '../../domain/entities/speak_prompt.dart';
 import '../../domain/repositories/speech_test_repository.dart';
 import '../datasources/speech_recognition_data_source.dart';
 
 class SpeechTestRepositoryImpl implements SpeechTestRepository {
-  const SpeechTestRepositoryImpl(this.dataSource);
+  const SpeechTestRepositoryImpl({
+    required this.recorderService,
+    required this.recognitionService,
+  });
 
-  final SpeechRecognitionDataSource dataSource;
+  final SpeechRecorderService recorderService;
+  final SpeechRecognitionService recognitionService;
 
   @override
-  Future<AppResult<SpeechAssessment>> runSpeechAssessment({required String expectedPhrase}) async {
-    final SpeechRecognitionSample sample = await dataSource.captureSpeech();
-    if (sample.transcript.trim().isEmpty) {
-      return const Failure<SpeechAssessment>(
-        AppError(message: 'No speech captured', code: 'speech_empty'),
+  Future<AppResult<SpeakAttempt>> captureAttempt({
+    required SpeakPrompt prompt,
+    required bool wasRetried,
+    required String localeCode,
+  }) async {
+    try {
+      final RecorderAudioSample sample = await recorderService.record(
+        maxDurationSeconds: prompt.maxDurationSeconds,
+        localeCode: localeCode,
+      );
+      final SpeechRecognitionResult recognition = await recognitionService.transcribe(
+        audioPath: sample.audioPath,
+        localeCode: localeCode,
+      );
+
+      if (recognition.transcript.trim().isEmpty) {
+        return const Failure<SpeakAttempt>(
+          AppError(message: 'No speech captured', code: 'speech_empty'),
+        );
+      }
+
+      return Success<SpeakAttempt>(
+        SpeakAttempt(
+          promptId: prompt.id,
+          audioPath: sample.audioPath,
+          transcript: recognition.transcript,
+          startedAt: sample.startedAt,
+          endedAt: sample.endedAt,
+          latencyMs: sample.latencyMs,
+          durationMs: sample.durationMs,
+          wasRetried: wasRetried,
+          recognitionConfidence: recognition.confidence,
+        ),
+      );
+    } catch (_) {
+      return const Failure<SpeakAttempt>(
+        AppError(message: 'Speech capture failed', code: 'speech_capture_failed'),
       );
     }
-
-    final List<String> expectedWords = expectedPhrase.toLowerCase().replaceAll('.', '').split(' ');
-    final List<String> actualWords = sample.transcript.toLowerCase().replaceAll('.', '').split(' ');
-    final int totalExpected = expectedWords.length;
-    final int matches = expectedWords.where(actualWords.contains).length;
-    final double errorRate = totalExpected == 0 ? 1 : 1 - (matches / totalExpected);
-    final double wpm = actualWords.length / (sample.durationSeconds / 60);
-    final double score = (100 - (errorRate * 60) - (sample.pauseCount * 8) - (wpm < 80 ? 15 : 0))
-        .clamp(0, 100)
-        .toDouble();
-
-    return Success<SpeechAssessment>(
-      SpeechAssessment(
-        wordsPerMinute: wpm,
-        pauseCount: sample.pauseCount,
-        errorRate: errorRate,
-        score: score,
-        transcript: sample.transcript,
-      ),
-    );
   }
 }

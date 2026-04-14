@@ -1,5 +1,6 @@
 import '../../../../core/errors/app_result.dart';
-import '../entities/speech_assessment.dart';
+import '../entities/speak_attempt.dart';
+import '../entities/speak_prompt.dart';
 import '../repositories/speech_test_repository.dart';
 
 class RunSpeechTestUseCase {
@@ -7,7 +8,11 @@ class RunSpeechTestUseCase {
 
   final SpeechTestRepository repository;
 
-  Future<AppResult<SpeechAssessment>> call({required String expectedPhrase}) {
-    return repository.runSpeechAssessment(expectedPhrase: expectedPhrase);
+  Future<AppResult<SpeakAttempt>> call({
+    required SpeakPrompt prompt,
+    required bool wasRetried,
+    required String localeCode,
+  }) {
+    return repository.captureAttempt(prompt: prompt, wasRetried: wasRetried, localeCode: localeCode);
   }
 }

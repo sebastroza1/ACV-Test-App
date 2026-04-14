@@ -7,8 +7,8 @@ class AppLocalizations {
   const AppLocalizations(this.locale, this._values);
 
   static const List<Locale> supportedLocales = <Locale>[
-    Locale('en'),
-    Locale('es'),
+    Locale('es', 'CL'),
+    Locale('en', 'US'),
   ];
 
   final Locale locale;
