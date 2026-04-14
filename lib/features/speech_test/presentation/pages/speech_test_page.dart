@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../arm_test/presentation/models/arm_route_payload.dart';
 import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../domain/entities/speech_assessment.dart';
 import '../bloc/speech_test_bloc.dart';
+import '../widgets/listening_mic_indicator.dart';
 
 class SpeechRoutePayload {
   const SpeechRoutePayload({this.faceAssessment});
@@ -105,7 +107,7 @@ class _IntroView extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(l10n.t('speak_intro_title'), style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
@@ -173,8 +175,14 @@ class _PromptView extends StatelessWidget {
         Text(l10n.t('speak_task_title'), style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
         Text(l10n.t(prompt.visibleText), style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 14),
-        Text(statusText, style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 10),
+        ListeningMicIndicator(status: state.status),
+        const SizedBox(height: 8),
+        Text(
+          statusText,
+          style: Theme.of(context).textTheme.titleMedium,
+          textAlign: TextAlign.center,
+        ),
         const Spacer(),
         SizedBox(
           width: double.infinity,

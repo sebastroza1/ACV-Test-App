@@ -3,18 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../result_test/presentation/pages/result_page.dart';
-import '../../../face_test/domain/entities/face_assessment.dart';
-import '../../../speech_test/domain/entities/speech_assessment.dart';
 import '../../domain/entities/arm_assessment.dart';
+import '../models/arm_route_payload.dart';
 import '../bloc/arm_test_bloc.dart';
-
-
-class ArmRoutePayload {
-  const ArmRoutePayload({required this.speechAssessment, required this.faceAssessment});
-
-  final SpeechAssessment speechAssessment;
-  final FaceAssessment faceAssessment;
-}
 
 class ArmTestPage extends StatelessWidget {
   const ArmTestPage({required this.payload, super.key});

@@ -7,6 +7,7 @@ import 'core/i18n/app_localizations.dart';
 import 'core/presentation/home_screen.dart';
 import 'core/presentation/launch_gate_page.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
+import 'features/arm_test/presentation/models/arm_route_payload.dart';
 import 'features/arm_test/presentation/pages/arm_test_page.dart';
 import 'features/face_test/presentation/bloc/face_test_bloc.dart';
 import 'features/face_test/presentation/pages/face_test_page.dart';
