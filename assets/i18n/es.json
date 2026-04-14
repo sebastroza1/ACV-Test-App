@@ -211,5 +211,9 @@
   "speak_summary_low": "No se observaron dificultades relevantes en la respuesta verbal.",
   "speak_summary_mild": "Se detectaron dificultades leves en el habla.",
   "speak_summary_moderate": "Se detectaron varias dificultades en la respuesta verbal.",
-  "speak_summary_marked": "Se detectaron dificultades marcadas en el habla y la lucidez verbal."
+  "speak_summary_marked": "Se detectaron dificultades marcadas en el habla y la lucidez verbal.",
+  "language_selector_title": "Idioma",
+  "language_spanish": "Español",
+  "language_english": "English",
+  "speak_retry_hint": "No pudimos entenderte, intenta una vez más."
 }

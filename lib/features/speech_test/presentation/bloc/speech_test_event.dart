@@ -8,7 +8,12 @@ sealed class SpeechTestEvent extends Equatable {
 }
 
 class SpeechFlowInitialized extends SpeechTestEvent {
-  const SpeechFlowInitialized();
+  const SpeechFlowInitialized(this.localeCode);
+
+  final String localeCode;
+
+  @override
+  List<Object?> get props => <Object?>[localeCode];
 }
 
 class SpeechFlowStarted extends SpeechTestEvent {

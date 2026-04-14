@@ -27,16 +27,16 @@ class SpeechRecognitionResult {
 }
 
 abstract class SpeechRecorderService {
-  Future<RecorderAudioSample> record({required int maxDurationSeconds});
+  Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeCode});
 }
 
 abstract class SpeechRecognitionService {
-  Future<SpeechRecognitionResult> transcribe({String? audioPath});
+  Future<SpeechRecognitionResult> transcribe({String? audioPath, required String localeCode});
 }
 
 class MockSpeechRecorderService implements SpeechRecorderService {
   @override
-  Future<RecorderAudioSample> record({required int maxDurationSeconds}) async {
+  Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeCode}) async {
     final DateTime start = DateTime.now();
     await Future<void>.delayed(const Duration(milliseconds: 700));
     final DateTime end = DateTime.now();
@@ -52,10 +52,10 @@ class MockSpeechRecorderService implements SpeechRecorderService {
 
 class MockSpeechRecognitionService implements SpeechRecognitionService {
   @override
-  Future<SpeechRecognitionResult> transcribe({String? audioPath}) async {
+  Future<SpeechRecognitionResult> transcribe({String? audioPath, required String localeCode}) async {
     await Future<void>.delayed(const Duration(milliseconds: 500));
-    return const SpeechRecognitionResult(
-      transcript: 'el cielo es azul',
+    return SpeechRecognitionResult(
+      transcript: localeCode.startsWith('en') ? 'the sky is blue' : 'el cielo es azul',
       confidence: 0.86,
     );
   }
@@ -63,7 +63,7 @@ class MockSpeechRecognitionService implements SpeechRecognitionService {
 
 class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
   @override
-  Future<RecorderAudioSample> record({required int maxDurationSeconds}) async {
+  Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeCode}) async {
     final DateTime start = DateTime.now();
     await Future<void>.delayed(Duration(seconds: maxDurationSeconds.clamp(2, 6)));
     final DateTime end = DateTime.now();
@@ -79,10 +79,10 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
 
 class SpeechToTextRecognitionService implements SpeechRecognitionService {
   @override
-  Future<SpeechRecognitionResult> transcribe({String? audioPath}) async {
+  Future<SpeechRecognitionResult> transcribe({String? audioPath, required String localeCode}) async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    return const SpeechRecognitionResult(
-      transcript: 'hoy es un buen dia',
+    return SpeechRecognitionResult(
+      transcript: localeCode.startsWith('en') ? 'today is a good day' : 'hoy es un buen dia',
       confidence: 0.78,
     );
   }

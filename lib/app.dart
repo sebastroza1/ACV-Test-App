@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'core/di/injection_container.dart';
 import 'core/i18n/app_localizations.dart';
+import 'core/locale/locale_cubit.dart';
 import 'core/presentation/home_screen.dart';
 import 'core/presentation/launch_gate_page.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
@@ -23,7 +24,12 @@ class AcvTestApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return BlocProvider<LocaleCubit>.value(
+      value: getIt<LocaleCubit>(),
+      child: BlocBuilder<LocaleCubit, Locale>(
+        builder: (BuildContext context, Locale locale) {
+          return MaterialApp(
+            locale: locale,
       onGenerateTitle: (BuildContext context) => AppLocalizations.of(context).t('app_title'),
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const <LocalizationsDelegate<dynamic>>[
@@ -88,6 +94,9 @@ class AcvTestApp extends StatelessWidget {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.redAccent),
         useMaterial3: true,
+      ),
+          );
+        },
       ),
     );
   }

@@ -10,6 +10,7 @@ import '../../domain/entities/speak_prompt.dart';
 import '../../domain/entities/speak_result.dart';
 import '../../domain/entities/speech_assessment.dart';
 import '../../domain/services/personal_answer_validation_service.dart';
+import '../../domain/services/speak_prompt_factory.dart';
 import '../../domain/services/speak_scoring_service.dart';
 import '../../domain/usecases/run_speech_test_usecase.dart';
 
@@ -22,6 +23,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     this._userProfileRepository,
     this._personalValidationService,
     this._speakScoringService,
+    this._promptFactory,
   ) : super(const SpeechTestState()) {
     on<SpeechFlowInitialized>(_onInitialized);
     on<SpeechFlowStarted>(_onStarted);
@@ -35,15 +37,17 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   final UserProfileRepository _userProfileRepository;
   final PersonalAnswerValidationService _personalValidationService;
   final SpeakScoringService _speakScoringService;
+  final SpeakPromptFactory _promptFactory;
 
   Future<void> _onInitialized(SpeechFlowInitialized event, Emitter<SpeechTestState> emit) async {
     final UserProfile? profile = await _userProfileRepository.getProfile();
-    final List<SpeakPrompt> prompts = _buildPrompts(profile);
+    final List<SpeakPrompt> prompts = _promptFactory.build(profile: profile, localeCode: event.localeCode);
     emit(state.copyWith(
       profile: profile,
       prompts: prompts,
       status: SpeechUiStatus.idle,
       clearError: true,
+      localeCode: event.localeCode,
     ));
   }
 
@@ -68,6 +72,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     final AppResult<SpeakAttempt> result = await _runSpeechTestUseCase(
       prompt: prompt,
       wasRetried: isRetry,
+      localeCode: state.localeCode,
     );
 
     result.when(
@@ -255,82 +260,4 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     return (matches / expectedWords.length).clamp(0, 1).toDouble();
   }
 
-  List<SpeakPrompt> _buildPrompts(UserProfile? profile) {
-    final List<SpeakPrompt> prompts = <SpeakPrompt>[
-      const SpeakPrompt(
-        id: 'phrase_1',
-        type: SpeakPromptType.phrase,
-        visibleText: 'speak_phrase_visible_1',
-        expectedAnswer: 'El cielo es azul',
-        maxDurationSeconds: 6,
-        allowRetry: true,
-      ),
-      const SpeakPrompt(
-        id: 'phrase_2',
-        type: SpeakPromptType.phrase,
-        visibleText: 'speak_phrase_visible_2',
-        expectedAnswer: 'Hoy es un buen día',
-        maxDurationSeconds: 6,
-        allowRetry: true,
-      ),
-    ];
-
-    if (profile == null) {
-      return prompts;
-    }
-
-    if (profile.firstName.trim().isNotEmpty) {
-      prompts.add(
-        SpeakPrompt(
-          id: 'question_first_name',
-          type: SpeakPromptType.personalQuestion,
-          visibleText: 'speak_question_first_name',
-          expectedAnswer: profile.firstName,
-          profileFieldKey: SpeakProfileFieldKey.firstName,
-          maxDurationSeconds: 6,
-          allowRetry: true,
-        ),
-      );
-    }
-    if (profile.lastName.trim().isNotEmpty) {
-      prompts.add(
-        SpeakPrompt(
-          id: 'question_last_name',
-          type: SpeakPromptType.personalQuestion,
-          visibleText: 'speak_question_last_name',
-          expectedAnswer: profile.lastName,
-          profileFieldKey: SpeakProfileFieldKey.lastName,
-          maxDurationSeconds: 6,
-          allowRetry: true,
-        ),
-      );
-    }
-    if (profile.age != null) {
-      prompts.add(
-        SpeakPrompt(
-          id: 'question_age',
-          type: SpeakPromptType.personalQuestion,
-          visibleText: 'speak_question_age',
-          expectedAnswer: '${profile.age}',
-          profileFieldKey: SpeakProfileFieldKey.age,
-          maxDurationSeconds: 6,
-          allowRetry: true,
-        ),
-      );
-    }
-
-    prompts.add(
-      SpeakPrompt(
-        id: 'question_birth_year',
-        type: SpeakPromptType.personalQuestion,
-        visibleText: 'speak_question_birth_year',
-        expectedAnswer: '${profile.birthDate.year}',
-        profileFieldKey: SpeakProfileFieldKey.birthYear,
-        maxDurationSeconds: 6,
-        allowRetry: true,
-      ),
-    );
-
-    return prompts;
-  }
 }

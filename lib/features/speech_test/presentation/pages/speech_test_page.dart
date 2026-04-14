@@ -30,7 +30,8 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   @override
   void initState() {
     super.initState();
-    context.read<SpeechTestBloc>().add(const SpeechFlowInitialized());
+    final String localeCode = Localizations.localeOf(context).languageCode;
+    context.read<SpeechTestBloc>().add(SpeechFlowInitialized(localeCode));
   }
 
   @override

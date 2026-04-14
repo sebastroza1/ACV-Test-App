@@ -11,7 +11,8 @@ class RunSpeechTestUseCase {
   Future<AppResult<SpeakAttempt>> call({
     required SpeakPrompt prompt,
     required bool wasRetried,
+    required String localeCode,
   }) {
-    return repository.captureAttempt(prompt: prompt, wasRetried: wasRetried);
+    return repository.captureAttempt(prompt: prompt, wasRetried: wasRetried, localeCode: localeCode);
   }
 }

@@ -6,5 +6,6 @@ abstract class SpeechTestRepository {
   Future<AppResult<SpeakAttempt>> captureAttempt({
     required SpeakPrompt prompt,
     required bool wasRetried,
+    required String localeCode,
   });
 }

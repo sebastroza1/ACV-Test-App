@@ -18,13 +18,16 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
   Future<AppResult<SpeakAttempt>> captureAttempt({
     required SpeakPrompt prompt,
     required bool wasRetried,
+    required String localeCode,
   }) async {
     try {
       final RecorderAudioSample sample = await recorderService.record(
         maxDurationSeconds: prompt.maxDurationSeconds,
+        localeCode: localeCode,
       );
       final SpeechRecognitionResult recognition = await recognitionService.transcribe(
         audioPath: sample.audioPath,
+        localeCode: localeCode,
       );
 
       if (recognition.transcript.trim().isEmpty) {

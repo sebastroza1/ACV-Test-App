@@ -183,8 +183,8 @@
   "speak_start": "Start",
   "speak_skip": "Skip",
   "speak_task_title": "Current task",
-  "speak_phrase_visible_1": "El cielo es azul",
-  "speak_phrase_visible_2": "Hoy es un buen día",
+  "speak_phrase_visible_1": "The sky is blue",
+  "speak_phrase_visible_2": "Today is a good day",
   "speak_question_first_name": "What is your first name?",
   "speak_question_last_name": "What is your last name?",
   "speak_question_age": "How old are you?",
@@ -211,5 +211,9 @@
   "speak_summary_low": "No relevant difficulties were detected in verbal responses.",
   "speak_summary_mild": "Mild speech difficulties were detected.",
   "speak_summary_moderate": "Several difficulties were detected in verbal responses.",
-  "speak_summary_marked": "Marked speech and verbal alertness difficulties were detected."
+  "speak_summary_marked": "Marked speech and verbal alertness difficulties were detected.",
+  "language_selector_title": "Language",
+  "language_spanish": "Español",
+  "language_english": "English",
+  "speak_retry_hint": "We could not understand you, please try once more."
 }
