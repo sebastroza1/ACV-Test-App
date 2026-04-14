@@ -23,7 +23,8 @@ class AppLocalizations {
   String t(String key) => _values[key] ?? key;
 
   static Future<AppLocalizations> load(Locale locale) async {
-    final String raw = await rootBundle.loadString('assets/i18n/${locale.languageCode}.json');
+    final String languageCode = locale.languageCode == 'en' ? 'en' : 'es';
+    final String raw = await rootBundle.loadString('assets/i18n/$languageCode.json');
     final Map<String, dynamic> map = json.decode(raw) as Map<String, dynamic>;
     return AppLocalizations(
       locale,
@@ -36,9 +37,7 @@ class AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   const AppLocalizationsDelegate();
 
   @override
-  bool isSupported(Locale locale) => AppLocalizations.supportedLocales.any(
-        (Locale supported) => supported.languageCode == locale.languageCode,
-      );
+  bool isSupported(Locale locale) => AppLocalizations.supportedLocales.contains(locale);
 
   @override
   Future<AppLocalizations> load(Locale locale) => AppLocalizations.load(locale);

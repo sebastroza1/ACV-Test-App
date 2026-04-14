@@ -41,13 +41,13 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
 
   Future<void> _onInitialized(SpeechFlowInitialized event, Emitter<SpeechTestState> emit) async {
     final UserProfile? profile = await _userProfileRepository.getProfile();
-    final List<SpeakPrompt> prompts = _promptFactory.build(profile: profile, localeCode: event.localeCode);
+    final List<SpeakPrompt> prompts = _promptFactory.build(profile: profile, localeTag: event.localeTag);
     emit(state.copyWith(
       profile: profile,
       prompts: prompts,
       status: SpeechUiStatus.idle,
       clearError: true,
-      localeCode: event.localeCode,
+      localeTag: event.localeTag,
     ));
   }
 
@@ -72,7 +72,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     final AppResult<SpeakAttempt> result = await _runSpeechTestUseCase(
       prompt: prompt,
       wasRetried: isRetry,
-      localeCode: state.localeCode,
+      localeTag: state.localeTag,
     );
 
     result.when(
@@ -86,7 +86,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
         if (!isRetry && prompt.allowRetry) {
           emit(state.copyWith(
             status: SpeechUiStatus.error,
-            errorMessage: 'speech_retry_hint',
+            errorMessage: 'speak_retry_hint',
             retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
           ));
           return;

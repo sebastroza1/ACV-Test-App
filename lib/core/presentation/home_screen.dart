@@ -37,12 +37,10 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
-
-
   Future<void> _showLanguageSelector(BuildContext context) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final LocaleCubit localeCubit = context.read<LocaleCubit>();
-    final String currentTag = localeCubit.speechLocaleTag;
+    final String currentTag = localeCubit.localeTag;
     await showModalBottomSheet<void>(
       context: context,
       builder: (BuildContext sheetContext) {
@@ -57,7 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: Text(l10n.t('language_spanish')),
                 onChanged: (String? value) async {
                   if (value != null) {
-                    await context.read<LocaleCubit>().setLocaleTag(value);
+                    await localeCubit.setLocaleTag(value);
                   }
                   if (sheetContext.mounted) Navigator.of(sheetContext).pop();
                 },
@@ -68,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: Text(l10n.t('language_english')),
                 onChanged: (String? value) async {
                   if (value != null) {
-                    await context.read<LocaleCubit>().setLocaleTag(value);
+                    await localeCubit.setLocaleTag(value);
                   }
                   if (sheetContext.mounted) Navigator.of(sheetContext).pop();
                 },

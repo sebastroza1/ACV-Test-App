@@ -4,8 +4,8 @@ import '../entities/speak_prompt.dart';
 class SpeakPromptFactory {
   const SpeakPromptFactory();
 
-  List<SpeakPrompt> build({required UserProfile? profile, required String localeCode}) {
-    final bool isEnglish = localeCode.startsWith('en');
+  List<SpeakPrompt> build({required UserProfile? profile, required String localeTag}) {
+    final bool isEnglish = localeTag == 'en-US';
 
     final List<SpeakPrompt> prompts = <SpeakPrompt>[
       SpeakPrompt(
