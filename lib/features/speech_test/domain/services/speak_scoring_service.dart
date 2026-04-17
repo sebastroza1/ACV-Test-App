@@ -24,8 +24,19 @@ class SpeakScoringService {
       localeTag: localeTag,
     );
 
-    final double phraseScore = (1 - _avg(evaluations.map((SpeakEvaluation e) => e.wordsAccuracy))).clamp(0, 1).toDouble() * 100;
-    final double personalScore = _avg(evaluations.map((SpeakEvaluation e) => e.responseMatched ? 0 : 1)) * 100;
+    final Map<String, SpeakPromptType> promptTypeById = <String, SpeakPromptType>{
+      for (final SpeakPrompt prompt in prompts) prompt.id: prompt.type,
+    };
+
+    final List<SpeakEvaluation> phraseEvaluations = evaluations
+        .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.phrase)
+        .toList();
+    final List<SpeakEvaluation> personalEvaluations = evaluations
+        .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.personalQuestion)
+        .toList();
+
+    final double phraseScore = (1 - _avg(phraseEvaluations.map((SpeakEvaluation e) => e.wordsAccuracy))).clamp(0, 1).toDouble() * 100;
+    final double personalScore = _avg(personalEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 0 : 1)) * 100;
     final double fluencyScore = (model.pauseRatio * 100).clamp(0, 100).toDouble();
     final double intelligibilityScore = (1 - (model.recognitionConfidence ?? 0.6)).clamp(0, 1).toDouble() * 100;
 

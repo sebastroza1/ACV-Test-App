@@ -50,7 +50,7 @@ Future<void> configureDependencies() async {
 
   getIt
     ..registerSingleton<AppConfig>(config)
-        ..registerSingleton<SharedPreferences>(sharedPreferences)
+    ..registerSingleton<SharedPreferences>(sharedPreferences)
     ..registerLazySingleton<LanguageRepository>(() => LanguageRepository(getIt()))
     ..registerSingleton<LocaleCubit>(LocaleCubit(getIt()))
     ..registerLazySingleton<UserProfileLocalDataSource>(() => UserProfileLocalDataSource(getIt()))
