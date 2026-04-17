@@ -5,8 +5,8 @@ class ProfileFactMatcher {
 
   bool matches({required SpeakProfileFieldKey field, required String expected, required String recognized}) {
     return switch (field) {
-      SpeakProfileFieldKey.firstName => _stringSimilarity(_normalize(expected), _normalize(recognized)) >= 0.8,
-      SpeakProfileFieldKey.lastName => _stringSimilarity(_normalize(expected), _normalize(recognized)) >= 0.8,
+      SpeakProfileFieldKey.firstName => _nameMatch(expected, recognized),
+      SpeakProfileFieldKey.lastName => _nameMatch(expected, recognized),
       SpeakProfileFieldKey.age => _matchAge(expected, recognized),
       SpeakProfileFieldKey.birthYear => _matchBirthYear(expected, recognized),
     };
@@ -18,6 +18,15 @@ class ProfileFactMatcher {
   }
 
   double similarity(String a, String b) => _stringSimilarity(_normalize(a), _normalize(b));
+
+  bool _nameMatch(String expected, String recognized) {
+    final String a = _normalize(expected);
+    final String b = _normalize(recognized);
+    if (_stringSimilarity(a, b) >= 0.8) {
+      return true;
+    }
+    return _phoneticCode(a) == _phoneticCode(b);
+  }
 
   bool _matchAge(String expected, String recognized) {
     final int? expectedAge = int.tryParse(expected.trim());
@@ -47,7 +56,22 @@ class ProfileFactMatcher {
       'ñ': 'n',
     };
     accents.forEach((String k, String v) => normalized = normalized.replaceAll(k, v));
-    return normalized.replaceAll(RegExp(r'\s+'), ' ');
+    return normalized.replaceAll(RegExp(r'[^a-z0-9\s]'), '').replaceAll(RegExp(r'\s+'), ' ');
+  }
+
+  String _phoneticCode(String input) {
+    if (input.isEmpty) return '';
+    final String first = input[0];
+    final String tail = input.substring(1).replaceAll(RegExp(r'[aeiouhwy\s]'), '');
+    String code = first + tail;
+    code = code
+        .replaceAll(RegExp(r'[bfpv]'), '1')
+        .replaceAll(RegExp(r'[cgjkqsxz]'), '2')
+        .replaceAll(RegExp(r'[dt]'), '3')
+        .replaceAll('l', '4')
+        .replaceAll(RegExp(r'[mn]'), '5')
+        .replaceAll('r', '6');
+    return code.padRight(4, '0').substring(0, 4);
   }
 
   double _stringSimilarity(String a, String b) {

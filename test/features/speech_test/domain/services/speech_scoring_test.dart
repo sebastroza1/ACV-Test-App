@@ -104,9 +104,14 @@ SpeakAttempt _attempt({
     maxPauseMs: 300,
     pauseRatio: pauseRatio,
     speechRateWpm: speechRateWpm,
+    speechRate: speechRateWpm / 60,
     articulationRateWpm: null,
     qualityStatus: qualityFlags.isEmpty ? 'quality_ok' : 'quality_failed',
     qualityFlags: qualityFlags,
+    rmsEnergy: 0.18,
+    speechDurationMs: 2600,
+    totalDurationMs: end.difference(start).inMilliseconds,
+    silenceRatio: 0.35,
     recognitionConfidence: 0.86,
   );
 }

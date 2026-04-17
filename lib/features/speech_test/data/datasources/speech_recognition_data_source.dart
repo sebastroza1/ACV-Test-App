@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import '../../domain/services/speak_vad.dart';
+import 'audio_feature_extractor.dart';
 import 'speak_capture_service.dart';
 import 'speech_stt_adapter.dart';
 
@@ -18,9 +19,14 @@ class RecorderAudioSample {
     required this.maxPauseMs,
     required this.pauseRatio,
     required this.speechRateWpm,
+    required this.speechRate,
     required this.articulationRateWpm,
     required this.qualityStatus,
     required this.qualityFlags,
+    required this.rmsEnergy,
+    required this.speechDurationMs,
+    required this.totalDurationMs,
+    required this.silenceRatio,
   });
 
   final String? audioPath;
@@ -34,9 +40,14 @@ class RecorderAudioSample {
   final int maxPauseMs;
   final double pauseRatio;
   final double speechRateWpm;
+  final double speechRate;
   final double? articulationRateWpm;
   final String qualityStatus;
   final List<String> qualityFlags;
+  final double rmsEnergy;
+  final int speechDurationMs;
+  final int totalDurationMs;
+  final double silenceRatio;
 }
 
 class SpeechRecognitionResult {
@@ -82,24 +93,29 @@ class MockSpeechRecorderService implements SpeechRecorderService {
   @override
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag}) async {
     final DateTime start = DateTime.now();
-    await Future<void>.delayed(const Duration(milliseconds: 700));
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     final DateTime end = DateTime.now();
     _audioLevelController.add(0);
     return RecorderAudioSample(
       audioPath: null,
       startedAt: start,
       endedAt: end,
-      latencyMs: 500,
+      latencyMs: 0,
       durationMs: end.difference(start).inMilliseconds,
-      onsetLatencyMs: 500,
-      pauseCount: 1,
-      meanPauseMs: 350,
-      maxPauseMs: 350,
-      pauseRatio: 0.18,
-      speechRateWpm: 95,
+      onsetLatencyMs: 0,
+      pauseCount: 0,
+      meanPauseMs: 0,
+      maxPauseMs: 0,
+      pauseRatio: 1,
+      speechRateWpm: 0,
+      speechRate: 0,
       articulationRateWpm: null,
-      qualityStatus: 'quality_ok',
-      qualityFlags: const <String>[],
+      qualityStatus: 'quality_failed',
+      qualityFlags: const <String>['speech_empty'],
+      rmsEnergy: 0,
+      speechDurationMs: 0,
+      totalDurationMs: end.difference(start).inMilliseconds,
+      silenceRatio: 1,
     );
   }
 }
@@ -107,10 +123,10 @@ class MockSpeechRecorderService implements SpeechRecorderService {
 class MockSpeechRecognitionService implements SpeechRecognitionService {
   @override
   Future<SpeechRecognitionResult> transcribe({String? audioPath, required String localeTag}) async {
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-    return SpeechRecognitionResult(
-      transcript: localeTag == 'en-US' ? 'the sky is blue' : 'el cielo es azul',
-      confidence: 0.86,
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    return const SpeechRecognitionResult(
+      transcript: '',
+      confidence: null,
     );
   }
 }
@@ -121,14 +137,17 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
     SpeechSttAdapter? sttAdapter,
     SpeakCaptureService? captureService,
     SpeakVad? vad,
+    AudioFeatureExtractor? featureExtractor,
   }) : _sttAdapter = sttAdapter ?? SpeechToTextAdapter(),
        _captureService = captureService ?? const SpeakCaptureService(),
-       _vad = vad ?? const SpeakVad();
+       _vad = vad ?? const SpeakVad(),
+       _featureExtractor = featureExtractor ?? const AudioFeatureExtractor();
 
   final LiveSpeechCaptureBuffer _captureBuffer;
   final SpeechSttAdapter _sttAdapter;
   final SpeakCaptureService _captureService;
   final SpeakVad _vad;
+  final AudioFeatureExtractor _featureExtractor;
 
   final StreamController<double> _audioLevelController = StreamController<double>.broadcast();
 
@@ -171,7 +190,7 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
     }
 
     await _sttAdapter.startListening(
-      localeTag: localeTag,
+      localeTag: _normalizedLocale(localeTag),
       maxDurationSeconds: maxDurationSeconds,
       onResult: (result) {
         transcript = result.recognizedWords.trim();
@@ -240,7 +259,12 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
     );
 
     final int words = transcript.split(RegExp(r'\s+')).where((String token) => token.isNotEmpty).length;
-    final double speechRate = durationMs <= 0 ? 0 : words / (durationMs / 60000);
+    final AudioFeatures features = await _featureExtractor.extract(
+      audioPath: null,
+      fallbackTotalDurationMs: durationMs,
+      wordCount: words,
+      fallbackLevels: rawAudioLevels,
+    );
 
     return RecorderAudioSample(
       audioPath: null,
@@ -253,11 +277,23 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
       meanPauseMs: pauseMetrics.meanPauseMs,
       maxPauseMs: pauseMetrics.maxPauseMs,
       pauseRatio: pauseMetrics.pauseRatio,
-      speechRateWpm: speechRate,
+      speechRateWpm: features.speechRate * 60,
+      speechRate: features.speechRate,
       articulationRateWpm: null,
       qualityStatus: quality.status,
       qualityFlags: quality.flags,
+      rmsEnergy: features.rmsEnergy,
+      speechDurationMs: features.speechDurationMs,
+      totalDurationMs: features.totalDurationMs,
+      silenceRatio: features.silenceRatio,
     );
+  }
+
+  String _normalizedLocale(String localeTag) {
+    if (localeTag == 'en-US') {
+      return 'en-US';
+    }
+    return 'es-CL';
   }
 }
 

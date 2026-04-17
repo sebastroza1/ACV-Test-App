@@ -24,21 +24,10 @@ class SpeakScoringService {
       localeTag: localeTag,
     );
 
-    final Map<String, SpeakPromptType> promptTypeById = <String, SpeakPromptType>{
-      for (final SpeakPrompt prompt in prompts) prompt.id: prompt.type,
-    };
-
-    final List<SpeakEvaluation> phraseEvaluations = evaluations
-        .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.phrase)
-        .toList();
-    final List<SpeakEvaluation> personalEvaluations = evaluations
-        .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.personalQuestion)
-        .toList();
-
-    final double phraseScore = (1 - _avg(phraseEvaluations.map((SpeakEvaluation e) => e.wordsAccuracy))).clamp(0, 1).toDouble() * 100;
-    final double personalScore = _avg(personalEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 0 : 1)) * 100;
-    final double fluencyScore = (model.pauseRatio * 100).clamp(0, 100).toDouble();
-    final double intelligibilityScore = (1 - (model.recognitionConfidence ?? 0.6)).clamp(0, 1).toDouble() * 100;
+    final double phraseScore = (model.phraseScore * 100).clamp(0, 100).toDouble();
+    final double personalScore = (model.personalScore * 100).clamp(0, 100).toDouble();
+    final double fluencyScore = (model.fluencyScore * 100).clamp(0, 100).toDouble();
+    final double intelligibilityScore = (model.qualityScore * 100).clamp(0, 100).toDouble();
 
     final String riskLabel = switch (model.finalBand) {
       SpeakFinalBand.marked => 'speak_risk_marked',
@@ -63,11 +52,5 @@ class SpeakScoringService {
       flags: flags,
       model: model,
     );
-  }
-
-  double _avg(Iterable<double> values) {
-    final List<double> list = values.toList();
-    if (list.isEmpty) return 0;
-    return list.reduce((double a, double b) => a + b) / list.length;
   }
 }

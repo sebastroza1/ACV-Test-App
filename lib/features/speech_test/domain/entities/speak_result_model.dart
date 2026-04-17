@@ -23,6 +23,10 @@ class SpeakResultModel extends Equatable {
     required this.localeTag,
     required this.speechRate,
     required this.articulationRate,
+    required this.phraseScore,
+    required this.personalScore,
+    required this.fluencyScore,
+    required this.qualityScore,
   });
 
   final SpeakQualityStatus qualityStatus;
@@ -42,6 +46,10 @@ class SpeakResultModel extends Equatable {
   final String localeTag;
   final double speechRate;
   final double? articulationRate;
+  final double phraseScore;
+  final double personalScore;
+  final double fluencyScore;
+  final double qualityScore;
 
   @override
   List<Object?> get props => <Object?>[
@@ -62,5 +70,9 @@ class SpeakResultModel extends Equatable {
         localeTag,
         speechRate,
         articulationRate,
+        phraseScore,
+        personalScore,
+        fluencyScore,
+        qualityScore,
       ];
 }
