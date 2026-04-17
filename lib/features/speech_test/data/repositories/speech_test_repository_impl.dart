@@ -15,6 +15,9 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
   final SpeechRecognitionService recognitionService;
 
   @override
+  Stream<double> get audioLevel => recorderService.audioLevel;
+
+  @override
   Future<AppResult<SpeakAttempt>> captureAttempt({
     required SpeakPrompt prompt,
     required bool wasRetried,

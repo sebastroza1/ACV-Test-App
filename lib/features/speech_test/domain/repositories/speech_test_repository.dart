@@ -3,6 +3,8 @@ import '../entities/speak_attempt.dart';
 import '../entities/speak_prompt.dart';
 
 abstract class SpeechTestRepository {
+  Stream<double> get audioLevel;
+
   Future<AppResult<SpeakAttempt>> captureAttempt({
     required SpeakPrompt prompt,
     required bool wasRetried,

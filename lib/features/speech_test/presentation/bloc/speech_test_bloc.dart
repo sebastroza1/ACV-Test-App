@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -31,6 +33,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     on<SpeechRetryPressed>(_onRetryPressed);
     on<SpeechPromptSkipped>(_onPromptSkipped);
     on<SpeechContinueRequested>(_onContinue);
+    on<_SpeechAudioLevelUpdated>(_onAudioLevelUpdated);
   }
 
   final RunSpeechTestUseCase _runSpeechTestUseCase;
@@ -38,6 +41,8 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   final PersonalAnswerValidationService _personalValidationService;
   final SpeakScoringService _speakScoringService;
   final SpeakPromptFactory _promptFactory;
+
+  StreamSubscription<double>? _audioLevelSubscription;
 
   Future<void> _onInitialized(SpeechFlowInitialized event, Emitter<SpeechTestState> emit) async {
     final UserProfile? profile = await _userProfileRepository.getProfile();
@@ -48,6 +53,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       status: SpeechUiStatus.idle,
       clearError: true,
       localeTag: event.localeTag,
+      currentAudioLevel: 0,
     ));
   }
 
@@ -64,16 +70,24 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       return;
     }
     final SpeakPrompt prompt = state.currentPrompt!;
-    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true));
+    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true, currentAudioLevel: 0));
+
+    await _audioLevelSubscription?.cancel();
+    _audioLevelSubscription = _runSpeechTestUseCase.audioLevel.listen(
+      (double level) => add(_SpeechAudioLevelUpdated(level)),
+    );
 
     final bool isRetry = state.retryUsedPromptIds.contains(prompt.id);
-    emit(state.copyWith(status: SpeechUiStatus.processing));
 
     final AppResult<SpeakAttempt> result = await _runSpeechTestUseCase(
       prompt: prompt,
       wasRetried: isRetry,
       localeTag: state.localeTag,
     );
+
+    await _audioLevelSubscription?.cancel();
+    _audioLevelSubscription = null;
+    emit(state.copyWith(status: SpeechUiStatus.processing, currentAudioLevel: 0));
 
     result.when(
       success: (SpeakAttempt attempt) {
@@ -88,6 +102,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
             status: SpeechUiStatus.error,
             errorMessage: 'speak_retry_hint',
             retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
+            currentAudioLevel: 0,
           ));
           return;
         }
@@ -119,6 +134,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       status: SpeechUiStatus.asking,
       retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
       clearError: true,
+      currentAudioLevel: 0,
     ));
   }
 
@@ -144,6 +160,13 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     emit(state.copyWith(status: state.status));
   }
 
+  void _onAudioLevelUpdated(_SpeechAudioLevelUpdated event, Emitter<SpeechTestState> emit) {
+    if (state.status != SpeechUiStatus.recording) {
+      return;
+    }
+    emit(state.copyWith(currentAudioLevel: event.level.clamp(0, 1).toDouble()));
+  }
+
   void _advanceWithResult(
     Emitter<SpeechTestState> emit,
     List<SpeakAttempt> attempts,
@@ -161,6 +184,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
         currentIndex: nextIndex,
         status: SpeechUiStatus.completed,
         assessment: _toSpeechAssessment(speakResult, attempts),
+        currentAudioLevel: 0,
       ));
       return;
     }
@@ -170,8 +194,9 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       evaluations: evaluations,
       currentIndex: nextIndex,
       status: SpeechUiStatus.success,
+      currentAudioLevel: 0,
     ));
-    emit(state.copyWith(status: SpeechUiStatus.asking));
+    emit(state.copyWith(status: SpeechUiStatus.asking, currentAudioLevel: 0));
   }
 
   SpeakEvaluation _evaluate({
@@ -261,4 +286,9 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     return (matches / expectedWords.length).clamp(0, 1).toDouble();
   }
 
+  @override
+  Future<void> close() async {
+    await _audioLevelSubscription?.cancel();
+    return super.close();
+  }
 }

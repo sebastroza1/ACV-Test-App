@@ -14,6 +14,7 @@ class SpeechTestState extends Equatable {
     this.assessment,
     this.profile,
     this.localeTag = 'es-CL',
+    this.currentAudioLevel = 0,
   });
 
   final SpeechUiStatus status;
@@ -26,6 +27,7 @@ class SpeechTestState extends Equatable {
   final SpeechAssessment? assessment;
   final UserProfile? profile;
   final String localeTag;
+  final double currentAudioLevel;
 
   SpeakPrompt? get currentPrompt => currentIndex >= prompts.length ? null : prompts[currentIndex];
 
@@ -43,6 +45,7 @@ class SpeechTestState extends Equatable {
     SpeechAssessment? assessment,
     UserProfile? profile,
     String? localeTag,
+    double? currentAudioLevel,
   }) {
     return SpeechTestState(
       status: status ?? this.status,
@@ -55,6 +58,7 @@ class SpeechTestState extends Equatable {
       assessment: assessment ?? this.assessment,
       profile: profile ?? this.profile,
       localeTag: localeTag ?? this.localeTag,
+      currentAudioLevel: currentAudioLevel ?? this.currentAudioLevel,
     );
   }
 
@@ -70,5 +74,6 @@ class SpeechTestState extends Equatable {
         assessment,
         profile,
         localeTag,
+        currentAudioLevel,
       ];
 }

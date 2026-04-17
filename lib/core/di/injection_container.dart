@@ -57,11 +57,12 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<ProfileRiskScorer>(ProfileRiskScorer.new)
     ..registerLazySingleton<ProfileRecommendationsBuilder>(ProfileRecommendationsBuilder.new)
     ..registerFactory<UserProfileCubit>(() => UserProfileCubit(getIt(), getIt(), getIt()))
+    ..registerLazySingleton<LiveSpeechCaptureBuffer>(LiveSpeechCaptureBuffer.new)
     ..registerLazySingleton<SpeechRecorderService>(
-      () => config.useMocks ? MockSpeechRecorderService() : SpeechToTextSpeechRecorderService(),
+      () => config.useMocks ? MockSpeechRecorderService() : SpeechToTextSpeechRecorderService(getIt()),
     )
     ..registerLazySingleton<SpeechRecognitionService>(
-      () => config.useMocks ? MockSpeechRecognitionService() : SpeechToTextRecognitionService(),
+      () => config.useMocks ? MockSpeechRecognitionService() : SpeechToTextRecognitionService(getIt()),
     )
     ..registerLazySingleton<SpeechTestRepository>(
       () => SpeechTestRepositoryImpl(recorderService: getIt(), recognitionService: getIt()),

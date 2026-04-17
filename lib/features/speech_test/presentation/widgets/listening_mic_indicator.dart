@@ -4,64 +4,24 @@ import 'package:flutter/material.dart';
 
 import '../bloc/speech_test_bloc.dart';
 
-class ListeningMicIndicator extends StatefulWidget {
-  const ListeningMicIndicator({required this.status, super.key});
+class ListeningMicIndicator extends StatelessWidget {
+  const ListeningMicIndicator({required this.status, required this.audioLevel, super.key});
 
   final SpeechUiStatus status;
-
-  @override
-  State<ListeningMicIndicator> createState() => _ListeningMicIndicatorState();
-}
-
-class _ListeningMicIndicatorState extends State<ListeningMicIndicator>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    );
-    _syncAnimation();
-  }
-
-  @override
-  void didUpdateWidget(covariant ListeningMicIndicator oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.status != widget.status) {
-      _syncAnimation();
-    }
-  }
-
-  void _syncAnimation() {
-    if (widget.status == SpeechUiStatus.recording) {
-      _controller.repeat();
-      return;
-    }
-    _controller.stop();
-    _controller.reset();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  final double audioLevel;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
-    if (widget.status == SpeechUiStatus.processing) {
+    if (status == SpeechUiStatus.processing) {
       return const SizedBox(
         height: 108,
         child: Center(child: CircularProgressIndicator()),
       );
     }
 
-    if (widget.status == SpeechUiStatus.success) {
+    if (status == SpeechUiStatus.success) {
       return SizedBox(
         height: 108,
         child: Center(
@@ -70,7 +30,7 @@ class _ListeningMicIndicatorState extends State<ListeningMicIndicator>
       );
     }
 
-    if (widget.status == SpeechUiStatus.error) {
+    if (status == SpeechUiStatus.error) {
       return SizedBox(
         height: 108,
         child: Center(
@@ -79,75 +39,76 @@ class _ListeningMicIndicatorState extends State<ListeningMicIndicator>
       );
     }
 
+    final bool isRecording = status == SpeechUiStatus.recording;
     return SizedBox(
       height: 120,
       child: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (BuildContext context, Widget? child) {
-            final double t = _controller.value;
-            final double waveA = 1 + (t * 0.35);
-            final double waveB = 1 + (((t + 0.45) % 1) * 0.35);
-            final double glowOpacity = widget.status == SpeechUiStatus.recording
-                ? (0.18 + (0.12 * math.sin(t * math.pi * 2))).clamp(0.08, 0.32)
-                : 0.08;
-
-            return Stack(
-              alignment: Alignment.center,
-              children: <Widget>[
-                _PulseRing(scale: waveA, opacity: widget.status == SpeechUiStatus.recording ? (1 - t) * 0.45 : 0),
-                _PulseRing(
-                  scale: waveB,
-                  opacity: widget.status == SpeechUiStatus.recording ? (1 - ((t + 0.45) % 1)) * 0.35 : 0,
-                ),
-                Container(
-                  width: 76,
-                  height: 76,
-                  decoration: BoxDecoration(
-                    color: scheme.primary.withValues(alpha: glowOpacity),
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: scheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.mic_rounded, color: Colors.white, size: 34),
-                ),
-              ],
-            );
-          },
+        child: Stack(
+          alignment: Alignment.center,
+          children: <Widget>[
+            _VoiceBars(level: isRecording ? audioLevel : 0, color: scheme.primary),
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: scheme.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.mic_rounded, color: Colors.white, size: 34),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _PulseRing extends StatelessWidget {
-  const _PulseRing({required this.scale, required this.opacity});
+class _VoiceBars extends StatelessWidget {
+  const _VoiceBars({required this.level, required this.color});
 
-  final double scale;
-  final double opacity;
+  final double level;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    if (opacity <= 0) {
-      return const SizedBox.shrink();
-    }
-    final Color color = Theme.of(context).colorScheme.primary.withValues(alpha: opacity);
-    return Transform.scale(
-      scale: scale,
-      child: Container(
-        width: 68,
-        height: 68,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: color, width: 3),
-        ),
-      ),
+    final double normalizedLevel = level.clamp(0, 1).toDouble();
+    final List<double> multipliers = <double>[0.35, 0.55, 0.8, 1, 0.8, 0.55, 0.35];
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: multipliers.asMap().entries.map((entry) {
+        final int i = entry.key;
+        final double phaseOffset = i * 0.45;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: TweenAnimationBuilder<double>(
+            duration: const Duration(milliseconds: 120),
+            curve: Curves.easeOut,
+            tween: Tween<double>(
+              begin: 8,
+              end: _heightForBar(normalizedLevel, entry.value, phaseOffset),
+            ),
+            builder: (BuildContext context, double height, Widget? child) {
+              return Container(
+                width: 5,
+                height: height,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.25 + (normalizedLevel * 0.75)),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              );
+            },
+          ),
+        );
+      }).toList(),
     );
+  }
+
+  double _heightForBar(double level, double multiplier, double phaseOffset) {
+    final double minHeight = 8;
+    final double maxHeight = 46;
+    final double wave = 0.85 + (0.15 * math.sin((DateTime.now().microsecondsSinceEpoch / 180000) + phaseOffset));
+    final double value = minHeight + ((maxHeight - minHeight) * level * multiplier * wave);
+    return value.clamp(minHeight, maxHeight).toDouble();
   }
 }
