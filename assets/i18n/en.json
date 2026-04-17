@@ -183,8 +183,8 @@
   "speak_start": "Start",
   "speak_skip": "Skip",
   "speak_task_title": "Current task",
-  "speak_phrase_visible_1": "The sky is blue",
-  "speak_phrase_visible_2": "Today is a good day",
+  "speak_phrase_visible_1": "My voice is clear today",
+  "speak_phrase_visible_2": "I can repeat this phrase",
   "speak_question_first_name": "What is your first name?",
   "speak_question_last_name": "What is your last name?",
   "speak_question_age": "How old are you?",
@@ -216,5 +216,6 @@
   "language_english": "English",
   "speak_retry_hint": "We could not understand you, please try once more.",
   "speak_prompt_repeat_phrase": "Repeat the phrase clearly",
-  "speak_prompt_personal_question": "Answer the question clearly"
+  "speak_prompt_personal_question": "Answer the question clearly",
+  "speak_summary_quality_retry": "Audio quality was insufficient for scoring. Please repeat in a quieter environment with a clear voice."
 }

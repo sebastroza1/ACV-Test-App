@@ -164,7 +164,12 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (state.status != SpeechUiStatus.recording) {
       return;
     }
-    emit(state.copyWith(currentAudioLevel: event.level.clamp(0, 1).toDouble()));
+    final double next = event.level.clamp(0, 1).toDouble();
+    final double prev = state.currentAudioLevel;
+    const double attack = 0.52;
+    const double release = 0.18;
+    final double smoothed = next >= prev ? (prev + ((next - prev) * attack)) : (prev + ((next - prev) * release));
+    emit(state.copyWith(currentAudioLevel: smoothed.clamp(0, 1).toDouble()));
   }
 
   void _advanceWithResult(
@@ -177,6 +182,8 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       final SpeakResult speakResult = _speakScoringService.buildResult(
         evaluations: evaluations,
         prompts: state.prompts,
+        attempts: attempts,
+        localeTag: state.localeTag,
       );
       emit(state.copyWith(
         attempts: attempts,
@@ -214,12 +221,15 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (wordsAccuracy < 0.6 && prompt.type == SpeakPromptType.phrase) {
       flags.add('low_phrase_accuracy');
     }
-    if (attempt.latencyMs > 2500) {
-      flags.add('delayed_response');
+    if (attempt.onsetLatencyMs > 5000) {
+      flags.add('delayed_response_high');
+    } else if (attempt.onsetLatencyMs >= 2000) {
+      flags.add('delayed_response_moderate');
     }
     if (!hasResponse) {
       flags.add('missing_response');
     }
+    flags.addAll(attempt.qualityFlags);
     if ((attempt.recognitionConfidence ?? 0.5) < 0.5) {
       flags.add('low_speech_clarity');
     }
@@ -238,7 +248,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       matched = similarity >= 0.65;
     }
 
-    final double fluencyPenalty = attempt.latencyMs > 2500 ? 0.7 : (attempt.durationMs > 6000 ? 0.4 : 0.1);
+    final double fluencyPenalty = ((attempt.pauseRatio * 0.7) + (attempt.onsetLatencyMs > 5000 ? 0.3 : 0.12)).clamp(0, 1).toDouble();
     final double intelligibilityPenalty = 1 - (attempt.recognitionConfidence ?? 0.6);
 
     return SpeakEvaluation(
@@ -255,10 +265,10 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
 
   SpeechAssessment _toSpeechAssessment(SpeakResult result, List<SpeakAttempt> attempts) {
     final List<String> transcripts = attempts.map((SpeakAttempt e) => e.transcript).toList();
-    final int pauseCount = attempts.where((SpeakAttempt e) => e.latencyMs > 1800).length;
-    final int totalDurationMs = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.durationMs);
-    final int words = transcripts.fold<int>(0, (int p, String e) => p + e.split(RegExp(r'\s+')).where((String w) => w.isNotEmpty).length);
-    final double wpm = totalDurationMs == 0 ? 0 : words / (totalDurationMs / 60000);
+    final int pauseCount = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.pauseCount);
+    final double wpm = attempts.isEmpty
+        ? 0
+        : attempts.fold<double>(0, (double p, SpeakAttempt e) => p + e.speechRateWpm) / attempts.length;
     final double phraseErrorRate = 1 - (100 - result.score.phraseRepetitionScore) / 100;
 
     return SpeechAssessment(
@@ -275,6 +285,16 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       personalResponseScore: result.score.personalResponseScore,
       fluencyScore: result.score.fluencyScore,
       intelligibilityScore: result.score.intelligibilityScore,
+      onsetLatencyMs: result.model.onsetLatencyMs,
+      meanPauseMs: result.model.meanPauseMs,
+      maxPauseMs: result.model.maxPauseMs,
+      pauseRatio: result.model.pauseRatio,
+      wordsAccuracy: result.model.wordsAccuracy,
+      normalizedEditSimilarity: result.model.normalizedEditSimilarity,
+      recognitionConfidence: result.model.recognitionConfidence,
+      qualityStatus: result.model.qualityStatus.name,
+      qualityFlags: result.model.qualityFlags,
+      localeTag: result.model.localeTag,
     );
   }
 

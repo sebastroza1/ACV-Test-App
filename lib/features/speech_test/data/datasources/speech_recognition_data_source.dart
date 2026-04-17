@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:speech_to_text/speech_to_text.dart';
+import '../../domain/services/speak_vad.dart';
+import 'speak_capture_service.dart';
+import 'speech_stt_adapter.dart';
 
 class RecorderAudioSample {
   const RecorderAudioSample({
@@ -10,6 +12,15 @@ class RecorderAudioSample {
     required this.endedAt,
     required this.latencyMs,
     required this.durationMs,
+    required this.onsetLatencyMs,
+    required this.pauseCount,
+    required this.meanPauseMs,
+    required this.maxPauseMs,
+    required this.pauseRatio,
+    required this.speechRateWpm,
+    required this.articulationRateWpm,
+    required this.qualityStatus,
+    required this.qualityFlags,
   });
 
   final String? audioPath;
@@ -17,6 +28,15 @@ class RecorderAudioSample {
   final DateTime endedAt;
   final int latencyMs;
   final int durationMs;
+  final int onsetLatencyMs;
+  final int pauseCount;
+  final double meanPauseMs;
+  final int maxPauseMs;
+  final double pauseRatio;
+  final double speechRateWpm;
+  final double? articulationRateWpm;
+  final String qualityStatus;
+  final List<String> qualityFlags;
 }
 
 class SpeechRecognitionResult {
@@ -63,14 +83,23 @@ class MockSpeechRecorderService implements SpeechRecorderService {
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag}) async {
     final DateTime start = DateTime.now();
     await Future<void>.delayed(const Duration(milliseconds: 700));
-    _audioLevelController.add(0);
     final DateTime end = DateTime.now();
+    _audioLevelController.add(0);
     return RecorderAudioSample(
-      audioPath: '/tmp/speak_${start.millisecondsSinceEpoch}.wav',
+      audioPath: null,
       startedAt: start,
       endedAt: end,
       latencyMs: 500,
-      durationMs: min(maxDurationSeconds * 1000, 3200),
+      durationMs: end.difference(start).inMilliseconds,
+      onsetLatencyMs: 500,
+      pauseCount: 1,
+      meanPauseMs: 350,
+      maxPauseMs: 350,
+      pauseRatio: 0.18,
+      speechRateWpm: 95,
+      articulationRateWpm: null,
+      qualityStatus: 'quality_ok',
+      qualityFlags: const <String>[],
     );
   }
 }
@@ -78,7 +107,7 @@ class MockSpeechRecorderService implements SpeechRecorderService {
 class MockSpeechRecognitionService implements SpeechRecognitionService {
   @override
   Future<SpeechRecognitionResult> transcribe({String? audioPath, required String localeTag}) async {
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     return SpeechRecognitionResult(
       transcript: localeTag == 'en-US' ? 'the sky is blue' : 'el cielo es azul',
       confidence: 0.86,
@@ -87,10 +116,20 @@ class MockSpeechRecognitionService implements SpeechRecognitionService {
 }
 
 class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
-  SpeechToTextSpeechRecorderService(this._captureBuffer) : _speechToText = SpeechToText();
+  SpeechToTextSpeechRecorderService(
+    this._captureBuffer, {
+    SpeechSttAdapter? sttAdapter,
+    SpeakCaptureService? captureService,
+    SpeakVad? vad,
+  }) : _sttAdapter = sttAdapter ?? SpeechToTextAdapter(),
+       _captureService = captureService ?? const SpeakCaptureService(),
+       _vad = vad ?? const SpeakVad();
 
   final LiveSpeechCaptureBuffer _captureBuffer;
-  final SpeechToText _speechToText;
+  final SpeechSttAdapter _sttAdapter;
+  final SpeakCaptureService _captureService;
+  final SpeakVad _vad;
+
   final StreamController<double> _audioLevelController = StreamController<double>.broadcast();
 
   double _maxObservedLevel = 1;
@@ -101,88 +140,124 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
   @override
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag}) async {
     final DateTime startedAt = DateTime.now();
-    DateTime? firstResultAt;
+    final Completer<void> doneCompleter = Completer<void>();
+
+    DateTime? firstSpeechAt;
+    DateTime? lastSpeechEventAt;
     String transcript = '';
     double? confidence;
 
-    final bool available = await _speechToText.initialize();
-    if (!available) {
-      throw StateError('speech_to_text_unavailable');
-    }
+    final List<double> rawAudioLevels = <double>[];
+    final List<double> speechLevels = <double>[];
+    final List<int> pauseDurationsMs = <int>[];
 
-    final Completer<void> doneCompleter = Completer<void>();
-
-    void completeIfNeeded() {
+    void finishIfNeeded() {
       if (!doneCompleter.isCompleted) {
         doneCompleter.complete();
       }
     }
 
-    await _speechToText.listen(
-      localeId: localeTag,
-      listenMode: ListenMode.dictation,
-      partialResults: true,
-      cancelOnError: true,
-      pauseFor: const Duration(seconds: 2),
-      listenFor: Duration(seconds: maxDurationSeconds.clamp(2, 12)),
-      onResult: (result) {
-        transcript = result.recognizedWords;
-        confidence = result.hasConfidenceRating ? result.confidence : confidence;
-        if (firstResultAt == null && transcript.trim().isNotEmpty) {
-          firstResultAt = DateTime.now();
+    final bool available = await _sttAdapter.initialize(
+      onStatus: (String status) {
+        if (status == 'done' || status == 'notListening') {
+          finishIfNeeded();
         }
       },
-      onSoundLevelChange: (double level) {
-        final double normalized = _normalizeAudioLevel(level);
-        _audioLevelController.add(normalized);
-      },
+      onError: (_) => finishIfNeeded(),
     );
 
-    _speechToText.statusListener = (String status) {
-      if (status == 'done' || status == 'notListening') {
-        completeIfNeeded();
-      }
-    };
+    if (!available) {
+      throw StateError('speech_to_text_unavailable');
+    }
 
-    _speechToText.errorListener = (_) {
-      completeIfNeeded();
-    };
+    await _sttAdapter.startListening(
+      localeTag: localeTag,
+      maxDurationSeconds: maxDurationSeconds,
+      onResult: (result) {
+        transcript = result.recognizedWords.trim();
+        if (result.hasConfidenceRating) {
+          confidence = result.confidence;
+        }
+
+        final DateTime now = DateTime.now();
+        if (transcript.isNotEmpty && firstSpeechAt == null) {
+          firstSpeechAt = now;
+        }
+        if (transcript.isNotEmpty && lastSpeechEventAt != null) {
+          final int gapMs = now.difference(lastSpeechEventAt!).inMilliseconds;
+          pauseDurationsMs.add(gapMs);
+        }
+        if (transcript.isNotEmpty) {
+          lastSpeechEventAt = now;
+        }
+      },
+      onSoundLevel: (double rawLevel) {
+        _maxObservedLevel = max(_maxObservedLevel, rawLevel < 0 ? 0 : rawLevel);
+        final double normalizedLevel = _captureService.normalizeLevel(rawLevel: rawLevel, maxObservedLevel: _maxObservedLevel);
+        rawAudioLevels.add(normalizedLevel);
+        if (normalizedLevel > 0.06) {
+          speechLevels.add(normalizedLevel);
+        }
+        _audioLevelController.add(normalizedLevel);
+      },
+    );
 
     await doneCompleter.future.timeout(
       Duration(seconds: maxDurationSeconds.clamp(2, 12) + 2),
       onTimeout: () async {
-        await _speechToText.stop();
+        await _sttAdapter.stopListening();
       },
     );
 
-    if (_speechToText.isListening) {
-      await _speechToText.stop();
+    if (_sttAdapter.isListening) {
+      await _sttAdapter.stopListening();
     }
 
+    final DateTime endedAt = DateTime.now();
     _audioLevelController.add(0);
 
-    final DateTime endedAt = DateTime.now();
     _captureBuffer.save(
       SpeechRecognitionResult(
-        transcript: transcript.trim(),
+        transcript: transcript,
         confidence: confidence,
       ),
     );
+
+    final int durationMs = endedAt.difference(startedAt).inMilliseconds;
+    final int onsetLatencyMs = firstSpeechAt == null ? durationMs : firstSpeechAt!.difference(startedAt).inMilliseconds;
+    final SpeakPauseMetrics pauseMetrics = _vad.fromPauses(pauseDurationsMs: pauseDurationsMs, totalDurationMs: durationMs);
+
+    final CaptureQualityGateResult quality = _captureService.evaluateQuality(
+      SpeakCaptureMetrics(
+        rawAudioLevels: rawAudioLevels,
+        speechLevels: speechLevels,
+        startedAt: startedAt,
+        endedAt: endedAt,
+        firstSpeechAt: firstSpeechAt,
+        pauseDurationsMs: pauseDurationsMs,
+        transcript: transcript,
+      ),
+    );
+
+    final int words = transcript.split(RegExp(r'\s+')).where((String token) => token.isNotEmpty).length;
+    final double speechRate = durationMs <= 0 ? 0 : words / (durationMs / 60000);
 
     return RecorderAudioSample(
       audioPath: null,
       startedAt: startedAt,
       endedAt: endedAt,
-      latencyMs: firstResultAt == null ? endedAt.difference(startedAt).inMilliseconds : firstResultAt!.difference(startedAt).inMilliseconds,
-      durationMs: endedAt.difference(startedAt).inMilliseconds,
+      latencyMs: onsetLatencyMs,
+      durationMs: durationMs,
+      onsetLatencyMs: onsetLatencyMs,
+      pauseCount: pauseMetrics.pauseCount,
+      meanPauseMs: pauseMetrics.meanPauseMs,
+      maxPauseMs: pauseMetrics.maxPauseMs,
+      pauseRatio: pauseMetrics.pauseRatio,
+      speechRateWpm: speechRate,
+      articulationRateWpm: null,
+      qualityStatus: quality.status,
+      qualityFlags: quality.flags,
     );
-  }
-
-  double _normalizeAudioLevel(double rawLevel) {
-    final double positiveLevel = rawLevel < 0 ? 0 : rawLevel;
-    _maxObservedLevel = max(_maxObservedLevel, positiveLevel);
-    final double normalized = positiveLevel / (_maxObservedLevel <= 0 ? 1 : _maxObservedLevel);
-    return normalized.clamp(0, 1).toDouble();
   }
 }
 
@@ -194,9 +269,6 @@ class SpeechToTextRecognitionService implements SpeechRecognitionService {
   @override
   Future<SpeechRecognitionResult> transcribe({String? audioPath, required String localeTag}) async {
     final SpeechRecognitionResult? result = _captureBuffer.take();
-    if (result == null) {
-      return const SpeechRecognitionResult(transcript: '', confidence: 0);
-    }
-    return result;
+    return result ?? const SpeechRecognitionResult(transcript: '', confidence: null);
   }
 }

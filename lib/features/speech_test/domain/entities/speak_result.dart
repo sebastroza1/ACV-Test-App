@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import 'speak_evaluation.dart';
+import 'speak_result_model.dart';
 import 'speak_score.dart';
 
 class SpeakResult extends Equatable {
@@ -10,6 +11,7 @@ class SpeakResult extends Equatable {
     required this.summary,
     required this.evaluations,
     required this.flags,
+    required this.model,
   });
 
   final SpeakScore score;
@@ -17,7 +19,8 @@ class SpeakResult extends Equatable {
   final String summary;
   final List<SpeakEvaluation> evaluations;
   final List<String> flags;
+  final SpeakResultModel model;
 
   @override
-  List<Object?> get props => <Object?>[score, riskLabel, summary, evaluations, flags];
+  List<Object?> get props => <Object?>[score, riskLabel, summary, evaluations, flags, model];
 }

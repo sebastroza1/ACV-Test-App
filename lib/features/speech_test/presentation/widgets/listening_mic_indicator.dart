@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import '../bloc/speech_test_bloc.dart';
@@ -77,8 +75,6 @@ class _VoiceBars extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: multipliers.asMap().entries.map((entry) {
-        final int i = entry.key;
-        final double phaseOffset = i * 0.45;
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: TweenAnimationBuilder<double>(
@@ -86,7 +82,7 @@ class _VoiceBars extends StatelessWidget {
             curve: Curves.easeOut,
             tween: Tween<double>(
               begin: 8,
-              end: _heightForBar(normalizedLevel, entry.value, phaseOffset),
+              end: _heightForBar(normalizedLevel, entry.value),
             ),
             builder: (BuildContext context, double height, Widget? child) {
               return Container(
@@ -104,11 +100,10 @@ class _VoiceBars extends StatelessWidget {
     );
   }
 
-  double _heightForBar(double level, double multiplier, double phaseOffset) {
+  double _heightForBar(double level, double multiplier) {
     final double minHeight = 8;
     final double maxHeight = 46;
-    final double wave = 0.85 + (0.15 * math.sin((DateTime.now().microsecondsSinceEpoch / 180000) + phaseOffset));
-    final double value = minHeight + ((maxHeight - minHeight) * level * multiplier * wave);
+    final double value = minHeight + ((maxHeight - minHeight) * level * multiplier);
     return value.clamp(minHeight, maxHeight).toDouble();
   }
 }

@@ -1,0 +1,112 @@
+import 'package:acv_test_app/features/speech_test/domain/entities/speak_attempt.dart';
+import 'package:acv_test_app/features/speech_test/domain/entities/speak_evaluation.dart';
+import 'package:acv_test_app/features/speech_test/domain/entities/speak_prompt.dart';
+import 'package:acv_test_app/features/speech_test/domain/entities/speak_result_model.dart';
+import 'package:acv_test_app/features/speech_test/domain/services/speech_scoring.dart';
+import 'package:acv_test_app/features/speech_test/domain/services/speak_vad.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('SpeechScoring', () {
+    const SpeechScoring scoring = SpeechScoring();
+    final List<SpeakPrompt> prompts = <SpeakPrompt>[
+      const SpeakPrompt(
+        id: 'phrase_1',
+        type: SpeakPromptType.phrase,
+        visibleText: 'speak_phrase_visible_1',
+        expectedAnswer: 'Mi voz es clara hoy',
+        questionPromptKey: 'speak_prompt_repeat_phrase',
+        maxDurationSeconds: 6,
+        allowRetry: true,
+      ),
+    ];
+
+    test('marks failed quality when response is empty/too short', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0,
+            responseMatched: false,
+            fluencyPenalty: 1,
+            intelligibilityPenalty: 1,
+            flags: <String>['missing_response'],
+            wordsAccuracy: 0,
+            hasResponse: false,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_empty', 'speech_too_short'])],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.failed);
+      expect(result.summaryKey, 'speak_summary_quality_retry');
+      expect(result.qualityFlags, contains('speech_empty'));
+    });
+
+    test('keeps moderate-to-low penalties for partial but valid speech', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0.74,
+            responseMatched: true,
+            fluencyPenalty: 0.25,
+            intelligibilityPenalty: 0.2,
+            flags: <String>[],
+            wordsAccuracy: 0.78,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(onsetLatencyMs: 2300, pauseRatio: 0.18, speechRateWpm: 102)],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.ok);
+      expect(result.finalScore, greaterThan(40));
+      expect(result.wordsAccuracy, closeTo(0.78, 0.001));
+    });
+  });
+
+  test('SpeakVad computes pause metrics with >=200ms threshold', () {
+    const SpeakVad vad = SpeakVad();
+    final metrics = vad.fromPauses(pauseDurationsMs: const <int>[120, 200, 450, 1200], totalDurationMs: 4000);
+
+    expect(metrics.pauseCount, 3);
+    expect(metrics.longPauseCount, 1);
+    expect(metrics.maxPauseMs, 1200);
+    expect(metrics.pauseRatio, closeTo((200 + 450 + 1200) / 4000, 0.0001));
+  });
+}
+
+SpeakAttempt _attempt({
+  int onsetLatencyMs = 1200,
+  double pauseRatio = 0.1,
+  double speechRateWpm = 95,
+  List<String> qualityFlags = const <String>[],
+}) {
+  final DateTime start = DateTime(2026, 1, 1, 10, 0, 0);
+  final DateTime end = DateTime(2026, 1, 1, 10, 0, 4);
+  return SpeakAttempt(
+    promptId: 'phrase_1',
+    audioPath: null,
+    transcript: 'mi voz es clara hoy',
+    startedAt: start,
+    endedAt: end,
+    latencyMs: onsetLatencyMs,
+    durationMs: end.difference(start).inMilliseconds,
+    wasRetried: false,
+    onsetLatencyMs: onsetLatencyMs,
+    pauseCount: 1,
+    meanPauseMs: 300,
+    maxPauseMs: 300,
+    pauseRatio: pauseRatio,
+    speechRateWpm: speechRateWpm,
+    articulationRateWpm: null,
+    qualityStatus: qualityFlags.isEmpty ? 'quality_ok' : 'quality_failed',
+    qualityFlags: qualityFlags,
+    recognitionConfidence: 0.86,
+  );
+}
