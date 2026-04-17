@@ -91,7 +91,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
 
     result.when(
       success: (SpeakAttempt attempt) {
-        final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt, profile: state.profile);
+        final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt);
         final List<SpeakAttempt> attempts = <SpeakAttempt>[...state.attempts, attempt];
         final List<SpeakEvaluation> evaluations = <SpeakEvaluation>[...state.evaluations, evaluation];
         _advanceWithResult(emit, attempts, evaluations);
@@ -209,7 +209,6 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   SpeakEvaluation _evaluate({
     required SpeakPrompt prompt,
     required SpeakAttempt attempt,
-    required UserProfile? profile,
   }) {
     final String transcript = attempt.transcript.trim();
     final double similarity = _personalValidationService.similarity(prompt.expectedAnswer, transcript);

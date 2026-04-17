@@ -19,6 +19,13 @@ class SpeechScoring {
     final List<String> qualityFlags = scopedAttempts.expand((SpeakAttempt e) => e.qualityFlags).toSet().toList()..sort();
     final List<String> speechFlags = scopedEvaluations.expand((SpeakEvaluation e) => e.flags).toSet().toList()..sort();
 
+    final Map<String, SpeakPromptType> promptTypeById = <String, SpeakPromptType>{
+      for (final SpeakPrompt prompt in prompts) prompt.id: prompt.type,
+    };
+    final List<SpeakEvaluation> personalEvaluations = scopedEvaluations
+        .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.personalQuestion)
+        .toList();
+
     final double wordsAccuracy = _avg(scopedEvaluations.map((SpeakEvaluation e) => e.wordsAccuracy));
     final double editSimilarity = _avg(scopedEvaluations.map((SpeakEvaluation e) => e.transcriptSimilarity));
     final double confidence = _avg(scopedAttempts.map((SpeakAttempt a) => a.recognitionConfidence ?? 0));
@@ -33,7 +40,9 @@ class SpeechScoring {
     final double silenceRatio = _avg(scopedAttempts.map((SpeakAttempt e) => e.silenceRatio));
 
     final double phraseScore = editSimilarity.clamp(0, 1).toDouble();
-    final double personalScore = 1 - _avg(scopedEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 0 : 1));
+    final double personalScore = personalEvaluations.isEmpty
+        ? 1
+        : 1 - _avg(personalEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 0 : 1));
 
     final double speechRateScore = _speechRateScore(speechRate);
     final double pauseScore = (1 - pauseRatio).clamp(0, 1).toDouble();
@@ -46,7 +55,6 @@ class SpeechScoring {
     final double finalScore = (100 * ((0.4 * phraseScore) + (0.3 * speechFluency) + (0.3 * speechQuality))).clamp(0, 100).toDouble();
 
     final List<String> enrichedFlags = <String>{
-      ...qualityFlags,
       ...speechFlags,
       if (scopedAttempts.any((SpeakAttempt e) => e.speechDurationMs < 800)) 'low_speech',
       if (silenceRatio > 0.6) 'high_silence',
