@@ -25,6 +25,7 @@ import '../../features/speech_test/data/datasources/speech_recognition_data_sour
 import '../../features/speech_test/data/repositories/speech_test_repository_impl.dart';
 import '../../features/speech_test/domain/repositories/speech_test_repository.dart';
 import '../../features/speech_test/domain/services/personal_answer_validation_service.dart';
+import '../../features/speech_test/domain/services/profile_fact_matcher.dart';
 import '../../features/speech_test/domain/services/speak_prompt_factory.dart';
 import '../../features/speech_test/domain/services/speak_scoring_service.dart';
 import '../../features/speech_test/domain/usecases/run_speech_test_usecase.dart';
@@ -49,7 +50,7 @@ Future<void> configureDependencies() async {
 
   getIt
     ..registerSingleton<AppConfig>(config)
-        ..registerSingleton<SharedPreferences>(sharedPreferences)
+    ..registerSingleton<SharedPreferences>(sharedPreferences)
     ..registerLazySingleton<LanguageRepository>(() => LanguageRepository(getIt()))
     ..registerSingleton<LocaleCubit>(LocaleCubit(getIt()))
     ..registerLazySingleton<UserProfileLocalDataSource>(() => UserProfileLocalDataSource(getIt()))
@@ -57,17 +58,19 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<ProfileRiskScorer>(ProfileRiskScorer.new)
     ..registerLazySingleton<ProfileRecommendationsBuilder>(ProfileRecommendationsBuilder.new)
     ..registerFactory<UserProfileCubit>(() => UserProfileCubit(getIt(), getIt(), getIt()))
+    ..registerLazySingleton<LiveSpeechCaptureBuffer>(LiveSpeechCaptureBuffer.new)
     ..registerLazySingleton<SpeechRecorderService>(
-      () => config.useMocks ? MockSpeechRecorderService() : SpeechToTextSpeechRecorderService(),
+      () => config.useMocks ? MockSpeechRecorderService() : SpeechToTextSpeechRecorderService(getIt()),
     )
     ..registerLazySingleton<SpeechRecognitionService>(
-      () => config.useMocks ? MockSpeechRecognitionService() : SpeechToTextRecognitionService(),
+      () => config.useMocks ? MockSpeechRecognitionService() : SpeechToTextRecognitionService(getIt()),
     )
     ..registerLazySingleton<SpeechTestRepository>(
       () => SpeechTestRepositoryImpl(recorderService: getIt(), recognitionService: getIt()),
     )
     ..registerLazySingleton<RunSpeechTestUseCase>(() => RunSpeechTestUseCase(getIt()))
-    ..registerLazySingleton<PersonalAnswerValidationService>(PersonalAnswerValidationService.new)
+    ..registerLazySingleton<ProfileFactMatcher>(ProfileFactMatcher.new)
+    ..registerLazySingleton<PersonalAnswerValidationService>(() => PersonalAnswerValidationService(matcher: getIt()))
     ..registerLazySingleton<SpeakScoringService>(SpeakScoringService.new)
     ..registerLazySingleton<SpeakPromptFactory>(SpeakPromptFactory.new)
     ..registerFactory<SpeechTestBloc>(() => SpeechTestBloc(getIt(), getIt(), getIt(), getIt(), getIt()))

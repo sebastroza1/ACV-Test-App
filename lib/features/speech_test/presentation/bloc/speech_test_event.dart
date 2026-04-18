@@ -35,3 +35,12 @@ class SpeechPromptSkipped extends SpeechTestEvent {
 class SpeechContinueRequested extends SpeechTestEvent {
   const SpeechContinueRequested();
 }
+
+class _SpeechAudioLevelUpdated extends SpeechTestEvent {
+  const _SpeechAudioLevelUpdated(this.level);
+
+  final double level;
+
+  @override
+  List<Object?> get props => <Object?>[level];
+}

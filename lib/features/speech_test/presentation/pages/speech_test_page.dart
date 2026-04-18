@@ -178,7 +178,7 @@ class _PromptView extends StatelessWidget {
         const SizedBox(height: 8),
         Text(l10n.t(prompt.visibleText), style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 10),
-        ListeningMicIndicator(status: state.status),
+        ListeningMicIndicator(status: state.status, audioLevel: state.currentAudioLevel),
         const SizedBox(height: 8),
         Text(
           statusText,

@@ -8,6 +8,8 @@ class RunSpeechTestUseCase {
 
   final SpeechTestRepository repository;
 
+  Stream<double> get audioLevel => repository.audioLevel;
+
   Future<AppResult<SpeakAttempt>> call({
     required SpeakPrompt prompt,
     required bool wasRetried,

@@ -15,6 +15,9 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
   final SpeechRecognitionService recognitionService;
 
   @override
+  Stream<double> get audioLevel => recorderService.audioLevel;
+
+  @override
   Future<AppResult<SpeakAttempt>> captureAttempt({
     required SpeakPrompt prompt,
     required bool wasRetried,
@@ -46,6 +49,20 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
           latencyMs: sample.latencyMs,
           durationMs: sample.durationMs,
           wasRetried: wasRetried,
+          onsetLatencyMs: sample.onsetLatencyMs,
+          pauseCount: sample.pauseCount,
+          meanPauseMs: sample.meanPauseMs,
+          maxPauseMs: sample.maxPauseMs,
+          pauseRatio: sample.pauseRatio,
+          speechRateWpm: sample.speechRateWpm,
+          speechRate: sample.speechRate,
+          articulationRateWpm: sample.articulationRateWpm,
+          qualityStatus: sample.qualityStatus,
+          qualityFlags: sample.qualityFlags,
+          rmsEnergy: sample.rmsEnergy,
+          speechDurationMs: sample.speechDurationMs,
+          totalDurationMs: sample.totalDurationMs,
+          silenceRatio: sample.silenceRatio,
           recognitionConfidence: recognition.confidence,
         ),
       );

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -31,6 +33,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     on<SpeechRetryPressed>(_onRetryPressed);
     on<SpeechPromptSkipped>(_onPromptSkipped);
     on<SpeechContinueRequested>(_onContinue);
+    on<_SpeechAudioLevelUpdated>(_onAudioLevelUpdated);
   }
 
   final RunSpeechTestUseCase _runSpeechTestUseCase;
@@ -38,6 +41,8 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   final PersonalAnswerValidationService _personalValidationService;
   final SpeakScoringService _speakScoringService;
   final SpeakPromptFactory _promptFactory;
+
+  StreamSubscription<double>? _audioLevelSubscription;
 
   Future<void> _onInitialized(SpeechFlowInitialized event, Emitter<SpeechTestState> emit) async {
     final UserProfile? profile = await _userProfileRepository.getProfile();
@@ -48,6 +53,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       status: SpeechUiStatus.idle,
       clearError: true,
       localeTag: event.localeTag,
+      currentAudioLevel: 0,
     ));
   }
 
@@ -64,10 +70,14 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       return;
     }
     final SpeakPrompt prompt = state.currentPrompt!;
-    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true));
+    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true, currentAudioLevel: 0));
+
+    await _audioLevelSubscription?.cancel();
+    _audioLevelSubscription = _runSpeechTestUseCase.audioLevel.listen(
+      (double level) => add(_SpeechAudioLevelUpdated(level)),
+    );
 
     final bool isRetry = state.retryUsedPromptIds.contains(prompt.id);
-    emit(state.copyWith(status: SpeechUiStatus.processing));
 
     final AppResult<SpeakAttempt> result = await _runSpeechTestUseCase(
       prompt: prompt,
@@ -75,9 +85,13 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       localeTag: state.localeTag,
     );
 
+    await _audioLevelSubscription?.cancel();
+    _audioLevelSubscription = null;
+    emit(state.copyWith(status: SpeechUiStatus.processing, currentAudioLevel: 0));
+
     result.when(
       success: (SpeakAttempt attempt) {
-        final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt, profile: state.profile);
+        final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt);
         final List<SpeakAttempt> attempts = <SpeakAttempt>[...state.attempts, attempt];
         final List<SpeakEvaluation> evaluations = <SpeakEvaluation>[...state.evaluations, evaluation];
         _advanceWithResult(emit, attempts, evaluations);
@@ -88,6 +102,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
             status: SpeechUiStatus.error,
             errorMessage: 'speak_retry_hint',
             retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
+            currentAudioLevel: 0,
           ));
           return;
         }
@@ -119,6 +134,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       status: SpeechUiStatus.asking,
       retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
       clearError: true,
+      currentAudioLevel: 0,
     ));
   }
 
@@ -144,6 +160,18 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     emit(state.copyWith(status: state.status));
   }
 
+  void _onAudioLevelUpdated(_SpeechAudioLevelUpdated event, Emitter<SpeechTestState> emit) {
+    if (state.status != SpeechUiStatus.recording) {
+      return;
+    }
+    final double next = event.level.clamp(0, 1).toDouble();
+    final double prev = state.currentAudioLevel;
+    const double attack = 0.52;
+    const double release = 0.18;
+    final double smoothed = next >= prev ? (prev + ((next - prev) * attack)) : (prev + ((next - prev) * release));
+    emit(state.copyWith(currentAudioLevel: smoothed.clamp(0, 1).toDouble()));
+  }
+
   void _advanceWithResult(
     Emitter<SpeechTestState> emit,
     List<SpeakAttempt> attempts,
@@ -154,6 +182,8 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       final SpeakResult speakResult = _speakScoringService.buildResult(
         evaluations: evaluations,
         prompts: state.prompts,
+        attempts: attempts,
+        localeTag: state.localeTag,
       );
       emit(state.copyWith(
         attempts: attempts,
@@ -161,6 +191,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
         currentIndex: nextIndex,
         status: SpeechUiStatus.completed,
         assessment: _toSpeechAssessment(speakResult, attempts),
+        currentAudioLevel: 0,
       ));
       return;
     }
@@ -170,14 +201,14 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       evaluations: evaluations,
       currentIndex: nextIndex,
       status: SpeechUiStatus.success,
+      currentAudioLevel: 0,
     ));
-    emit(state.copyWith(status: SpeechUiStatus.asking));
+    emit(state.copyWith(status: SpeechUiStatus.asking, currentAudioLevel: 0));
   }
 
   SpeakEvaluation _evaluate({
     required SpeakPrompt prompt,
     required SpeakAttempt attempt,
-    required UserProfile? profile,
   }) {
     final String transcript = attempt.transcript.trim();
     final double similarity = _personalValidationService.similarity(prompt.expectedAnswer, transcript);
@@ -189,8 +220,10 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (wordsAccuracy < 0.6 && prompt.type == SpeakPromptType.phrase) {
       flags.add('low_phrase_accuracy');
     }
-    if (attempt.latencyMs > 2500) {
-      flags.add('delayed_response');
+    if (attempt.onsetLatencyMs > 5000) {
+      flags.add('delayed_response_high');
+    } else if (attempt.onsetLatencyMs >= 2000) {
+      flags.add('delayed_response_moderate');
     }
     if (!hasResponse) {
       flags.add('missing_response');
@@ -213,7 +246,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       matched = similarity >= 0.65;
     }
 
-    final double fluencyPenalty = attempt.latencyMs > 2500 ? 0.7 : (attempt.durationMs > 6000 ? 0.4 : 0.1);
+    final double fluencyPenalty = ((attempt.pauseRatio * 0.7) + (attempt.onsetLatencyMs > 5000 ? 0.3 : 0.12)).clamp(0, 1).toDouble();
     final double intelligibilityPenalty = 1 - (attempt.recognitionConfidence ?? 0.6);
 
     return SpeakEvaluation(
@@ -230,10 +263,10 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
 
   SpeechAssessment _toSpeechAssessment(SpeakResult result, List<SpeakAttempt> attempts) {
     final List<String> transcripts = attempts.map((SpeakAttempt e) => e.transcript).toList();
-    final int pauseCount = attempts.where((SpeakAttempt e) => e.latencyMs > 1800).length;
-    final int totalDurationMs = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.durationMs);
-    final int words = transcripts.fold<int>(0, (int p, String e) => p + e.split(RegExp(r'\s+')).where((String w) => w.isNotEmpty).length);
-    final double wpm = totalDurationMs == 0 ? 0 : words / (totalDurationMs / 60000);
+    final int pauseCount = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.pauseCount);
+    final double wpm = attempts.isEmpty
+        ? 0
+        : attempts.fold<double>(0, (double p, SpeakAttempt e) => p + e.speechRateWpm) / attempts.length;
     final double phraseErrorRate = 1 - (100 - result.score.phraseRepetitionScore) / 100;
 
     return SpeechAssessment(
@@ -250,6 +283,16 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       personalResponseScore: result.score.personalResponseScore,
       fluencyScore: result.score.fluencyScore,
       intelligibilityScore: result.score.intelligibilityScore,
+      onsetLatencyMs: result.model.onsetLatencyMs,
+      meanPauseMs: result.model.meanPauseMs,
+      maxPauseMs: result.model.maxPauseMs,
+      pauseRatio: result.model.pauseRatio,
+      wordsAccuracy: result.model.wordsAccuracy,
+      normalizedEditSimilarity: result.model.normalizedEditSimilarity,
+      recognitionConfidence: result.model.recognitionConfidence,
+      qualityStatus: result.model.qualityStatus.name,
+      qualityFlags: result.model.qualityFlags,
+      localeTag: result.model.localeTag,
     );
   }
 
@@ -261,4 +304,9 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     return (matches / expectedWords.length).clamp(0, 1).toDouble();
   }
 
+  @override
+  Future<void> close() async {
+    await _audioLevelSubscription?.cancel();
+    return super.close();
+  }
 }

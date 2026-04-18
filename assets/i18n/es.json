@@ -183,8 +183,8 @@
   "speak_start": "Comenzar",
   "speak_skip": "Omitir",
   "speak_task_title": "Tarea actual",
-  "speak_phrase_visible_1": "El cielo es azul",
-  "speak_phrase_visible_2": "Hoy es un buen día",
+  "speak_phrase_visible_1": "Mi voz es clara hoy",
+  "speak_phrase_visible_2": "Puedo repetir esta frase",
   "speak_question_first_name": "¿Cuál es tu nombre?",
   "speak_question_last_name": "¿Cuál es tu apellido?",
   "speak_question_age": "¿Qué edad tienes?",
@@ -216,5 +216,6 @@
   "language_english": "English",
   "speak_retry_hint": "No pudimos entenderte, intenta una vez más.",
   "speak_prompt_repeat_phrase": "Repite la frase con claridad",
-  "speak_prompt_personal_question": "Responde la pregunta con voz clara"
+  "speak_prompt_personal_question": "Responde la pregunta con voz clara",
+  "speak_summary_quality_retry": "Calidad de audio insuficiente para puntuar. Repite la prueba en un ambiente más silencioso y con voz clara."
 }

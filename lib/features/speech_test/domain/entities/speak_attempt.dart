@@ -10,6 +10,20 @@ class SpeakAttempt extends Equatable {
     required this.latencyMs,
     required this.durationMs,
     required this.wasRetried,
+    required this.onsetLatencyMs,
+    required this.pauseCount,
+    required this.meanPauseMs,
+    required this.maxPauseMs,
+    required this.pauseRatio,
+    required this.speechRateWpm,
+    required this.speechRate,
+    required this.qualityStatus,
+    required this.qualityFlags,
+    required this.rmsEnergy,
+    required this.speechDurationMs,
+    required this.totalDurationMs,
+    required this.silenceRatio,
+    this.articulationRateWpm,
     this.recognitionConfidence,
   });
 
@@ -21,6 +35,20 @@ class SpeakAttempt extends Equatable {
   final int latencyMs;
   final int durationMs;
   final bool wasRetried;
+  final int onsetLatencyMs;
+  final int pauseCount;
+  final double meanPauseMs;
+  final int maxPauseMs;
+  final double pauseRatio;
+  final double speechRateWpm;
+  final double speechRate;
+  final double? articulationRateWpm;
+  final String qualityStatus;
+  final List<String> qualityFlags;
+  final double rmsEnergy;
+  final int speechDurationMs;
+  final int totalDurationMs;
+  final double silenceRatio;
   final double? recognitionConfidence;
 
   @override
@@ -33,6 +61,20 @@ class SpeakAttempt extends Equatable {
         latencyMs,
         durationMs,
         wasRetried,
+        onsetLatencyMs,
+        pauseCount,
+        meanPauseMs,
+        maxPauseMs,
+        pauseRatio,
+        speechRateWpm,
+        speechRate,
+        articulationRateWpm,
+        qualityStatus,
+        qualityFlags,
+        rmsEnergy,
+        speechDurationMs,
+        totalDurationMs,
+        silenceRatio,
         recognitionConfidence,
       ];
 }
