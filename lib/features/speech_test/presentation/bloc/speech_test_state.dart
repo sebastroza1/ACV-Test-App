@@ -16,6 +16,8 @@ class SpeechTestState extends Equatable {
     this.localeTag = 'es-CL',
     this.currentAudioLevel = 0,
     this.liveTranscript = '',
+    this.lastEvaluatedPromptId,
+    this.lastResponseMatched,
   });
 
   final SpeechUiStatus status;
@@ -30,6 +32,8 @@ class SpeechTestState extends Equatable {
   final String localeTag;
   final double currentAudioLevel;
   final String liveTranscript;
+  final String? lastEvaluatedPromptId;
+  final bool? lastResponseMatched;
 
   SpeakPrompt? get currentPrompt => currentIndex >= prompts.length ? null : prompts[currentIndex];
 
@@ -49,6 +53,8 @@ class SpeechTestState extends Equatable {
     String? localeTag,
     double? currentAudioLevel,
     String? liveTranscript,
+    String? lastEvaluatedPromptId,
+    bool? lastResponseMatched,
   }) {
     return SpeechTestState(
       status: status ?? this.status,
@@ -63,6 +69,8 @@ class SpeechTestState extends Equatable {
       localeTag: localeTag ?? this.localeTag,
       currentAudioLevel: currentAudioLevel ?? this.currentAudioLevel,
       liveTranscript: liveTranscript ?? this.liveTranscript,
+      lastEvaluatedPromptId: lastEvaluatedPromptId ?? this.lastEvaluatedPromptId,
+      lastResponseMatched: lastResponseMatched ?? this.lastResponseMatched,
     );
   }
 
@@ -80,5 +88,7 @@ class SpeechTestState extends Equatable {
         localeTag,
         currentAudioLevel,
         liveTranscript,
+        lastEvaluatedPromptId,
+        lastResponseMatched,
       ];
 }

@@ -6,6 +6,7 @@ import '../../../../core/locale/locale_cubit.dart';
 import '../../../arm_test/presentation/models/arm_route_payload.dart';
 import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
+import '../../domain/entities/speak_prompt.dart';
 import '../../domain/entities/speech_assessment.dart';
 import '../bloc/speech_test_bloc.dart';
 import '../widgets/phrase_highlight_view.dart';
@@ -151,15 +152,18 @@ class _PromptView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prompt = state.currentPrompt;
+    final SpeakPrompt? prompt = state.currentPrompt;
     if (prompt == null) {
       return Center(child: Text(l10n.t('generic_error')));
     }
 
+    final bool isPhrasePrompt = prompt.type == SpeakPromptType.phrase;
     final bool isRecording = state.status == SpeechUiStatus.recording;
     final bool isProcessing = state.status == SpeechUiStatus.processing;
     final bool isError = state.status == SpeechUiStatus.error;
     final bool isSuccess = state.status == SpeechUiStatus.success;
+
+    final _PersonalPromptResult? personalResult = _buildPersonalResult();
 
     String? statusText;
     if (isRecording) {
@@ -168,7 +172,7 @@ class _PromptView extends StatelessWidget {
       statusText = l10n.t('speak_status_processing');
     } else if (isError) {
       statusText = l10n.t(state.errorMessage ?? 'speak_retry_hint');
-    } else if (isSuccess) {
+    } else if (isSuccess && isPhrasePrompt) {
       statusText = l10n.t('speak_status_done');
     }
 
@@ -196,10 +200,17 @@ class _PromptView extends StatelessWidget {
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 14),
-                PhraseHighlightView(
-                  targetText: l10n.t(prompt.visibleText),
-                  spokenText: state.liveTranscript,
-                ),
+                if (isPhrasePrompt)
+                  PhraseHighlightView(
+                    targetText: l10n.t(prompt.visibleText),
+                    spokenText: state.liveTranscript,
+                  )
+                else
+                  Text(
+                    l10n.t(prompt.visibleText),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    textAlign: TextAlign.center,
+                  ),
                 const SizedBox(height: 28),
                 Center(
                   child: AnimatedSwitcher(
@@ -243,7 +254,9 @@ class _PromptView extends StatelessWidget {
                         ),
                 ),
                 const SizedBox(height: 20),
-                if (isError)
+                if (isSuccess && personalResult != null)
+                  _PersonalResultCard(result: personalResult)
+                else if (isError)
                   Center(
                     child: OutlinedButton.icon(
                       onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
@@ -256,6 +269,82 @@ class _PromptView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  _PersonalPromptResult? _buildPersonalResult() {
+    if (state.status != SpeechUiStatus.success) {
+      return null;
+    }
+    final String? promptId = state.lastEvaluatedPromptId;
+    final bool? matched = state.lastResponseMatched;
+    if (promptId == null || matched == null) {
+      return null;
+    }
+
+    SpeakPrompt? evaluatedPrompt;
+    for (final SpeakPrompt candidate in state.prompts) {
+      if (candidate.id == promptId) {
+        evaluatedPrompt = candidate;
+        break;
+      }
+    }
+
+    if (evaluatedPrompt == null || evaluatedPrompt.type == SpeakPromptType.phrase) {
+      return null;
+    }
+
+    return _PersonalPromptResult(
+      label: l10n.t(evaluatedPrompt.questionPromptKey),
+      expected: l10n.t(evaluatedPrompt.visibleText),
+      isCorrect: matched,
+    );
+  }
+}
+
+class _PersonalPromptResult {
+  const _PersonalPromptResult({required this.label, required this.expected, required this.isCorrect});
+
+  final String label;
+  final String expected;
+  final bool isCorrect;
+}
+
+class _PersonalResultCard extends StatelessWidget {
+  const _PersonalResultCard({required this.result});
+
+  final _PersonalPromptResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color successColor = const Color(0xFF58CC02);
+    final Color errorColor = Theme.of(context).colorScheme.error;
+    final Color statusColor = result.isCorrect ? successColor : errorColor;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: statusColor.withValues(alpha: 0.1),
+        border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(result.label, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(result.expected, style: Theme.of(context).textTheme.bodyMedium),
+          const SizedBox(height: 8),
+          Text(
+            AppLocalizations.of(context).t(result.isCorrect ? 'speak_answer_correct' : 'speak_answer_incorrect'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: statusColor,
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

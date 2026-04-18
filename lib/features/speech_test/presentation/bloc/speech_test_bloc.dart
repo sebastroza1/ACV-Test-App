@@ -116,7 +116,13 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt);
       final List<SpeakAttempt> attempts = <SpeakAttempt>[...state.attempts, attempt];
       final List<SpeakEvaluation> evaluations = <SpeakEvaluation>[...state.evaluations, evaluation];
-      await _advanceWithResult(emit, attempts, evaluations);
+      await _advanceWithResult(
+        emit,
+        attempts,
+        evaluations,
+        answeredPrompt: prompt,
+        latestEvaluation: evaluation,
+      );
       return;
     }
 
@@ -147,6 +153,8 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       emit,
       state.attempts,
       <SpeakEvaluation>[...state.evaluations, evaluation],
+      answeredPrompt: prompt,
+      latestEvaluation: evaluation,
     );
   }
 
@@ -183,7 +191,13 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       wordsAccuracy: 0,
       hasResponse: false,
     );
-    await _advanceWithResult(emit, state.attempts, <SpeakEvaluation>[...state.evaluations, evaluation]);
+    await _advanceWithResult(
+      emit,
+      state.attempts,
+      <SpeakEvaluation>[...state.evaluations, evaluation],
+      answeredPrompt: prompt,
+      latestEvaluation: evaluation,
+    );
   }
 
   void _onContinue(SpeechContinueRequested event, Emitter<SpeechTestState> emit) {
@@ -215,8 +229,10 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   Future<void> _advanceWithResult(
     Emitter<SpeechTestState> emit,
     List<SpeakAttempt> attempts,
-    List<SpeakEvaluation> evaluations,
-  ) async {
+    List<SpeakEvaluation> evaluations, {
+    required SpeakPrompt answeredPrompt,
+    required SpeakEvaluation latestEvaluation,
+  }) async {
     final int nextIndex = state.currentIndex + 1;
     if (nextIndex >= state.prompts.length) {
       final SpeakResult speakResult = _speakScoringService.buildResult(
@@ -248,6 +264,8 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
         status: SpeechUiStatus.success,
         currentAudioLevel: 0,
         liveTranscript: '',
+        lastEvaluatedPromptId: answeredPrompt.id,
+        lastResponseMatched: latestEvaluation.responseMatched,
       ),
     );
 
