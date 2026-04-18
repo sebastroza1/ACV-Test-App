@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/locale/locale_cubit.dart';
@@ -40,11 +41,15 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
     final AppLocalizations l10n = AppLocalizations.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.t('speak_title'))),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: BlocBuilder<SpeechTestBloc, SpeechTestState>(
+          child: BlocConsumer<SpeechTestBloc, SpeechTestState>(
+            listener: (BuildContext context, SpeechTestState state) {
+              if (state.status == SpeechUiStatus.error) {
+                HapticFeedback.lightImpact();
+              }
+            },
             builder: (BuildContext context, SpeechTestState state) {
               if (state.status == SpeechUiStatus.idle) {
                 return _IntroView(
@@ -63,7 +68,6 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
               return _PromptView(
                 state: state,
                 onRecord: () => context.read<SpeechTestBloc>().add(const SpeechRecordPressed()),
-                onRetry: () => context.read<SpeechTestBloc>().add(const SpeechRetryPressed()),
                 onSkip: () => context.read<SpeechTestBloc>().add(const SpeechPromptSkipped()),
                 l10n: l10n,
               );
@@ -135,14 +139,12 @@ class _PromptView extends StatelessWidget {
   const _PromptView({
     required this.state,
     required this.onRecord,
-    required this.onRetry,
     required this.onSkip,
     required this.l10n,
   });
 
   final SpeechTestState state;
   final VoidCallback onRecord;
-  final VoidCallback onRetry;
   final VoidCallback onSkip;
   final AppLocalizations l10n;
 
@@ -164,50 +166,115 @@ class _PromptView extends StatelessWidget {
       statusText = l10n.t(state.errorMessage ?? 'speak_retry_hint');
     }
 
+    final bool isRecording = state.status == SpeechUiStatus.recording;
+    final bool isProcessing = state.status == SpeechUiStatus.processing;
+    final bool canTapMic = state.status == SpeechUiStatus.asking || state.status == SpeechUiStatus.error || state.status == SpeechUiStatus.success;
+    final String liveText = state.liveTranscript;
+    final List<String> targetWords = prompt.expectedAnswer.split(RegExp(r'\s+')).where((String word) => word.isNotEmpty).toList();
+    final Set<String> spokenWords = liveText
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\s]'), '')
+        .split(RegExp(r'\s+'))
+        .where((String word) => word.isNotEmpty)
+        .toSet();
+
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        LinearProgressIndicator(value: (state.currentIndex + 1) / state.prompts.length),
-        const SizedBox(height: 12),
+        Row(
+          children: <Widget>[
+            IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.arrow_back_ios_new_rounded),
+            ),
+            Expanded(
+              child: Text(
+                l10n.t('speak_progress_counter')
+                    .replaceFirst('{current}', '${state.currentIndex + 1}')
+                    .replaceFirst('{total}', '${state.prompts.length}'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            TextButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
+          ],
+        ),
+        const SizedBox(height: 8),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(value: (state.currentIndex + 1) / state.prompts.length, minHeight: 12),
+        ),
+        const SizedBox(height: 24),
         Text(
-          l10n.t('speak_progress_counter').replaceFirst('{current}', '${state.currentIndex + 1}').replaceFirst('{total}', '${state.prompts.length}'),
-          style: Theme.of(context).textTheme.titleMedium,
+          'Repeat the phrase clearly',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          prompt.expectedAnswer,
+          style: Theme.of(context).textTheme.headlineSmall,
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 24),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: targetWords.map((String word) {
+            final bool isMatched = spokenWords.contains(word.toLowerCase().replaceAll(RegExp(r'[^\w]'), ''));
+            return AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: isMatched ? Colors.green.withValues(alpha: 0.16) : Colors.grey.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isMatched ? Colors.green : Colors.grey.withValues(alpha: 0.35),
+                  width: 1.5,
+                ),
+              ),
+              child: Text(
+                word,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: isMatched ? Colors.green.shade700 : Colors.grey.shade700,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            );
+          }).toList(),
+        ),
+        const Spacer(),
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 250),
+          child: isRecording || isProcessing
+              ? ListeningMicIndicator(
+                  key: const ValueKey<String>('visualizer'),
+                  status: state.status,
+                  audioLevel: state.currentAudioLevel,
+                  size: 220,
+                )
+              : GestureDetector(
+                  key: const ValueKey<String>('mic'),
+                  onTap: canTapMic ? onRecord : null,
+                  child: Container(
+                    width: 96,
+                    height: 96,
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primary,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.mic_rounded, color: Colors.white, size: 48),
+                  ),
+                ),
         ),
         const SizedBox(height: 18),
-        Text(l10n.t(prompt.questionPromptKey), style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(l10n.t(prompt.visibleText), style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 10),
-        ListeningMicIndicator(status: state.status, audioLevel: state.currentAudioLevel),
-        const SizedBox(height: 8),
         Text(
           statusText,
           style: Theme.of(context).textTheme.titleMedium,
           textAlign: TextAlign.center,
         ),
-        const Spacer(),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: state.status == SpeechUiStatus.processing || state.status == SpeechUiStatus.recording
-                ? null
-                : onRecord,
-            child: Text(l10n.t('speak_record_button')),
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
-            child: Text(l10n.t('module_retry')),
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
-        ),
+        const SizedBox(height: 16),
       ],
     );
   }

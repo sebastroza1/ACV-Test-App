@@ -3,56 +3,45 @@ import 'package:flutter/material.dart';
 import '../bloc/speech_test_bloc.dart';
 
 class ListeningMicIndicator extends StatelessWidget {
-  const ListeningMicIndicator({required this.status, required this.audioLevel, super.key});
+  const ListeningMicIndicator({
+    required this.status,
+    required this.audioLevel,
+    this.size = 140,
+    super.key,
+  });
 
   final SpeechUiStatus status;
   final double audioLevel;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
 
-    if (status == SpeechUiStatus.processing) {
-      return const SizedBox(
-        height: 108,
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-
-    if (status == SpeechUiStatus.success) {
-      return SizedBox(
-        height: 108,
-        child: Center(
-          child: Icon(Icons.check_circle_rounded, size: 52, color: scheme.primary),
-        ),
-      );
-    }
-
-    if (status == SpeechUiStatus.error) {
-      return SizedBox(
-        height: 108,
-        child: Center(
-          child: Icon(Icons.error_outline_rounded, size: 52, color: scheme.error),
-        ),
-      );
-    }
-
-    final bool isRecording = status == SpeechUiStatus.recording;
     return SizedBox(
-      height: 120,
+      height: size,
       child: Center(
         child: Stack(
           alignment: Alignment.center,
           children: <Widget>[
-            _VoiceBars(level: isRecording ? audioLevel : 0, color: scheme.primary),
-            Container(
-              width: 64,
-              height: 64,
+            _VoiceBars(
+              level: status == SpeechUiStatus.recording ? audioLevel : 0.35,
+              color: status == SpeechUiStatus.processing ? scheme.outline : scheme.primary,
+              maxHeight: size * 0.66,
+            ),
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: size * 0.36,
+              height: size * 0.36,
               decoration: BoxDecoration(
-                color: scheme.primary,
+                color: status == SpeechUiStatus.processing ? scheme.surfaceContainerHighest : scheme.primary,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(Icons.mic_rounded, color: Colors.white, size: 34),
+              child: Icon(
+                status == SpeechUiStatus.processing ? Icons.hourglass_bottom_rounded : Icons.graphic_eq_rounded,
+                color: status == SpeechUiStatus.processing ? scheme.onSurfaceVariant : Colors.white,
+                size: size * 0.16,
+              ),
             ),
           ],
         ),
@@ -62,15 +51,16 @@ class ListeningMicIndicator extends StatelessWidget {
 }
 
 class _VoiceBars extends StatelessWidget {
-  const _VoiceBars({required this.level, required this.color});
+  const _VoiceBars({required this.level, required this.color, required this.maxHeight});
 
   final double level;
   final Color color;
+  final double maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final double normalizedLevel = level.clamp(0, 1).toDouble();
-    final List<double> multipliers = <double>[0.35, 0.55, 0.8, 1, 0.8, 0.55, 0.35];
+    final List<double> multipliers = <double>[0.25, 0.38, 0.56, 0.76, 0.95, 1, 0.95, 0.76, 0.56, 0.38, 0.25];
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -86,7 +76,7 @@ class _VoiceBars extends StatelessWidget {
             ),
             builder: (BuildContext context, double height, Widget? child) {
               return Container(
-                width: 5,
+                width: 6,
                 height: height,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.25 + (normalizedLevel * 0.75)),
@@ -101,8 +91,7 @@ class _VoiceBars extends StatelessWidget {
   }
 
   double _heightForBar(double level, double multiplier) {
-    final double minHeight = 8;
-    final double maxHeight = 46;
+    final double minHeight = 12;
     final double value = minHeight + ((maxHeight - minHeight) * level * multiplier);
     return value.clamp(minHeight, maxHeight).toDouble();
   }
