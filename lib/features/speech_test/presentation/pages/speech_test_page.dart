@@ -227,7 +227,6 @@ class _PromptView extends StatelessWidget {
                                 : SpeakRecordButton(
                                     key: const ValueKey<String>('record_button'),
                                     onTap: onRecord,
-                                    visible: true,
                                   ),
                   ),
                 ),

@@ -2,14 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class SpeakRecordButton extends StatelessWidget {
-  const SpeakRecordButton({
-    required this.onTap,
-    required this.visible,
-    super.key,
-  });
+  const SpeakRecordButton({required this.onTap, super.key});
 
   final VoidCallback onTap;
-  final bool visible;
 
   @override
   Widget build(BuildContext context) {
@@ -19,8 +14,7 @@ class SpeakRecordButton extends StatelessWidget {
       duration: const Duration(milliseconds: 280),
       switchInCurve: Curves.easeOutBack,
       switchOutCurve: Curves.easeInCubic,
-      child: visible
-          ? TweenAnimationBuilder<double>(
+      child: TweenAnimationBuilder<double>(
               key: const ValueKey<String>('speak_mic_button'),
               duration: const Duration(milliseconds: 220),
               curve: Curves.easeOutBack,
@@ -65,10 +59,6 @@ class SpeakRecordButton extends StatelessWidget {
                   ),
                 ),
               ),
-            )
-          : const SizedBox(
-              key: ValueKey<String>('speak_mic_button_hidden'),
-              height: 122,
             ),
     );
   }

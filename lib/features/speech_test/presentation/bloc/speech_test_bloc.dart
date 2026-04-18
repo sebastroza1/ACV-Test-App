@@ -111,43 +111,42 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     emit(state.copyWith(status: SpeechUiStatus.processing, currentAudioLevel: 0));
     await Future<void>.delayed(const Duration(milliseconds: 180));
 
-    await result.when(
-      success: (SpeakAttempt attempt) async {
-        final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt);
-        final List<SpeakAttempt> attempts = <SpeakAttempt>[...state.attempts, attempt];
-        final List<SpeakEvaluation> evaluations = <SpeakEvaluation>[...state.evaluations, evaluation];
-        await _advanceWithResult(emit, attempts, evaluations);
-      },
-      failure: (error) async {
-        if (!isRetry && prompt.allowRetry) {
-          emit(
-            state.copyWith(
-              status: SpeechUiStatus.error,
-              errorMessage: 'speak_retry_hint',
-              retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
-              currentAudioLevel: 0,
-              liveTranscript: '',
-            ),
-          );
-          return;
-        }
+    if (result is Success<SpeakAttempt>) {
+      final SpeakAttempt attempt = result.data;
+      final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt);
+      final List<SpeakAttempt> attempts = <SpeakAttempt>[...state.attempts, attempt];
+      final List<SpeakEvaluation> evaluations = <SpeakEvaluation>[...state.evaluations, evaluation];
+      await _advanceWithResult(emit, attempts, evaluations);
+      return;
+    }
 
-        final SpeakEvaluation evaluation = SpeakEvaluation(
-          promptId: prompt.id,
-          transcriptSimilarity: 0,
-          responseMatched: false,
-          fluencyPenalty: 1,
-          intelligibilityPenalty: 1,
-          flags: const <String>['missing_response', 'low_speech_clarity'],
-          wordsAccuracy: 0,
-          hasResponse: false,
-        );
-        await _advanceWithResult(
-          emit,
-          state.attempts,
-          <SpeakEvaluation>[...state.evaluations, evaluation],
-        );
-      },
+    if (!isRetry && prompt.allowRetry) {
+      emit(
+        state.copyWith(
+          status: SpeechUiStatus.error,
+          errorMessage: 'speak_retry_hint',
+          retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
+          currentAudioLevel: 0,
+          liveTranscript: '',
+        ),
+      );
+      return;
+    }
+
+    final SpeakEvaluation evaluation = SpeakEvaluation(
+      promptId: prompt.id,
+      transcriptSimilarity: 0,
+      responseMatched: false,
+      fluencyPenalty: 1,
+      intelligibilityPenalty: 1,
+      flags: const <String>['missing_response', 'low_speech_clarity'],
+      wordsAccuracy: 0,
+      hasResponse: false,
+    );
+    await _advanceWithResult(
+      emit,
+      state.attempts,
+      <SpeakEvaluation>[...state.evaluations, evaluation],
     );
   }
 
