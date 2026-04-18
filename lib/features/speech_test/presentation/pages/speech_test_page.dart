@@ -155,20 +155,12 @@ class _PromptView extends StatelessWidget {
       return Center(child: Text(l10n.t('generic_error')));
     }
 
-    String statusText = l10n.t('speak_status_press');
-    if (state.status == SpeechUiStatus.recording) {
-      statusText = l10n.t('speak_status_recording');
-    } else if (state.status == SpeechUiStatus.processing) {
-      statusText = l10n.t('speak_status_processing');
-    } else if (state.status == SpeechUiStatus.success) {
-      statusText = l10n.t('speak_status_done');
-    } else if (state.status == SpeechUiStatus.error) {
-      statusText = l10n.t(state.errorMessage ?? 'speak_retry_hint');
-    }
-
     final bool isRecording = state.status == SpeechUiStatus.recording;
     final bool isProcessing = state.status == SpeechUiStatus.processing;
-    final bool canTapMic = state.status == SpeechUiStatus.asking || state.status == SpeechUiStatus.error || state.status == SpeechUiStatus.success;
+    final bool isSuccess = state.status == SpeechUiStatus.success;
+    final bool isError = state.status == SpeechUiStatus.error;
+    final bool isAsking = state.status == SpeechUiStatus.asking;
+    final bool canTapMic = isAsking;
     final String liveText = state.liveTranscript;
     final List<String> targetWords = prompt.expectedAnswer.split(RegExp(r'\s+')).where((String word) => word.isNotEmpty).toList();
     final Set<String> spokenWords = liveText
@@ -188,11 +180,9 @@ class _PromptView extends StatelessWidget {
             ),
             Expanded(
               child: Text(
-                l10n.t('speak_progress_counter')
-                    .replaceFirst('{current}', '${state.currentIndex + 1}')
-                    .replaceFirst('{total}', '${state.prompts.length}'),
+                l10n.t('speak_title'),
                 textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
             TextButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
@@ -202,6 +192,16 @@ class _PromptView extends StatelessWidget {
         ClipRRect(
           borderRadius: BorderRadius.circular(999),
           child: LinearProgressIndicator(value: (state.currentIndex + 1) / state.prompts.length, minHeight: 12),
+        ),
+        const SizedBox(height: 12),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            l10n.t('speak_progress_counter')
+                .replaceFirst('{current}', '${state.currentIndex + 1}')
+                .replaceFirst('{total}', '${state.prompts.length}'),
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+          ),
         ),
         const SizedBox(height: 24),
         Text(
@@ -252,7 +252,7 @@ class _PromptView extends StatelessWidget {
                   key: const ValueKey<String>('visualizer'),
                   status: state.status,
                   audioLevel: state.currentAudioLevel,
-                  size: 220,
+                  size: 260,
                 )
               : GestureDetector(
                   key: const ValueKey<String>('mic'),
@@ -269,11 +269,21 @@ class _PromptView extends StatelessWidget {
                 ),
         ),
         const SizedBox(height: 18),
-        Text(
-          statusText,
-          style: Theme.of(context).textTheme.titleMedium,
-          textAlign: TextAlign.center,
-        ),
+        if (isRecording)
+          Text(l10n.t('speak_status_recording'), style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+        if (isProcessing)
+          Text(l10n.t('speak_status_processing'), style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+        if (isSuccess)
+          Text(l10n.t('speak_status_done'), style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+        if (isError) ...<Widget>[
+          Text(l10n.t(state.errorMessage ?? 'speak_retry_hint'), style: Theme.of(context).textTheme.titleMedium, textAlign: TextAlign.center),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: onRecord,
+            icon: const Icon(Icons.replay_rounded),
+            label: Text(l10n.t('module_retry')),
+          ),
+        ],
         const SizedBox(height: 16),
       ],
     );

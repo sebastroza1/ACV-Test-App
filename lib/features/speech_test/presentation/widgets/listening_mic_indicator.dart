@@ -17,33 +17,26 @@ class ListeningMicIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    final bool isRecording = status == SpeechUiStatus.recording;
+    final bool isProcessing = status == SpeechUiStatus.processing;
+    final bool isSuccess = status == SpeechUiStatus.success;
+    final bool isError = status == SpeechUiStatus.error;
 
     return SizedBox(
       height: size,
       child: Center(
-        child: Stack(
-          alignment: Alignment.center,
-          children: <Widget>[
-            _VoiceBars(
-              level: status == SpeechUiStatus.recording ? audioLevel : 0.35,
-              color: status == SpeechUiStatus.processing ? scheme.outline : scheme.primary,
-              maxHeight: size * 0.66,
-            ),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: size * 0.36,
-              height: size * 0.36,
-              decoration: BoxDecoration(
-                color: status == SpeechUiStatus.processing ? scheme.surfaceContainerHighest : scheme.primary,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                status == SpeechUiStatus.processing ? Icons.hourglass_bottom_rounded : Icons.graphic_eq_rounded,
-                color: status == SpeechUiStatus.processing ? scheme.onSurfaceVariant : Colors.white,
-                size: size * 0.16,
-              ),
-            ),
-          ],
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 260),
+          child: isSuccess
+              ? Icon(Icons.check_circle_rounded, key: const ValueKey<String>('success'), size: size * 0.36, color: Colors.green.shade600)
+              : isError
+                  ? Icon(Icons.error_rounded, key: const ValueKey<String>('error'), size: size * 0.36, color: scheme.error)
+                  : _VoiceBars(
+                      key: ValueKey<String>(isRecording ? 'recording' : 'processing'),
+                      level: isRecording ? audioLevel : 0.26,
+                      color: isProcessing ? scheme.outline : scheme.primary,
+                      maxHeight: size * 0.8,
+                    ),
         ),
       ),
     );
@@ -51,7 +44,7 @@ class ListeningMicIndicator extends StatelessWidget {
 }
 
 class _VoiceBars extends StatelessWidget {
-  const _VoiceBars({required this.level, required this.color, required this.maxHeight});
+  const _VoiceBars({required this.level, required this.color, required this.maxHeight, super.key});
 
   final double level;
   final Color color;
@@ -60,7 +53,7 @@ class _VoiceBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double normalizedLevel = level.clamp(0, 1).toDouble();
-    final List<double> multipliers = <double>[0.25, 0.38, 0.56, 0.76, 0.95, 1, 0.95, 0.76, 0.56, 0.38, 0.25];
+    final List<double> multipliers = <double>[0.2, 0.3, 0.42, 0.58, 0.75, 0.9, 1, 0.9, 0.75, 0.58, 0.42, 0.3, 0.2];
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -76,7 +69,7 @@ class _VoiceBars extends StatelessWidget {
             ),
             builder: (BuildContext context, double height, Widget? child) {
               return Container(
-                width: 6,
+                width: 7,
                 height: height,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.25 + (normalizedLevel * 0.75)),
