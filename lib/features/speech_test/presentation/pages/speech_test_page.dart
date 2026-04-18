@@ -1,3 +1,8 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -6,9 +11,13 @@ import '../../../../core/locale/locale_cubit.dart';
 import '../../../arm_test/presentation/models/arm_route_payload.dart';
 import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
+import '../../domain/entities/speak_prompt.dart';
 import '../../domain/entities/speech_assessment.dart';
 import '../bloc/speech_test_bloc.dart';
-import '../widgets/listening_mic_indicator.dart';
+import '../widgets/phrase_highlight_view.dart';
+import '../widgets/recording_visualizer.dart';
+import '../widgets/speak_action_header.dart';
+import '../widgets/speak_record_button.dart';
 
 class SpeechRoutePayload {
   const SpeechRoutePayload({this.faceAssessment});
@@ -28,11 +37,25 @@ class SpeechTestPage extends StatefulWidget {
 }
 
 class _SpeechTestPageState extends State<SpeechTestPage> {
+  final AudioPlayer _uiSfxPlayer = AudioPlayer(playerId: 'speak_ui_sfx');
+  final Uint8List _successTone = _buildToneWavBytes(frequencies: <double>[880], durationMs: 130);
+  final Uint8List _failureTone = _buildToneWavBytes(frequencies: <double>[620, 440], durationMs: 190);
+  Timer? _autoAdvanceTimer;
+  String? _lastHandledSuccessPromptId;
+
   @override
   void initState() {
     super.initState();
+    _uiSfxPlayer.setReleaseMode(ReleaseMode.stop);
     final String localeTag = context.read<LocaleCubit>().localeTag;
     context.read<SpeechTestBloc>().add(SpeechFlowInitialized(localeTag));
+  }
+
+  @override
+  void dispose() {
+    _autoAdvanceTimer?.cancel();
+    _uiSfxPlayer.dispose();
+    super.dispose();
   }
 
   @override
@@ -44,7 +67,13 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: BlocBuilder<SpeechTestBloc, SpeechTestState>(
+          child: BlocConsumer<SpeechTestBloc, SpeechTestState>(
+            listenWhen: (SpeechTestState previous, SpeechTestState current) {
+              return previous.status != current.status || previous.lastEvaluatedPromptId != current.lastEvaluatedPromptId;
+            },
+            listener: (BuildContext context, SpeechTestState state) {
+              _handleSuccessUiEffects(state);
+            },
             builder: (BuildContext context, SpeechTestState state) {
               if (state.status == SpeechUiStatus.idle) {
                 return _IntroView(
@@ -72,6 +101,103 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
         ),
       ),
     );
+  }
+
+  void _handleSuccessUiEffects(SpeechTestState state) {
+    if (state.status != SpeechUiStatus.success) {
+      return;
+    }
+
+    final String? promptId = state.lastEvaluatedPromptId;
+    final bool? matched = state.lastResponseMatched;
+    if (promptId == null || matched == null || promptId == _lastHandledSuccessPromptId) {
+      return;
+    }
+
+    SpeakPrompt? prompt;
+    for (final SpeakPrompt candidate in state.prompts) {
+      if (candidate.id == promptId) {
+        prompt = candidate;
+        break;
+      }
+    }
+    if (prompt == null) {
+      return;
+    }
+
+    _lastHandledSuccessPromptId = promptId;
+
+    final bool isPersonalPrompt = prompt.type == SpeakPromptType.personalQuestion;
+    if (isPersonalPrompt) {
+      _playResultSound(matched);
+    }
+
+    final Duration wait = isPersonalPrompt ? const Duration(seconds: 1) : const Duration(milliseconds: 260);
+
+    _autoAdvanceTimer?.cancel();
+    _autoAdvanceTimer = Timer(wait, () {
+      if (!mounted) {
+        return;
+      }
+      context.read<SpeechTestBloc>().add(const SpeechContinueRequested());
+    });
+  }
+
+  Future<void> _playResultSound(bool matched) async {
+    try {
+      await _uiSfxPlayer.stop();
+      final Uint8List payload = matched ? _successTone : _failureTone;
+      await _uiSfxPlayer.play(BytesSource(payload), volume: 0.7);
+    } catch (error) {
+      debugPrint('Speak SFX playback failed: $error');
+    }
+  }
+
+  static Uint8List _buildToneWavBytes({
+    required List<double> frequencies,
+    required int durationMs,
+  }) {
+    const int sampleRate = 44100;
+    const int channels = 1;
+    const int bytesPerSample = 2;
+
+    final int totalSamples = (sampleRate * (durationMs / 1000)).round();
+    final int dataSize = totalSamples * channels * bytesPerSample;
+    final ByteData wav = ByteData(44 + dataSize);
+
+    void putString(int offset, String value) {
+      for (int i = 0; i < value.length; i++) {
+        wav.setUint8(offset + i, value.codeUnitAt(i));
+      }
+    }
+
+    putString(0, 'RIFF');
+    wav.setUint32(4, 36 + dataSize, Endian.little);
+    putString(8, 'WAVE');
+    putString(12, 'fmt ');
+    wav.setUint32(16, 16, Endian.little);
+    wav.setUint16(20, 1, Endian.little);
+    wav.setUint16(22, channels, Endian.little);
+    wav.setUint32(24, sampleRate, Endian.little);
+    wav.setUint32(28, sampleRate * channels * bytesPerSample, Endian.little);
+    wav.setUint16(32, channels * bytesPerSample, Endian.little);
+    wav.setUint16(34, 16, Endian.little);
+    putString(36, 'data');
+    wav.setUint32(40, dataSize, Endian.little);
+
+    final int splitPoint = frequencies.length > 1 ? (totalSamples / frequencies.length).floor() : totalSamples;
+    for (int i = 0; i < totalSamples; i++) {
+      final double t = i / sampleRate;
+      final int band = frequencies.length == 1 ? 0 : (i ~/ splitPoint).clamp(0, frequencies.length - 1);
+      final double freq = frequencies[band];
+      final double attack = (i / (sampleRate * 0.012)).clamp(0, 1);
+      final double release = ((totalSamples - i) / (sampleRate * 0.04)).clamp(0, 1);
+      final double envelope = math.min(attack, release);
+      final double sample = math.sin(2 * math.pi * freq * t) * envelope * 0.28;
+      wav.setInt16(44 + (i * 2), (sample * 32767).round(), Endian.little);
+    }
+
+    return wav.buffer.asUint8List();
   }
 
   SpeechAssessment _emptyAssessment() => const SpeechAssessment(
@@ -148,67 +274,202 @@ class _PromptView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final prompt = state.currentPrompt;
+    final SpeakPrompt? prompt = state.currentPrompt;
     if (prompt == null) {
       return Center(child: Text(l10n.t('generic_error')));
     }
 
-    String statusText = l10n.t('speak_status_press');
-    if (state.status == SpeechUiStatus.recording) {
+    final bool isPhrasePrompt = prompt.type == SpeakPromptType.phrase;
+    final bool isRecording = state.status == SpeechUiStatus.recording;
+    final bool isProcessing = state.status == SpeechUiStatus.processing;
+    final bool isError = state.status == SpeechUiStatus.error;
+    final bool isSuccess = state.status == SpeechUiStatus.success;
+
+    final _PersonalPromptResult? personalResult = _buildPersonalResult();
+
+    String? statusText;
+    if (isRecording) {
       statusText = l10n.t('speak_status_recording');
-    } else if (state.status == SpeechUiStatus.processing) {
+    } else if (isProcessing) {
       statusText = l10n.t('speak_status_processing');
-    } else if (state.status == SpeechUiStatus.success) {
-      statusText = l10n.t('speak_status_done');
-    } else if (state.status == SpeechUiStatus.error) {
+    } else if (isError) {
       statusText = l10n.t(state.errorMessage ?? 'speak_retry_hint');
+    } else if (isSuccess && isPhrasePrompt) {
+      statusText = l10n.t('speak_status_done');
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        LinearProgressIndicator(value: (state.currentIndex + 1) / state.prompts.length),
-        const SizedBox(height: 12),
-        Text(
-          l10n.t('speak_progress_counter').replaceFirst('{current}', '${state.currentIndex + 1}').replaceFirst('{total}', '${state.prompts.length}'),
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 18),
-        Text(l10n.t(prompt.questionPromptKey), style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        Text(l10n.t(prompt.visibleText), style: Theme.of(context).textTheme.headlineSmall),
-        const SizedBox(height: 10),
-        ListeningMicIndicator(status: state.status, audioLevel: state.currentAudioLevel),
-        const SizedBox(height: 8),
-        Text(
-          statusText,
-          style: Theme.of(context).textTheme.titleMedium,
-          textAlign: TextAlign.center,
-        ),
-        const Spacer(),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton(
-            onPressed: state.status == SpeechUiStatus.processing || state.status == SpeechUiStatus.recording
-                ? null
-                : onRecord,
-            child: Text(l10n.t('speak_record_button')),
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        return SingleChildScrollView(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: constraints.maxHeight),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                SpeakActionHeader(
+                  progressText: l10n
+                      .t('speak_progress_counter')
+                      .replaceFirst('{current}', '${state.currentIndex + 1}')
+                      .replaceFirst('{total}', '${state.prompts.length}'),
+                  progressValue: (state.currentIndex + 1) / state.prompts.length,
+                  onSkip: onSkip,
+                  skipText: l10n.t('speak_skip'),
+                ),
+                const SizedBox(height: 22),
+                Text(
+                  l10n.t(prompt.questionPromptKey),
+                  style: Theme.of(context).textTheme.titleMedium,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 14),
+                if (isPhrasePrompt)
+                  PhraseHighlightView(
+                    targetText: l10n.t(prompt.visibleText),
+                    spokenText: state.liveTranscript,
+                  )
+                else
+                  Text(
+                    l10n.t(prompt.visibleText),
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+                    textAlign: TextAlign.center,
+                  ),
+                const SizedBox(height: 28),
+                Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: isRecording
+                        ? RecordingVisualizer(
+                            key: const ValueKey<String>('recording_visualizer'),
+                            level: state.currentAudioLevel,
+                          )
+                        : isProcessing
+                            ? const SizedBox(
+                                key: ValueKey<String>('processing_indicator'),
+                                height: 188,
+                                child: Center(child: CircularProgressIndicator()),
+                              )
+                            : isSuccess
+                                ? Icon(
+                                    Icons.check_circle_rounded,
+                                    key: const ValueKey<String>('success_icon'),
+                                    size: 76,
+                                    color: Theme.of(context).colorScheme.primary,
+                                  )
+                                : SpeakRecordButton(
+                                    key: const ValueKey<String>('record_button'),
+                                    onTap: onRecord,
+                                  ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: statusText == null
+                      ? const SizedBox.shrink()
+                      : Text(
+                          statusText,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                ),
+                const SizedBox(height: 20),
+                if (isSuccess && personalResult != null)
+                  _PersonalResultCard(result: personalResult)
+                else if (isError)
+                  Center(
+                    child: OutlinedButton.icon(
+                      onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
+                      icon: const Icon(Icons.replay_rounded),
+                      label: Text(l10n.t('module_retry')),
+                    ),
+                  ),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton(
-            onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
-            child: Text(l10n.t('module_retry')),
+        );
+      },
+    );
+  }
+
+  _PersonalPromptResult? _buildPersonalResult() {
+    if (state.status != SpeechUiStatus.success) {
+      return null;
+    }
+    final String? promptId = state.lastEvaluatedPromptId;
+    final bool? matched = state.lastResponseMatched;
+    if (promptId == null || matched == null) {
+      return null;
+    }
+
+    SpeakPrompt? evaluatedPrompt;
+    for (final SpeakPrompt candidate in state.prompts) {
+      if (candidate.id == promptId) {
+        evaluatedPrompt = candidate;
+        break;
+      }
+    }
+
+    if (evaluatedPrompt == null || evaluatedPrompt.type == SpeakPromptType.phrase) {
+      return null;
+    }
+
+    return _PersonalPromptResult(
+      label: l10n.t(evaluatedPrompt.questionPromptKey),
+      expected: l10n.t(evaluatedPrompt.visibleText),
+      isCorrect: matched,
+    );
+  }
+}
+
+class _PersonalPromptResult {
+  const _PersonalPromptResult({required this.label, required this.expected, required this.isCorrect});
+
+  final String label;
+  final String expected;
+  final bool isCorrect;
+}
+
+class _PersonalResultCard extends StatelessWidget {
+  const _PersonalResultCard({required this.result});
+
+  final _PersonalPromptResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color successColor = const Color(0xFF58CC02);
+    final Color errorColor = Theme.of(context).colorScheme.error;
+    final Color statusColor = result.isCorrect ? successColor : errorColor;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: statusColor.withValues(alpha: 0.1),
+        border: Border.all(color: statusColor.withValues(alpha: 0.4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(result.label, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          Text(
+            result.expected,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
           ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: TextButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
-        ),
-      ],
+          const SizedBox(height: 8),
+          Text(
+            AppLocalizations.of(context).t(result.isCorrect ? 'speak_answer_correct' : 'speak_answer_incorrect'),
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: statusColor,
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -260,7 +521,10 @@ class _MetricRow extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[Text(label), Text(value)],
+        children: <Widget>[
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          Text(value, style: Theme.of(context).textTheme.titleMedium),
+        ],
       ),
     );
   }

@@ -76,6 +76,7 @@ class LiveSpeechCaptureBuffer {
 
 abstract class SpeechRecorderService {
   Stream<double> get audioLevel;
+  Stream<String> get liveTranscript;
 
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag});
 }
@@ -86,9 +87,13 @@ abstract class SpeechRecognitionService {
 
 class MockSpeechRecorderService implements SpeechRecorderService {
   final StreamController<double> _audioLevelController = StreamController<double>.broadcast();
+  final StreamController<String> _liveTranscriptController = StreamController<String>.broadcast();
 
   @override
   Stream<double> get audioLevel => _audioLevelController.stream;
+
+  @override
+  Stream<String> get liveTranscript => _liveTranscriptController.stream;
 
   @override
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag}) async {
@@ -96,6 +101,7 @@ class MockSpeechRecorderService implements SpeechRecorderService {
     await Future<void>.delayed(const Duration(milliseconds: 250));
     final DateTime end = DateTime.now();
     _audioLevelController.add(0);
+    _liveTranscriptController.add('');
     return RecorderAudioSample(
       audioPath: null,
       startedAt: start,
@@ -150,6 +156,7 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
   final AudioFeatureExtractor _featureExtractor;
 
   final StreamController<double> _audioLevelController = StreamController<double>.broadcast();
+  final StreamController<String> _liveTranscriptController = StreamController<String>.broadcast();
 
   double _maxObservedLevel = 1;
 
@@ -157,8 +164,12 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
   Stream<double> get audioLevel => _audioLevelController.stream;
 
   @override
+  Stream<String> get liveTranscript => _liveTranscriptController.stream;
+
+  @override
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag}) async {
     final DateTime startedAt = DateTime.now();
+    _liveTranscriptController.add('');
     final Completer<void> doneCompleter = Completer<void>();
 
     DateTime? firstSpeechAt;
@@ -194,6 +205,7 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
       maxDurationSeconds: maxDurationSeconds,
       onResult: (result) {
         transcript = result.recognizedWords.trim();
+        _liveTranscriptController.add(transcript);
         if (result.hasConfidenceRating) {
           confidence = result.confidence;
         }
@@ -234,6 +246,7 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
 
     final DateTime endedAt = DateTime.now();
     _audioLevelController.add(0);
+    _liveTranscriptController.add(transcript);
 
     _captureBuffer.save(
       SpeechRecognitionResult(

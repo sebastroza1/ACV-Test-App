@@ -4,6 +4,7 @@ import '../entities/speak_prompt.dart';
 
 abstract class SpeechTestRepository {
   Stream<double> get audioLevel;
+  Stream<String> get liveTranscript;
 
   Future<AppResult<SpeakAttempt>> captureAttempt({
     required SpeakPrompt prompt,
