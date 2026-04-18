@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
@@ -32,6 +33,8 @@ class SpeechTestPage extends StatefulWidget {
 }
 
 class _SpeechTestPageState extends State<SpeechTestPage> {
+  String? _lastPlayedResultPromptId;
+
   @override
   void initState() {
     super.initState();
@@ -48,7 +51,13 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: BlocBuilder<SpeechTestBloc, SpeechTestState>(
+          child: BlocConsumer<SpeechTestBloc, SpeechTestState>(
+            listenWhen: (SpeechTestState previous, SpeechTestState current) {
+              return previous.status != current.status || previous.lastEvaluatedPromptId != current.lastEvaluatedPromptId;
+            },
+            listener: (BuildContext context, SpeechTestState state) {
+              _handleResultSound(state);
+            },
             builder: (BuildContext context, SpeechTestState state) {
               if (state.status == SpeechUiStatus.idle) {
                 return _IntroView(
@@ -76,6 +85,32 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
         ),
       ),
     );
+  }
+
+  void _handleResultSound(SpeechTestState state) {
+    if (state.status != SpeechUiStatus.success) {
+      return;
+    }
+
+    final String? promptId = state.lastEvaluatedPromptId;
+    final bool? matched = state.lastResponseMatched;
+    if (promptId == null || matched == null || promptId == _lastPlayedResultPromptId) {
+      return;
+    }
+
+    SpeakPrompt? prompt;
+    for (final SpeakPrompt candidate in state.prompts) {
+      if (candidate.id == promptId) {
+        prompt = candidate;
+        break;
+      }
+    }
+    if (prompt == null || prompt.type == SpeakPromptType.phrase) {
+      return;
+    }
+
+    SystemSound.play(matched ? SystemSoundType.click : SystemSoundType.alert);
+    _lastPlayedResultPromptId = promptId;
   }
 
   SpeechAssessment _emptyAssessment() => const SpeechAssessment(
@@ -334,13 +369,16 @@ class _PersonalResultCard extends StatelessWidget {
         children: <Widget>[
           Text(result.label, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
-          Text(result.expected, style: Theme.of(context).textTheme.bodyMedium),
+          Text(
+            result.expected,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+          ),
           const SizedBox(height: 8),
           Text(
             AppLocalizations.of(context).t(result.isCorrect ? 'speak_answer_correct' : 'speak_answer_incorrect'),
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   color: statusColor,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w800,
                 ),
           ),
         ],

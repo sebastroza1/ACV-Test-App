@@ -269,7 +269,10 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       ),
     );
 
-    await Future<void>.delayed(const Duration(milliseconds: 260));
+    final Duration successDuration = answeredPrompt.type == SpeakPromptType.personalQuestion
+        ? const Duration(seconds: 1)
+        : const Duration(milliseconds: 260);
+    await Future<void>.delayed(successDuration);
     emit(state.copyWith(status: SpeechUiStatus.asking, currentAudioLevel: 0, liveTranscript: ''));
   }
 
