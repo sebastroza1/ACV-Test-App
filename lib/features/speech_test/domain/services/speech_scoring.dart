@@ -58,9 +58,9 @@ class SpeechScoring {
       ...speechFlags,
       if (scopedAttempts.any((SpeakAttempt e) => e.speechDurationMs < 800)) 'low_speech',
       if (silenceRatio > 0.6) 'high_silence',
-      if (speechRate < 1.0) 'slow_speech',
+      if (speechRate < 60) 'slow_speech',
       if (rmsEnergy < 0.08) 'low_energy',
-      if (speechRate > 4.0) 'fast_speech',
+      if (speechRate > 240) 'fast_speech',
     }.toList()
       ..sort();
 
@@ -90,14 +90,14 @@ class SpeechScoring {
   }
 
   double _speechRateScore(double speechRate) {
-    if (speechRate >= 1.0 && speechRate <= 4.0) {
+    if (speechRate >= 60 && speechRate <= 240) {
       return 1;
     }
-    if (speechRate < 1.0) {
-      return (speechRate / 1.0).clamp(0, 1).toDouble();
+    if (speechRate < 60) {
+      return (speechRate / 60).clamp(0, 1).toDouble();
     }
-    final double overflow = speechRate - 4.0;
-    return (1 - (overflow / 2.0)).clamp(0, 1).toDouble();
+    final double overflow = speechRate - 240;
+    return (1 - (overflow / 120)).clamp(0, 1).toDouble();
   }
 
   SpeakQualityStatus _qualityStatus(List<String> flags) {

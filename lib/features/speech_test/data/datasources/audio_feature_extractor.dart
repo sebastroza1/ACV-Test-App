@@ -96,7 +96,7 @@ class AudioFeatureExtractor {
     final int speechDurationMs = speechFrames * frameMs;
     final double silenceRatio = totalDurationMs <= 0 ? 1 : (1 - (speechDurationMs / totalDurationMs)).clamp(0, 1).toDouble();
     final double rmsEnergy = frameRms.isEmpty ? 0 : frameRms.reduce((double a, double b) => a + b) / frameRms.length;
-    final double speechRate = speechDurationMs <= 0 ? 0 : wordCount / (speechDurationMs / 1000);
+    final double speechRate = speechDurationMs <= 0 ? 0 : wordCount / (speechDurationMs / 60000);
 
     return AudioFeatures(
       rmsEnergy: rmsEnergy,
@@ -126,7 +126,7 @@ class AudioFeatureExtractor {
     final int speechDurationMs = speechFrames * frameMs;
     final double silenceRatio = inferredTotalMs <= 0 ? 1 : (1 - (speechDurationMs / inferredTotalMs)).clamp(0, 1).toDouble();
     final double rmsEnergy = frameRms.reduce((double a, double b) => a + b) / frameRms.length;
-    final double speechRate = speechDurationMs <= 0 ? 0 : wordCount / (speechDurationMs / 1000);
+    final double speechRate = speechDurationMs <= 0 ? 0 : wordCount / (speechDurationMs / 60000);
 
     return AudioFeatures(
       rmsEnergy: rmsEnergy,

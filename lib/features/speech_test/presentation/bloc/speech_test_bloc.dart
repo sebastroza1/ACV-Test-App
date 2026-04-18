@@ -228,7 +228,6 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (!hasResponse) {
       flags.add('missing_response');
     }
-    flags.addAll(attempt.qualityFlags);
     if ((attempt.recognitionConfidence ?? 0.5) < 0.5) {
       flags.add('low_speech_clarity');
     }
