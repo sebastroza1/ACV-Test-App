@@ -44,3 +44,12 @@ class _SpeechAudioLevelUpdated extends SpeechTestEvent {
   @override
   List<Object?> get props => <Object?>[level];
 }
+
+class _SpeechTranscriptUpdated extends SpeechTestEvent {
+  const _SpeechTranscriptUpdated(this.transcript);
+
+  final String transcript;
+
+  @override
+  List<Object?> get props => <Object?>[transcript];
+}

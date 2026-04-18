@@ -34,6 +34,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     on<SpeechPromptSkipped>(_onPromptSkipped);
     on<SpeechContinueRequested>(_onContinue);
     on<_SpeechAudioLevelUpdated>(_onAudioLevelUpdated);
+    on<_SpeechTranscriptUpdated>(_onTranscriptUpdated);
   }
 
   final RunSpeechTestUseCase _runSpeechTestUseCase;
@@ -43,6 +44,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   final SpeakPromptFactory _promptFactory;
 
   StreamSubscription<double>? _audioLevelSubscription;
+  StreamSubscription<String>? _transcriptSubscription;
 
   Future<void> _onInitialized(SpeechFlowInitialized event, Emitter<SpeechTestState> emit) async {
     final UserProfile? profile = await _userProfileRepository.getProfile();
@@ -54,6 +56,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       clearError: true,
       localeTag: event.localeTag,
       currentAudioLevel: 0,
+      liveTranscript: '',
     ));
   }
 
@@ -70,11 +73,15 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       return;
     }
     final SpeakPrompt prompt = state.currentPrompt!;
-    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true, currentAudioLevel: 0));
+    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true, currentAudioLevel: 0, liveTranscript: ''));
 
     await _audioLevelSubscription?.cancel();
+    await _transcriptSubscription?.cancel();
     _audioLevelSubscription = _runSpeechTestUseCase.audioLevel.listen(
       (double level) => add(_SpeechAudioLevelUpdated(level)),
+    );
+    _transcriptSubscription = _runSpeechTestUseCase.liveTranscript.listen(
+      (String transcript) => add(_SpeechTranscriptUpdated(transcript)),
     );
 
     final bool isRetry = state.retryUsedPromptIds.contains(prompt.id);
@@ -86,7 +93,9 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     );
 
     await _audioLevelSubscription?.cancel();
+    await _transcriptSubscription?.cancel();
     _audioLevelSubscription = null;
+    _transcriptSubscription = null;
     emit(state.copyWith(status: SpeechUiStatus.processing, currentAudioLevel: 0));
 
     result.when(
@@ -103,6 +112,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
             errorMessage: 'speak_retry_hint',
             retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
             currentAudioLevel: 0,
+            liveTranscript: '',
           ));
           return;
         }
@@ -135,6 +145,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
       clearError: true,
       currentAudioLevel: 0,
+      liveTranscript: '',
     ));
   }
 
@@ -172,6 +183,14 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     emit(state.copyWith(currentAudioLevel: smoothed.clamp(0, 1).toDouble()));
   }
 
+
+  void _onTranscriptUpdated(_SpeechTranscriptUpdated event, Emitter<SpeechTestState> emit) {
+    if (state.status != SpeechUiStatus.recording) {
+      return;
+    }
+    emit(state.copyWith(liveTranscript: event.transcript));
+  }
+
   void _advanceWithResult(
     Emitter<SpeechTestState> emit,
     List<SpeakAttempt> attempts,
@@ -192,6 +211,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
         status: SpeechUiStatus.completed,
         assessment: _toSpeechAssessment(speakResult, attempts),
         currentAudioLevel: 0,
+        liveTranscript: '',
       ));
       return;
     }
@@ -202,6 +222,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       currentIndex: nextIndex,
       status: SpeechUiStatus.success,
       currentAudioLevel: 0,
+      liveTranscript: '',
     ));
     emit(state.copyWith(status: SpeechUiStatus.asking, currentAudioLevel: 0));
   }
@@ -307,6 +328,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   @override
   Future<void> close() async {
     await _audioLevelSubscription?.cancel();
+    await _transcriptSubscription?.cancel();
     return super.close();
   }
 }
