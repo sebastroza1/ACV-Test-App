@@ -49,15 +49,17 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
   Future<void> _onInitialized(SpeechFlowInitialized event, Emitter<SpeechTestState> emit) async {
     final UserProfile? profile = await _userProfileRepository.getProfile();
     final List<SpeakPrompt> prompts = _promptFactory.build(profile: profile, localeTag: event.localeTag);
-    emit(state.copyWith(
-      profile: profile,
-      prompts: prompts,
-      status: SpeechUiStatus.idle,
-      clearError: true,
-      localeTag: event.localeTag,
-      currentAudioLevel: 0,
-      liveTranscript: '',
-    ));
+    emit(
+      state.copyWith(
+        profile: profile,
+        prompts: prompts,
+        status: SpeechUiStatus.idle,
+        clearError: true,
+        localeTag: event.localeTag,
+        currentAudioLevel: 0,
+        liveTranscript: '',
+      ),
+    );
   }
 
   void _onStarted(SpeechFlowStarted event, Emitter<SpeechTestState> emit) {
@@ -72,19 +74,28 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (state.currentPrompt == null) {
       return;
     }
+
     final SpeakPrompt prompt = state.currentPrompt!;
-    emit(state.copyWith(status: SpeechUiStatus.recording, clearError: true, currentAudioLevel: 0, liveTranscript: ''));
+    final bool isRetry = state.retryUsedPromptIds.contains(prompt.id);
+
+    emit(
+      state.copyWith(
+        status: SpeechUiStatus.recording,
+        clearError: true,
+        currentAudioLevel: 0,
+        liveTranscript: '',
+      ),
+    );
 
     await _audioLevelSubscription?.cancel();
     await _transcriptSubscription?.cancel();
+
     _audioLevelSubscription = _runSpeechTestUseCase.audioLevel.listen(
       (double level) => add(_SpeechAudioLevelUpdated(level)),
     );
     _transcriptSubscription = _runSpeechTestUseCase.liveTranscript.listen(
       (String transcript) => add(_SpeechTranscriptUpdated(transcript)),
     );
-
-    final bool isRetry = state.retryUsedPromptIds.contains(prompt.id);
 
     final AppResult<SpeakAttempt> result = await _runSpeechTestUseCase(
       prompt: prompt,
@@ -96,26 +107,31 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     await _transcriptSubscription?.cancel();
     _audioLevelSubscription = null;
     _transcriptSubscription = null;
-    emit(state.copyWith(status: SpeechUiStatus.processing, currentAudioLevel: 0));
 
-    result.when(
-      success: (SpeakAttempt attempt) {
+    emit(state.copyWith(status: SpeechUiStatus.processing, currentAudioLevel: 0));
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+
+    await result.when(
+      success: (SpeakAttempt attempt) async {
         final SpeakEvaluation evaluation = _evaluate(prompt: prompt, attempt: attempt);
         final List<SpeakAttempt> attempts = <SpeakAttempt>[...state.attempts, attempt];
         final List<SpeakEvaluation> evaluations = <SpeakEvaluation>[...state.evaluations, evaluation];
-        _advanceWithResult(emit, attempts, evaluations);
+        await _advanceWithResult(emit, attempts, evaluations);
       },
-      failure: (error) {
+      failure: (error) async {
         if (!isRetry && prompt.allowRetry) {
-          emit(state.copyWith(
-            status: SpeechUiStatus.error,
-            errorMessage: 'speak_retry_hint',
-            retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
-            currentAudioLevel: 0,
-            liveTranscript: '',
-          ));
+          emit(
+            state.copyWith(
+              status: SpeechUiStatus.error,
+              errorMessage: 'speak_retry_hint',
+              retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
+              currentAudioLevel: 0,
+              liveTranscript: '',
+            ),
+          );
           return;
         }
+
         final SpeakEvaluation evaluation = SpeakEvaluation(
           promptId: prompt.id,
           transcriptSimilarity: 0,
@@ -126,7 +142,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
           wordsAccuracy: 0,
           hasResponse: false,
         );
-        _advanceWithResult(
+        await _advanceWithResult(
           emit,
           state.attempts,
           <SpeakEvaluation>[...state.evaluations, evaluation],
@@ -140,20 +156,24 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (prompt == null) {
       return;
     }
-    emit(state.copyWith(
-      status: SpeechUiStatus.asking,
-      retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
-      clearError: true,
-      currentAudioLevel: 0,
-      liveTranscript: '',
-    ));
+
+    emit(
+      state.copyWith(
+        status: SpeechUiStatus.asking,
+        retryUsedPromptIds: <String>{...state.retryUsedPromptIds, prompt.id},
+        clearError: true,
+        currentAudioLevel: 0,
+        liveTranscript: '',
+      ),
+    );
   }
 
-  void _onPromptSkipped(SpeechPromptSkipped event, Emitter<SpeechTestState> emit) {
+  Future<void> _onPromptSkipped(SpeechPromptSkipped event, Emitter<SpeechTestState> emit) async {
     final SpeakPrompt? prompt = state.currentPrompt;
     if (prompt == null) {
       return;
     }
+
     final SpeakEvaluation evaluation = SpeakEvaluation(
       promptId: prompt.id,
       transcriptSimilarity: 0,
@@ -164,7 +184,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       wordsAccuracy: 0,
       hasResponse: false,
     );
-    _advanceWithResult(emit, state.attempts, <SpeakEvaluation>[...state.evaluations, evaluation]);
+    await _advanceWithResult(emit, state.attempts, <SpeakEvaluation>[...state.evaluations, evaluation]);
   }
 
   void _onContinue(SpeechContinueRequested event, Emitter<SpeechTestState> emit) {
@@ -175,27 +195,29 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     if (state.status != SpeechUiStatus.recording) {
       return;
     }
+
     final double next = event.level.clamp(0, 1).toDouble();
     final double prev = state.currentAudioLevel;
     const double attack = 0.52;
     const double release = 0.18;
     final double smoothed = next >= prev ? (prev + ((next - prev) * attack)) : (prev + ((next - prev) * release));
+
     emit(state.copyWith(currentAudioLevel: smoothed.clamp(0, 1).toDouble()));
   }
-
 
   void _onTranscriptUpdated(_SpeechTranscriptUpdated event, Emitter<SpeechTestState> emit) {
     if (state.status != SpeechUiStatus.recording) {
       return;
     }
+
     emit(state.copyWith(liveTranscript: event.transcript));
   }
 
-  void _advanceWithResult(
+  Future<void> _advanceWithResult(
     Emitter<SpeechTestState> emit,
     List<SpeakAttempt> attempts,
     List<SpeakEvaluation> evaluations,
-  ) {
+  ) async {
     final int nextIndex = state.currentIndex + 1;
     if (nextIndex >= state.prompts.length) {
       final SpeakResult speakResult = _speakScoringService.buildResult(
@@ -204,27 +226,34 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
         attempts: attempts,
         localeTag: state.localeTag,
       );
-      emit(state.copyWith(
-        attempts: attempts,
-        evaluations: evaluations,
-        currentIndex: nextIndex,
-        status: SpeechUiStatus.completed,
-        assessment: _toSpeechAssessment(speakResult, attempts),
-        currentAudioLevel: 0,
-        liveTranscript: '',
-      ));
+
+      emit(
+        state.copyWith(
+          attempts: attempts,
+          evaluations: evaluations,
+          currentIndex: nextIndex,
+          status: SpeechUiStatus.completed,
+          assessment: _toSpeechAssessment(speakResult, attempts),
+          currentAudioLevel: 0,
+          liveTranscript: '',
+        ),
+      );
       return;
     }
 
-    emit(state.copyWith(
-      attempts: attempts,
-      evaluations: evaluations,
-      currentIndex: nextIndex,
-      status: SpeechUiStatus.success,
-      currentAudioLevel: 0,
-      liveTranscript: '',
-    ));
-    emit(state.copyWith(status: SpeechUiStatus.asking, currentAudioLevel: 0));
+    emit(
+      state.copyWith(
+        attempts: attempts,
+        evaluations: evaluations,
+        currentIndex: nextIndex,
+        status: SpeechUiStatus.success,
+        currentAudioLevel: 0,
+        liveTranscript: '',
+      ),
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 260));
+    emit(state.copyWith(status: SpeechUiStatus.asking, currentAudioLevel: 0, liveTranscript: ''));
   }
 
   SpeakEvaluation _evaluate({

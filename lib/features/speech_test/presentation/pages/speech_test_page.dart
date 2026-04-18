@@ -159,14 +159,17 @@ class _PromptView extends StatelessWidget {
     final bool isRecording = state.status == SpeechUiStatus.recording;
     final bool isProcessing = state.status == SpeechUiStatus.processing;
     final bool isError = state.status == SpeechUiStatus.error;
+    final bool isSuccess = state.status == SpeechUiStatus.success;
 
-    String statusText = '';
+    String? statusText;
     if (isRecording) {
       statusText = l10n.t('speak_status_recording');
     } else if (isProcessing) {
       statusText = l10n.t('speak_status_processing');
     } else if (isError) {
       statusText = l10n.t(state.errorMessage ?? 'speak_retry_hint');
+    } else if (isSuccess) {
+      statusText = l10n.t('speak_status_done');
     }
 
     return LayoutBuilder(
@@ -175,6 +178,7 @@ class _PromptView extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: <Widget>[
                 SpeakActionHeader(
                   progressText: l10n
@@ -185,7 +189,7 @@ class _PromptView extends StatelessWidget {
                   onSkip: onSkip,
                   skipText: l10n.t('speak_skip'),
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 22),
                 Text(
                   l10n.t(prompt.questionPromptKey),
                   style: Theme.of(context).textTheme.titleMedium,
@@ -197,41 +201,56 @@ class _PromptView extends StatelessWidget {
                   spokenText: state.liveTranscript,
                 ),
                 const SizedBox(height: 28),
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  child: isRecording
-                      ? RecordingVisualizer(level: state.currentAudioLevel)
-                      : isProcessing
-                          ? const SizedBox(
-                              height: 130,
-                              child: Center(child: CircularProgressIndicator()),
-                            )
-                          : SpeakRecordButton(
-                              onTap: onRecord,
-                              visible: !isRecording,
-                            ),
-                ),
-                if (statusText.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 14),
-                  Text(
-                    statusText,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    textAlign: TextAlign.center,
+                Center(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    switchInCurve: Curves.easeOutCubic,
+                    switchOutCurve: Curves.easeInCubic,
+                    child: isRecording
+                        ? RecordingVisualizer(
+                            key: const ValueKey<String>('recording_visualizer'),
+                            level: state.currentAudioLevel,
+                          )
+                        : isProcessing
+                            ? const SizedBox(
+                                key: ValueKey<String>('processing_indicator'),
+                                height: 188,
+                                child: Center(child: CircularProgressIndicator()),
+                              )
+                            : isSuccess
+                                ? Icon(
+                                    Icons.check_circle_rounded,
+                                    key: const ValueKey<String>('success_icon'),
+                                    size: 76,
+                                    color: Theme.of(context).colorScheme.primary,
+                                  )
+                                : SpeakRecordButton(
+                                    key: const ValueKey<String>('record_button'),
+                                    onTap: onRecord,
+                                    visible: true,
+                                  ),
                   ),
-                ],
+                ),
+                const SizedBox(height: 14),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: statusText == null
+                      ? const SizedBox.shrink()
+                      : Text(
+                          statusText,
+                          style: Theme.of(context).textTheme.titleMedium,
+                          textAlign: TextAlign.center,
+                        ),
+                ),
                 const SizedBox(height: 20),
                 if (isError)
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: <Widget>[
-                      OutlinedButton(
-                        onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
-                        child: Text(l10n.t('module_retry')),
-                      ),
-                      TextButton(onPressed: onSkip, child: Text(l10n.t('module_continue'))),
-                    ],
+                  Center(
+                    child: OutlinedButton.icon(
+                      onPressed: state.retryUsedPromptIds.contains(prompt.id) ? null : onRetry,
+                      icon: const Icon(Icons.replay_rounded),
+                      label: Text(l10n.t('module_retry')),
+                    ),
                   ),
               ],
             ),
