@@ -22,45 +22,59 @@ class SpeechScoring {
     final Map<String, SpeakPromptType> promptTypeById = <String, SpeakPromptType>{
       for (final SpeakPrompt prompt in prompts) prompt.id: prompt.type,
     };
+
+    final List<SpeakEvaluation> phraseEvaluations = scopedEvaluations
+        .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.phrase)
+        .toList();
     final List<SpeakEvaluation> personalEvaluations = scopedEvaluations
         .where((SpeakEvaluation e) => promptTypeById[e.promptId] == SpeakPromptType.personalQuestion)
         .toList();
 
-    final double wordsAccuracy = _avg(scopedEvaluations.map((SpeakEvaluation e) => e.wordsAccuracy));
-    final double editSimilarity = _avg(scopedEvaluations.map((SpeakEvaluation e) => e.transcriptSimilarity));
-    final double confidence = _avg(scopedAttempts.map((SpeakAttempt a) => a.recognitionConfidence ?? 0));
-    final int onsetLatencyMs = scopedAttempts.isEmpty ? 0 : (scopedAttempts.map((SpeakAttempt e) => e.onsetLatencyMs).reduce((int a, int b) => a + b) ~/ scopedAttempts.length);
-    final int pauseCount = scopedAttempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.pauseCount);
-    final double meanPauseMs = scopedAttempts.isEmpty ? 0 : _avg(scopedAttempts.map((SpeakAttempt e) => e.meanPauseMs));
-    final int maxPauseMs = scopedAttempts.isEmpty ? 0 : scopedAttempts.map((SpeakAttempt e) => e.maxPauseMs).reduce((int a, int b) => a > b ? a : b);
-    final double pauseRatio = _avg(scopedAttempts.map((SpeakAttempt e) => e.pauseRatio));
-    final double speechRate = _avg(scopedAttempts.map((SpeakAttempt e) => e.speechRate));
-    final double? articulationRate = _avgNullable(scopedAttempts.map((SpeakAttempt e) => e.articulationRateWpm));
-    final double rmsEnergy = _avg(scopedAttempts.map((SpeakAttempt e) => e.rmsEnergy));
-    final double silenceRatio = _avg(scopedAttempts.map((SpeakAttempt e) => e.silenceRatio));
+    final double phraseWordsAccuracy = _avgOrZero(phraseEvaluations.map((SpeakEvaluation e) => e.wordsAccuracy));
+    final double phraseSimilarity = _avgOrZero(phraseEvaluations.map((SpeakEvaluation e) => e.transcriptSimilarity));
+    final double wordsAccuracy = phraseEvaluations.isEmpty ? _avgOrZero(scopedEvaluations.map((SpeakEvaluation e) => e.wordsAccuracy)) : phraseWordsAccuracy;
+    final double editSimilarity = phraseEvaluations.isEmpty ? _avgOrZero(scopedEvaluations.map((SpeakEvaluation e) => e.transcriptSimilarity)) : phraseSimilarity;
 
-    final double phraseScore = editSimilarity.clamp(0, 1).toDouble();
+    final double confidence = _avgOrZero(scopedAttempts.map((SpeakAttempt a) => a.recognitionConfidence ?? 0));
+    final int onsetLatencyMs = scopedAttempts.isEmpty
+        ? 0
+        : (scopedAttempts.map((SpeakAttempt e) => e.onsetLatencyMs).reduce((int a, int b) => a + b) ~/ scopedAttempts.length);
+    final int pauseCount = scopedAttempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.pauseCount);
+    final double meanPauseMs = _avgOrZero(scopedAttempts.map((SpeakAttempt e) => e.meanPauseMs));
+    final int maxPauseMs = scopedAttempts.isEmpty ? 0 : scopedAttempts.map((SpeakAttempt e) => e.maxPauseMs).reduce((int a, int b) => a > b ? a : b);
+    final double pauseRatio = _avgOrZero(scopedAttempts.map((SpeakAttempt e) => e.pauseRatio));
+    final double speechRateWpm = _avgOrZero(scopedAttempts.map((SpeakAttempt e) => e.speechRateWpm));
+    final double? articulationRate = _avgNullable(scopedAttempts.map((SpeakAttempt e) => e.articulationRateWpm));
+    final double rmsEnergy = _avgOrZero(scopedAttempts.map((SpeakAttempt e) => e.rmsEnergy));
+    final double silenceRatio = _avgOrZero(scopedAttempts.map((SpeakAttempt e) => e.silenceRatio));
+
+    final double phraseScore = phraseEvaluations.isEmpty
+        ? 1
+        : ((phraseSimilarity * 0.6) + (phraseWordsAccuracy * 0.4)).clamp(0, 1).toDouble();
+
     final double personalScore = personalEvaluations.isEmpty
         ? 1
-        : 1 - _avg(personalEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 0 : 1));
+        : _avgOrZero(personalEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 1.0 : 0.0)).clamp(0, 1).toDouble();
 
-    final double speechRateScore = _speechRateScore(speechRate);
+    final double speechRateScore = _speechRateScore(speechRateWpm);
     final double pauseScore = (1 - pauseRatio).clamp(0, 1).toDouble();
-    final double speechFluency = ((speechRateScore * 0.7) + (pauseScore * 0.3)).clamp(0, 1).toDouble();
+    final double latencyScore = _latencyScore(onsetLatencyMs);
+    final double meanPauseScore = (1 - (meanPauseMs / 1200)).clamp(0, 1).toDouble();
+    final double fluencyScore = ((speechRateScore * 0.35) + (pauseScore * 0.35) + (latencyScore * 0.2) + (meanPauseScore * 0.1)).clamp(0, 1).toDouble();
 
     final double energyScore = (rmsEnergy / 0.35).clamp(0, 1).toDouble();
     final double stabilityScore = (1 - silenceRatio).clamp(0, 1).toDouble();
-    final double speechQuality = ((energyScore * 0.6) + (stabilityScore * 0.4)).clamp(0, 1).toDouble();
+    final double speechQuality = ((energyScore * 0.5) + (stabilityScore * 0.3) + (confidence.clamp(0, 1) * 0.2)).clamp(0, 1).toDouble();
 
-    final double finalScore = (100 * ((0.4 * phraseScore) + (0.3 * speechFluency) + (0.3 * speechQuality))).clamp(0, 100).toDouble();
+    final double finalScore = (100 * ((0.45 * phraseScore) + (0.35 * personalScore) + (0.20 * fluencyScore))).clamp(0, 100).toDouble();
 
     final List<String> enrichedFlags = <String>{
       ...speechFlags,
       if (scopedAttempts.any((SpeakAttempt e) => e.speechDurationMs < 800)) 'low_speech',
       if (silenceRatio > 0.6) 'high_silence',
-      if (speechRate < 60) 'slow_speech',
+      if (speechRateWpm < 60) 'slow_speech',
       if (rmsEnergy < 0.08) 'low_energy',
-      if (speechRate > 240) 'fast_speech',
+      if (speechRateWpm > 240) 'fast_speech',
     }.toList()
       ..sort();
 
@@ -80,24 +94,30 @@ class SpeechScoring {
       finalScore: finalScore,
       summaryKey: _summary(finalScore, qualityFlags),
       localeTag: localeTag,
-      speechRate: speechRate,
+      speechRate: speechRateWpm,
       articulationRate: articulationRate,
       phraseScore: phraseScore,
-      personalScore: personalScore.clamp(0, 1).toDouble(),
-      fluencyScore: speechFluency,
+      personalScore: personalScore,
+      fluencyScore: fluencyScore,
       qualityScore: speechQuality,
     );
   }
 
-  double _speechRateScore(double speechRate) {
-    if (speechRate >= 60 && speechRate <= 240) {
+  double _speechRateScore(double speechRateWpm) {
+    if (speechRateWpm >= 60 && speechRateWpm <= 240) {
       return 1;
     }
-    if (speechRate < 60) {
-      return (speechRate / 60).clamp(0, 1).toDouble();
+    if (speechRateWpm < 60) {
+      return (speechRateWpm / 60).clamp(0, 1).toDouble();
     }
-    final double overflow = speechRate - 240;
+    final double overflow = speechRateWpm - 240;
     return (1 - (overflow / 120)).clamp(0, 1).toDouble();
+  }
+
+  double _latencyScore(int onsetLatencyMs) {
+    if (onsetLatencyMs <= 2000) return 1;
+    if (onsetLatencyMs >= 7000) return 0;
+    return (1 - ((onsetLatencyMs - 2000) / 5000)).clamp(0, 1).toDouble();
   }
 
   SpeakQualityStatus _qualityStatus(List<String> flags) {
@@ -112,21 +132,21 @@ class SpeechScoring {
   }
 
   SpeakFinalBand _band(double score) {
-    if (score >= 75) return SpeakFinalBand.marked;
-    if (score >= 50) return SpeakFinalBand.moderate;
-    if (score >= 25) return SpeakFinalBand.mild;
-    return SpeakFinalBand.low;
+    if (score >= 75) return SpeakFinalBand.low;
+    if (score >= 50) return SpeakFinalBand.mild;
+    if (score >= 25) return SpeakFinalBand.moderate;
+    return SpeakFinalBand.marked;
   }
 
   String _summary(double score, List<String> qualityFlags) {
     if (qualityFlags.contains('speech_empty')) return 'speak_summary_quality_retry';
-    if (score >= 75) return 'speak_summary_marked';
-    if (score >= 50) return 'speak_summary_moderate';
-    if (score >= 25) return 'speak_summary_mild';
-    return 'speak_summary_low';
+    if (score >= 75) return 'speak_summary_low';
+    if (score >= 50) return 'speak_summary_mild';
+    if (score >= 25) return 'speak_summary_moderate';
+    return 'speak_summary_marked';
   }
 
-  double _avg(Iterable<double> values) {
+  double _avgOrZero(Iterable<double> values) {
     final List<double> list = values.toList();
     if (list.isEmpty) return 0;
     return list.reduce((double a, double b) => a + b) / list.length;
