@@ -483,22 +483,44 @@ class _ResultView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final _ResultBandPresentation band = _bandPresentation(context, l10n, assessment.speakRiskLabel);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Text(l10n.t('speak_result_title'), style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
+        _ResultBandCard(band: band),
+        const SizedBox(height: 14),
         Text('${l10n.t('speak_result_score')}: ${assessment.score.toStringAsFixed(0)}', style: Theme.of(context).textTheme.titleLarge),
         const SizedBox(height: 8),
-        Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}'),
+        Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        Text(l10n.t(assessment.speakSummaryKey)),
+        Text(l10n.t(assessment.speakSummaryKey), style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: 8),
-        Text(l10n.t('speak_result_disclaimer')),
+        Text(
+          l10n.t('speak_result_disclaimer'),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
         const SizedBox(height: 16),
-        _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
-        _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
-        _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0)),
+        Text(l10n.t('speak_result_subscores_title'), style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 10),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.8)),
+          ),
+          child: Column(
+            children: <Widget>[
+              _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
+              _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
+              _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0), isLast: true),
+            ],
+          ),
+        ),
         const Spacer(),
         SizedBox(
           width: double.infinity,
@@ -507,23 +529,135 @@ class _ResultView extends StatelessWidget {
       ],
     );
   }
+
+  _ResultBandPresentation _bandPresentation(BuildContext context, AppLocalizations l10n, String riskKey) {
+    if (riskKey == 'speak_risk_marked') {
+      return _ResultBandPresentation(
+        color: Theme.of(context).colorScheme.error,
+        icon: Icons.warning_rounded,
+        title: l10n.t('speak_result_band_marked_title'),
+        subtitle: l10n.t('speak_result_band_marked_subtitle'),
+      );
+    }
+    if (riskKey == 'speak_risk_mild') {
+      return _ResultBandPresentation(
+        color: const Color(0xFFB26A00),
+        icon: Icons.visibility_rounded,
+        title: l10n.t('speak_result_band_mild_title'),
+        subtitle: l10n.t('speak_result_band_mild_subtitle'),
+      );
+    }
+    if (riskKey == 'speak_risk_moderate') {
+      return _ResultBandPresentation(
+        color: const Color(0xFFB26A00),
+        icon: Icons.visibility_rounded,
+        title: l10n.t('speak_result_band_moderate_title'),
+        subtitle: l10n.t('speak_result_band_moderate_subtitle'),
+      );
+    }
+
+    return _ResultBandPresentation(
+      color: const Color(0xFF2E7D32),
+      icon: Icons.check_circle_rounded,
+      title: l10n.t('speak_result_band_low_title'),
+      subtitle: l10n.t('speak_result_band_low_subtitle'),
+    );
+  }
 }
 
 class _MetricRow extends StatelessWidget {
-  const _MetricRow({required this.label, required this.value});
+  const _MetricRow({required this.label, required this.value, this.isLast = false});
 
   final String label;
   final String value;
+  final bool isLast;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+      child: Column(
         children: <Widget>[
-          Text(label, style: Theme.of(context).textTheme.titleMedium),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: <Widget>[
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            ],
+          ),
+          if (!isLast) ...<Widget>[
+            const SizedBox(height: 10),
+            Divider(height: 1, color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.7)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultBandPresentation {
+  const _ResultBandPresentation({
+    required this.color,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final Color color;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+}
+
+class _ResultBandCard extends StatelessWidget {
+  const _ResultBandCard({required this.band});
+
+  final _ResultBandPresentation band;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: band.color.withValues(alpha: 0.12),
+        border: Border.all(color: band.color.withValues(alpha: 0.45), width: 1.5),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Icon(band.icon, color: band.color, size: 26),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  band.title,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: band.color,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  band.subtitle,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
