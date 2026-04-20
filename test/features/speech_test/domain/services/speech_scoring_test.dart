@@ -19,6 +19,15 @@ void main() {
         maxDurationSeconds: 6,
         allowRetry: true,
       ),
+      const SpeakPrompt(
+        id: 'question_first_name',
+        type: SpeakPromptType.personalQuestion,
+        visibleText: 'speak_question_first_name',
+        expectedAnswer: 'John',
+        questionPromptKey: 'speak_prompt_personal_question',
+        maxDurationSeconds: 6,
+        allowRetry: true,
+      ),
     ];
 
     test('marks failed quality when response is empty/too short', () {
@@ -68,6 +77,59 @@ void main() {
       expect(result.finalScore, greaterThan(40));
       expect(result.wordsAccuracy, closeTo(0.78, 0.001));
     });
+
+    test('does not allow fluency alone to push strong phrase/personal performance into marked band', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+          SpeakEvaluation(
+            promptId: 'question_first_name',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[
+          _attempt(
+            promptId: 'phrase_1',
+            onsetLatencyMs: 5800,
+            pauseRatio: 0.48,
+            speechRateWpm: 58,
+            meanPauseMs: 980,
+            silenceRatio: 0.55,
+          ),
+          _attempt(
+            promptId: 'question_first_name',
+            onsetLatencyMs: 6400,
+            pauseRatio: 0.52,
+            speechRateWpm: 55,
+            meanPauseMs: 1030,
+            silenceRatio: 0.58,
+          ),
+        ],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.phraseScore, closeTo(1, 0.001));
+      expect(result.personalScore, closeTo(1, 0.001));
+      expect(result.fluencyScore, closeTo(0.6, 0.2));
+      expect(result.finalScore, greaterThan(85));
+      expect(result.finalBand, isNot(SpeakFinalBand.marked));
+    });
   });
 
   test('SpeakVad computes pause metrics with >=200ms threshold', () {
@@ -82,15 +144,18 @@ void main() {
 }
 
 SpeakAttempt _attempt({
+  String promptId = 'phrase_1',
   int onsetLatencyMs = 1200,
   double pauseRatio = 0.1,
   double speechRateWpm = 95,
+  double meanPauseMs = 300,
+  double silenceRatio = 0.35,
   List<String> qualityFlags = const <String>[],
 }) {
   final DateTime start = DateTime(2026, 1, 1, 10, 0, 0);
   final DateTime end = DateTime(2026, 1, 1, 10, 0, 4);
   return SpeakAttempt(
-    promptId: 'phrase_1',
+    promptId: promptId,
     audioPath: null,
     transcript: 'mi voz es clara hoy',
     startedAt: start,
@@ -100,8 +165,8 @@ SpeakAttempt _attempt({
     wasRetried: false,
     onsetLatencyMs: onsetLatencyMs,
     pauseCount: 1,
-    meanPauseMs: 300,
-    maxPauseMs: 300,
+    meanPauseMs: meanPauseMs,
+    maxPauseMs: meanPauseMs.round(),
     pauseRatio: pauseRatio,
     speechRateWpm: speechRateWpm,
     speechRate: speechRateWpm / 60,
@@ -111,7 +176,7 @@ SpeakAttempt _attempt({
     rmsEnergy: 0.18,
     speechDurationMs: 2600,
     totalDurationMs: end.difference(start).inMilliseconds,
-    silenceRatio: 0.35,
+    silenceRatio: silenceRatio,
     recognitionConfidence: 0.86,
   );
 }
