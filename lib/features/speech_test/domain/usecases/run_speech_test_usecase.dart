@@ -9,6 +9,7 @@ class RunSpeechTestUseCase {
   final SpeechTestRepository repository;
 
   Stream<double> get audioLevel => repository.audioLevel;
+  Stream<String> get liveTranscript => repository.liveTranscript;
 
   Future<AppResult<SpeakAttempt>> call({
     required SpeakPrompt prompt,
