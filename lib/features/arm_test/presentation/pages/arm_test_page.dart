@@ -158,7 +158,11 @@ class _ExerciseBody extends StatelessWidget {
         const SizedBox(height: 8),
         Text('${l10n.t('arm.measuring')} ${state.secondsRemaining}s'),
         const SizedBox(height: 12),
-        _ExerciseVisual(type: state.currentExercise),
+        ArmExerciseAnimation(
+          type: state.currentExercise,
+          isMeasuring: state.phase == ArmUiPhase.measuring,
+          progress: state.progress,
+        ),
         const SizedBox(height: 12),
         if (state.phase == ArmUiPhase.sideResult) _ArmSideResultCard(l10n: l10n, state: state),
         const Spacer(),
@@ -267,22 +271,273 @@ class _ResultLine extends StatelessWidget {
   }
 }
 
-class _ExerciseVisual extends StatelessWidget {
-  const _ExerciseVisual({required this.type});
+class ArmExerciseAnimation extends StatefulWidget {
+  const ArmExerciseAnimation({
+    required this.type,
+    required this.isMeasuring,
+    required this.progress,
+    super.key,
+  });
+
   final ArmExerciseType? type;
+  final bool isMeasuring;
+  final double progress;
+
+  @override
+  State<ArmExerciseAnimation> createState() => _ArmExerciseAnimationState();
+}
+
+class _ArmExerciseAnimationState extends State<ArmExerciseAnimation> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _motion;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 1400),
+      vsync: this,
+    )..repeat(reverse: true);
+    _motion = CurvedAnimation(parent: _controller, curve: Curves.easeInOut);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    IconData icon = Icons.accessibility_new;
-    if (type == ArmExerciseType.pronatorDrift) icon = Icons.pan_tool_alt_outlined;
-    if (type == ArmExerciseType.optionalPronationSupination) icon = Icons.rotate_right;
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 170,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest.withValues(alpha: 0.35),
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colors.outlineVariant),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: AnimatedBuilder(
+            animation: _motion,
+            builder: (BuildContext context, Widget? child) {
+              return switch (widget.type) {
+                ArmExerciseType.armDrift => _ArmDriftAnimation(
+                    colors: colors,
+                    value: _motion.value,
+                    isMeasuring: widget.isMeasuring,
+                    progress: widget.progress,
+                  ),
+                ArmExerciseType.pronatorDrift => _PronatorDriftAnimation(
+                    colors: colors,
+                    value: _motion.value,
+                    isMeasuring: widget.isMeasuring,
+                  ),
+                ArmExerciseType.optionalPronationSupination => _OptionalPronationAnimation(
+                    colors: colors,
+                    value: _motion.value,
+                    isMeasuring: widget.isMeasuring,
+                  ),
+                null => _PreparationAnimation(colors: colors, value: _motion.value),
+              };
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ArmDriftAnimation extends StatelessWidget {
+  const _ArmDriftAnimation({
+    required this.colors,
+    required this.value,
+    required this.isMeasuring,
+    required this.progress,
+  });
+
+  final ColorScheme colors;
+  final double value;
+  final bool isMeasuring;
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) {
+    final double driftOffset = isMeasuring ? value * 8 : 2;
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Positioned(
+          left: 24,
+          right: 24,
+          top: 58,
+          child: LinearProgressIndicator(
+            value: progress.clamp(0, 1).toDouble(),
+            minHeight: 2,
+            color: colors.primary.withValues(alpha: 0.45),
+            backgroundColor: colors.outlineVariant,
+          ),
+        ),
+        Positioned(
+          right: 22,
+          top: 68,
+          child: Icon(Icons.arrow_downward_rounded, color: colors.error, size: 28),
+        ),
+        Transform.translate(
+          offset: Offset(0, driftOffset),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: <Widget>[
+              Container(
+                width: 120,
+                height: 20,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(width: 8),
+              _PhoneShape(colors: colors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PronatorDriftAnimation extends StatelessWidget {
+  const _PronatorDriftAnimation({
+    required this.colors,
+    required this.value,
+    required this.isMeasuring,
+  });
+
+  final ColorScheme colors;
+  final double value;
+  final bool isMeasuring;
+
+  @override
+  Widget build(BuildContext context) {
+    final double rotation = isMeasuring ? -0.15 + (value * 0.30) : 0;
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Positioned(
+          top: 16,
+          right: 54,
+          child: Icon(Icons.sync_rounded, color: colors.secondary, size: 30),
+        ),
+        Transform.rotate(
+          angle: rotation,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Container(
+                width: 96,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(99),
+                ),
+              ),
+              const SizedBox(height: 8),
+              _PhoneShape(colors: colors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _OptionalPronationAnimation extends StatelessWidget {
+  const _OptionalPronationAnimation({
+    required this.colors,
+    required this.value,
+    required this.isMeasuring,
+  });
+
+  final ColorScheme colors;
+  final double value;
+  final bool isMeasuring;
+
+  @override
+  Widget build(BuildContext context) {
+    final double rotation = isMeasuring ? -0.75 + (value * 1.50) : 0;
+    return Stack(
+      alignment: Alignment.center,
+      children: <Widget>[
+        Positioned(
+          top: 12,
+          child: Icon(Icons.rotate_right_rounded, color: colors.tertiary, size: 34),
+        ),
+        Transform.rotate(
+          angle: rotation,
+          child: _PhoneShape(colors: colors, width: 56, height: 92),
+        ),
+      ],
+    );
+  }
+}
+
+class _PreparationAnimation extends StatelessWidget {
+  const _PreparationAnimation({required this.colors, required this.value});
+
+  final ColorScheme colors;
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
     return Center(
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 400),
-        width: 120,
-        height: 120,
-        decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.blue.withValues(alpha: 0.15)),
-        child: Icon(icon, size: 56),
+      child: Transform.scale(
+        scale: 1 + (value * 0.04),
+        child: CircleAvatar(
+          radius: 48,
+          backgroundColor: colors.primaryContainer,
+          child: Icon(Icons.accessibility_new_rounded, color: colors.onPrimaryContainer, size: 54),
+        ),
+      ),
+    );
+  }
+}
+
+class _PhoneShape extends StatelessWidget {
+  const _PhoneShape({required this.colors, this.width = 42, this.height = 70});
+
+  final ColorScheme colors;
+  final double width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: colors.inverseSurface,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: 0.16),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: Container(
+          margin: const EdgeInsets.only(top: 6),
+          width: width * 0.38,
+          height: 4,
+          decoration: BoxDecoration(
+            color: colors.onInverseSurface.withValues(alpha: 0.7),
+            borderRadius: BorderRadius.circular(99),
+          ),
+        ),
       ),
     );
   }
