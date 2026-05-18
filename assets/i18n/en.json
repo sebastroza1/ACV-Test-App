@@ -228,5 +228,18 @@
   "speak_prompt_personal_question": "Answer the question clearly",
   "speak_summary_quality_retry": "Audio quality was insufficient for scoring. Please repeat in a quieter environment with a clear voice.",
   "speak_answer_correct": "Correct",
-  "speak_answer_incorrect": "Incorrect"
+  "speak_answer_incorrect": "Incorrect",
+  "arm.selectFirstSide.title": "Which arm do you want to evaluate first?",
+  "arm.selectFirstSide.right": "Right arm",
+  "arm.selectFirstSide.left": "Left arm",
+  "arm.skipModule": "Skip module",
+  "arm.noMobility": "No mobility",
+  "arm.start": "Start",
+  "arm.skipExercise": "Skip exercise",
+  "arm.skipSide": "Skip this arm",
+  "arm.calibrating": "Calibrating",
+  "arm.countdown": "Countdown",
+  "arm.measuring": "Measuring...",
+  "arm.sideIntro": "Hold the phone with the arm being evaluated.",
+  "arm.sideResult": "Side completed. Continue to next step."
 }

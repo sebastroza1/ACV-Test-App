@@ -1,29 +1,228 @@
-import 'package:equatable/equatable.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'dart:async';
+import 'dart:math' as math;
 
-import '../../../../core/errors/app_result.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+
+import '../../data/datasources/arm_sensor_service.dart';
+import '../../data/models/arm_imu_sample.dart';
+import '../../data/processors/arm_imu_processor.dart';
 import '../../domain/entities/arm_assessment.dart';
-import '../../domain/usecases/run_arm_test_usecase.dart';
 
 part 'arm_test_event.dart';
 part 'arm_test_state.dart';
 
 class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
-  ArmTestBloc(this._runArmTestUseCase) : super(const ArmTestState()) {
-    on<ArmTestStarted>(_onStarted);
-    on<ArmTestRetried>((ArmTestRetried event, Emitter<ArmTestState> emit) {
-      emit(const ArmTestState());
-    });
+  ArmTestBloc(this._sensor, this._processor, this._tts) : super(const ArmTestState()) {
+    on<ArmModuleStarted>(_onStarted);
+    on<ArmFirstSideSelected>(_onSideSelected);
+    on<ArmStartSidePressed>(_onStartSide);
+    on<ArmNoMobilityPressed>(_onNoMobility);
+    on<ArmSkipSidePressed>(_onSkipSide);
+    on<ArmSkipModulePressed>(_onSkipModule);
+    on<ArmSkipExercisePressed>(_onSkipExercise);
+    on<ArmContinuePressed>(_onContinue);
   }
 
-  final RunArmTestUseCase _runArmTestUseCase;
+  final ArmSensorService _sensor;
+  final ArmImuProcessor _processor;
+  final FlutterTts _tts;
+  bool _skipCurrentExercise = false;
 
-  Future<void> _onStarted(ArmTestStarted event, Emitter<ArmTestState> emit) async {
-    emit(state.copyWith(status: ArmTestStatus.loading));
-    final AppResult<ArmAssessment> result = await _runArmTestUseCase();
-    result.when(
-      success: (ArmAssessment data) => emit(state.copyWith(status: ArmTestStatus.success, assessment: data)),
-      failure: (error) => emit(state.copyWith(status: ArmTestStatus.failure, errorMessage: error.message)),
+  void _log(String e) => debugPrint(e);
+
+  Future<void> _onStarted(ArmModuleStarted event, Emitter<ArmTestState> emit) async {
+    _log('arm_module_started');
+    await _tts.setSpeechRate(0.45);
+  }
+
+  void _onSideSelected(ArmFirstSideSelected event, Emitter<ArmTestState> emit) {
+    _log('arm_selected_first_side');
+    emit(state.copyWith(selectedFirstSide: event.side, currentSide: event.side, phase: ArmUiPhase.sideIntro));
+  }
+
+  Future<void> _onStartSide(ArmStartSidePressed event, Emitter<ArmTestState> emit) async {
+    final ArmSide? side = state.currentSide;
+    if (side == null) return;
+    _log('arm_side_started');
+    final ArmSideSession session = ArmSideSession(side: side);
+    final ArmSideSession afterMain = await _runSideExercises(session, emit);
+    final ArmSideSession updated = _applySide(state, afterMain);
+    emit(state.copyWith(left: updated.side == ArmSide.left ? updated : state.left, right: updated.side == ArmSide.right ? updated : state.right, phase: ArmUiPhase.sideResult));
+  }
+
+  Future<ArmSideSession> _runSideExercises(ArmSideSession session, Emitter<ArmTestState> emit) async {
+    ArmExerciseResult drift = await _runExercise(session.side, ArmExerciseType.armDrift, 10, emit);
+    ArmExerciseResult pron = await _runExercise(session.side, ArmExerciseType.pronatorDrift, 10, emit);
+    ArmExerciseResult? optional;
+    final bool showOptional = drift.skipped ^ pron.skipped;
+    _log(showOptional ? 'arm_optional_shown' : 'arm_optional_not_shown');
+    if (showOptional) {
+      optional = await _runExercise(session.side, ArmExerciseType.optionalPronationSupination, 8, emit);
+    }
+    _log('arm_side_completed');
+    return session.copyWith(armDrift: drift, pronator: pron, optional: optional);
+  }
+
+  Future<ArmExerciseResult> _runExercise(ArmSide side, ArmExerciseType type, int durationSec, Emitter<ArmTestState> emit) async {
+    _skipCurrentExercise = false;
+    _log('arm_exercise_started');
+    await _speakSide(side);
+    await _speakInstruction(type);
+    emit(state.copyWith(phase: ArmUiPhase.calibrating, currentExercise: type, secondsRemaining: 2, progress: 0));
+    _log('arm_calibration_started');
+    final List<ArmImuSample> calibrationSamples = await _collectSamples(2, emit);
+    if (calibrationSamples.length < 20) {
+      _log('arm_calibration_failed');
+      return ArmExerciseResult.skipped(type);
+    }
+    final ArmCalibration calibration = _processor.calibrate(calibrationSamples);
+    _log('arm_calibration_completed');
+    emit(state.copyWith(phase: ArmUiPhase.countdown, secondsRemaining: 3));
+    await _speak('Comenzamos en 3, 2, 1.');
+    final List<ArmImuSample> samples = await _collectSamples(durationSec, emit, measuring: true);
+    if (_skipCurrentExercise) {
+      _log('arm_exercise_skipped');
+      return ArmExerciseResult.skipped(type);
+    }
+    final ArmImuMetrics m = _processor.compute(samples, calibration, useRollPrimary: type != ArmExerciseType.armDrift);
+    _log('arm_sensor_sampling_rate ${m.samplingRate}');
+    final bool invalid = m.sampleCount < 30 || !m.mean.isFinite || !m.maxAbs.isFinite;
+    final ArmExerciseResult res = ArmExerciseResult(
+      exerciseType: type,
+      completed: !invalid,
+      skipped: false,
+      invalid: invalid,
+      invalidReason: invalid ? 'invalid_or_low_samples' : '',
+      noMobilityReported: false,
+      durationSeconds: durationSec,
+      sampleCount: m.sampleCount,
+      samplingRateEstimate: m.samplingRate,
+      driftAngleMean: type == ArmExerciseType.armDrift ? m.mean : 0,
+      driftAngleMax: type == ArmExerciseType.armDrift ? m.maxAbs : 0,
+      pronationAngleMean: type != ArmExerciseType.armDrift ? m.mean : 0,
+      pronationAngleMax: type != ArmExerciseType.armDrift ? m.maxAbs : 0,
+      angleStdDev: m.stdDev,
+      percentTimeAbove3Deg: m.percentAbove3,
+      percentTimeAbove5Deg: m.percentAbove5,
+      timeToStable: 0,
+      angularVelocityMean: 0,
+      angularVelocityStd: 0,
+      movementCycles: 0,
+      rangeOfMotion: 0,
+      movementRegularity: 0,
     );
+    _log('arm_exercise_completed');
+    return res;
+  }
+
+  Future<List<ArmImuSample>> _collectSamples(int seconds, Emitter<ArmTestState> emit, {bool measuring = false}) async {
+    final List<ArmImuSample> samples = <ArmImuSample>[];
+    StreamSubscription<ArmImuSample>? sub;
+    try {
+      sub = _sensor.streamSamples().listen(samples.add);
+    } catch (_) {
+      return <ArmImuSample>[];
+    }
+    final Stopwatch sw = Stopwatch()..start();
+    while (sw.elapsed.inSeconds < seconds) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (_skipCurrentExercise) break;
+      final int rem = seconds - sw.elapsed.inSeconds;
+      emit(state.copyWith(phase: measuring ? ArmUiPhase.measuring : ArmUiPhase.calibrating, secondsRemaining: rem.clamp(0, seconds), progress: (sw.elapsed.inMilliseconds / (seconds * 1000)).clamp(0, 1)));
+      if (measuring && rem == 5) await _speak('Quedan 5 segundos.');
+      if (measuring && rem == 3) await _speak('Quedan 3 segundos.');
+    }
+    await sub.cancel();
+    return samples;
+  }
+
+  Future<void> _onNoMobility(ArmNoMobilityPressed event, Emitter<ArmTestState> emit) async {
+    _log('arm_no_mobility_reported');
+    final ArmSide side = state.currentSide!;
+    final ArmSideSession session = ArmSideSession(side: side, noMobilityReported: true);
+    _saveSideAndAdvance(session, emit);
+  }
+
+  void _onSkipSide(ArmSkipSidePressed event, Emitter<ArmTestState> emit) {
+    _log('arm_side_skipped');
+    final ArmSide side = state.currentSide!;
+    _saveSideAndAdvance(ArmSideSession(side: side, sideSkipped: true), emit);
+  }
+
+  void _onSkipModule(ArmSkipModulePressed event, Emitter<ArmTestState> emit) {
+    emit(state.copyWith(moduleSkipped: true, phase: ArmUiPhase.moduleResult, finalAssessment: const ArmAssessment(symmetry: 0, startDelayMs: 0, stability: 0, score: 0, moduleSkipped: true)));
+  }
+
+  void _onSkipExercise(ArmSkipExercisePressed event, Emitter<ArmTestState> emit) {
+    _skipCurrentExercise = true;
+  }
+
+  void _onContinue(ArmContinuePressed event, Emitter<ArmTestState> emit) {
+    if (state.phase == ArmUiPhase.sideResult) {
+      final ArmSide next = state.currentSide == ArmSide.left ? ArmSide.right : ArmSide.left;
+      final bool doneNext = (next == ArmSide.left ? state.left : state.right) != null;
+      if (!doneNext) {
+        emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
+        _speak('Ahora evaluaremos el otro brazo.');
+        return;
+      }
+    }
+    final ArmAssessment finalAssessment = _buildAssessment();
+    _log('arm_module_completed');
+    emit(state.copyWith(phase: ArmUiPhase.moduleResult, finalAssessment: finalAssessment));
+  }
+
+  ArmAssessment _buildAssessment() {
+    final ArmSideSession? l = state.left;
+    final ArmSideSession? r = state.right;
+    final double lMetric = l?.armDrift?.driftAngleMax ?? 0;
+    final double rMetric = r?.armDrift?.driftAngleMax ?? 0;
+    final double symmetry = (l == null || r == null) ? 0 : 1 - ((lMetric - rMetric).abs() / (lMetric.abs() + rMetric.abs() + 0.001));
+    final double stability = ((l?.armDrift?.angleStdDev ?? 0) + (r?.armDrift?.angleStdDev ?? 0)) / 2;
+    return ArmAssessment(
+      symmetry: symmetry.clamp(0, 1),
+      startDelayMs: 0,
+      stability: stability,
+      score: (symmetry * 100).clamp(0, 100),
+      left: _toSummary(l),
+      right: _toSummary(r),
+      recommendationMessage: 'Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, se recomienda atención médica inmediata.',
+    );
+  }
+
+  ArmSideSummary? _toSummary(ArmSideSession? s) {
+    if (s == null) return null;
+    return ArmSideSummary(side: s.side, sideSkipped: s.sideSkipped, noMobilityReported: s.noMobilityReported, driftMax: s.armDrift?.driftAngleMax ?? 0, pronationMax: s.pronator?.pronationAngleMax ?? 0, stdDev: ((s.armDrift?.angleStdDev ?? 0) + (s.pronator?.angleStdDev ?? 0)) / 2);
+  }
+
+  ArmSideSession _applySide(ArmTestState st, ArmSideSession side) => side;
+
+  void _saveSideAndAdvance(ArmSideSession session, Emitter<ArmTestState> emit) {
+    if (session.side == ArmSide.left) {
+      emit(state.copyWith(left: session, phase: ArmUiPhase.sideResult));
+    } else {
+      emit(state.copyWith(right: session, phase: ArmUiPhase.sideResult));
+    }
+  }
+
+  Future<void> _speakSide(ArmSide side) => _speak(side == ArmSide.right ? 'Evaluaremos el brazo derecho.' : 'Evaluaremos el brazo izquierdo.');
+
+  Future<void> _speakInstruction(ArmExerciseType type) async {
+    await _speak('Sostén el teléfono firmemente con esta mano.');
+    if (type == ArmExerciseType.armDrift) {
+      await _speak('Extiende el brazo hacia adelante a la altura del hombro.');
+    } else if (type == ArmExerciseType.pronatorDrift) {
+      await _speak('Extiende el brazo con la palma hacia arriba.');
+    } else {
+      await _speak('Gira lentamente palma arriba, palma abajo y vuelve arriba.');
+    }
+    await _speak('Mantén la posición. Calibrando.');
+  }
+
+  Future<void> _speak(String text) async {
+    await _tts.speak(text);
   }
 }

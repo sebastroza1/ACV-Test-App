@@ -228,5 +228,18 @@
   "speak_prompt_personal_question": "Responde la pregunta con voz clara",
   "speak_summary_quality_retry": "Calidad de audio insuficiente para puntuar. Repite la prueba en un ambiente más silencioso y con voz clara.",
   "speak_answer_correct": "Correcto",
-  "speak_answer_incorrect": "Incorrecto"
+  "speak_answer_incorrect": "Incorrecto",
+  "arm.selectFirstSide.title": "¿Qué brazo quieres evaluar primero?",
+  "arm.selectFirstSide.right": "Brazo derecho",
+  "arm.selectFirstSide.left": "Brazo izquierdo",
+  "arm.skipModule": "Omitir módulo",
+  "arm.noMobility": "No tengo movilidad",
+  "arm.start": "Comenzar",
+  "arm.skipExercise": "Omitir ejercicio",
+  "arm.skipSide": "Omitir este brazo",
+  "arm.calibrating": "Calibrando",
+  "arm.countdown": "Cuenta regresiva",
+  "arm.measuring": "Midiendo...",
+  "arm.sideIntro": "Sostén el teléfono con el brazo que será evaluado.",
+  "arm.sideResult": "Lado completado. Continúa para el siguiente paso."
 }
