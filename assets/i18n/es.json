@@ -255,5 +255,6 @@
   "arm.result.samples": "Muestras capturadas",
   "result_arm_title": "Resultado Arm",
   "result_arm_score_help": "Un puntaje bajo reduce la sospecha en esta prueba, pero no confirma ni descarta un ACV.",
-  "result_arm_recommendation": "Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, busca atención médica inmediata."
+  "result_arm_recommendation": "Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, busca atención médica inmediata.",
+  "result_arm_suspicion_percentage": "Porcentaje de sospecha"
 }

@@ -89,27 +89,16 @@ class _ArmResultSection extends StatelessWidget {
           children: <Widget>[
             Text(l10n.t('result_arm_title'), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
-            _MetricRow(label: l10n.t('arm_score'), value: armAssessment.score.toStringAsFixed(0)),
-            _MetricRow(label: l10n.t('arm_symmetry'), value: '${(armAssessment.symmetry * 100).toStringAsFixed(0)}%'),
-            if (armAssessment.left != null)
-              _MetricRow(label: l10n.t('arm.selectFirstSide.left'), value: _sideSummary(armAssessment.left!)),
-            if (armAssessment.right != null)
-              _MetricRow(label: l10n.t('arm.selectFirstSide.right'), value: _sideSummary(armAssessment.right!)),
-            const SizedBox(height: 8),
-            Text(l10n.t('result_arm_score_help')),
-            const SizedBox(height: 4),
-            Text(l10n.t('result_arm_recommendation')),
+            _MetricRow(
+              label: l10n.t('result_arm_suspicion_percentage'),
+              value: '${armAssessment.score.toStringAsFixed(0)}%',
+            ),
           ],
         ),
       ),
     );
   }
 
-  String _sideSummary(ArmSideSummary side) {
-    if (side.noMobilityReported) return l10n.t('arm.noMobility');
-    if (side.sideSkipped) return l10n.t('arm.skipSide');
-    return '${side.driftMax.toStringAsFixed(1)}° / ${side.pronationMax.toStringAsFixed(1)}°';
-  }
 }
 
 class _MetricRow extends StatelessWidget {

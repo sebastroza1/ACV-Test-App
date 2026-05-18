@@ -151,8 +151,6 @@ class _ExerciseBody extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(_message(l10n, state), style: Theme.of(context).textTheme.titleMedium),
-        const SizedBox(height: 8),
-        Text(_instruction(l10n, state), style: Theme.of(context).textTheme.bodyLarge),
         const SizedBox(height: 12),
         LinearProgressIndicator(value: state.phase == ArmUiPhase.measuring || state.phase == ArmUiPhase.calibrating ? state.progress : 0),
         const SizedBox(height: 8),
@@ -163,8 +161,6 @@ class _ExerciseBody extends StatelessWidget {
           isMeasuring: state.phase == ArmUiPhase.measuring,
           progress: state.progress,
         ),
-        const SizedBox(height: 12),
-        if (state.phase == ArmUiPhase.sideResult) _ArmSideResultCard(l10n: l10n, state: state),
         const Spacer(),
         Wrap(
           spacing: 8,
@@ -208,66 +204,6 @@ class _ExerciseBody extends StatelessWidget {
       default:
         return '';
     }
-  }
-
-  String _instruction(AppLocalizations l10n, ArmTestState state) {
-    if (state.phase == ArmUiPhase.sideIntro) return l10n.t('arm.instruction.holdPhone');
-    if (state.phase == ArmUiPhase.calibrating) return l10n.t('arm.instruction.calibrating');
-    if (state.currentExercise == ArmExerciseType.pronatorDrift) return l10n.t('arm.pronatorDrift.instruction');
-    if (state.currentExercise == ArmExerciseType.optionalPronationSupination) return l10n.t('arm.optional.instruction');
-    return l10n.t('arm.armDrift.instruction');
-  }
-}
-
-class _ArmSideResultCard extends StatelessWidget {
-  const _ArmSideResultCard({required this.l10n, required this.state});
-
-  final AppLocalizations l10n;
-  final ArmTestState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final ArmSideSession? session = state.currentSide == ArmSide.left ? state.left : state.right;
-    if (session == null) return const SizedBox.shrink();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(l10n.t('arm.result.title'), style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (session.noMobilityReported)
-              Text(l10n.t('arm.result.noMobility'))
-            else if (session.sideSkipped)
-              Text(l10n.t('arm.result.skipped'))
-            else ...<Widget>[
-              _ResultLine(label: l10n.t('arm.result.driftMax'), value: (session.armDrift?.driftAngleMax ?? 0).toStringAsFixed(1)),
-              _ResultLine(label: l10n.t('arm.result.pronationMax'), value: (session.pronator?.pronationAngleMax ?? 0).toStringAsFixed(1)),
-              _ResultLine(label: l10n.t('arm.result.samples'), value: '${(session.armDrift?.sampleCount ?? 0) + (session.pronator?.sampleCount ?? 0)}'),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ResultLine extends StatelessWidget {
-  const _ResultLine({required this.label, required this.value});
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[Text(label), Text(value)],
-      ),
-    );
   }
 }
 
