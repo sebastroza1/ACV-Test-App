@@ -241,5 +241,19 @@
   "arm.countdown": "Cuenta regresiva",
   "arm.measuring": "Midiendo...",
   "arm.sideIntro": "Sostén el teléfono con el brazo que será evaluado.",
-  "arm.sideResult": "Lado completado. Continúa para el siguiente paso."
+  "arm.sideResult": "Lado completado. Continúa para el siguiente paso.",
+  "arm.instruction.holdPhone": "Sostén el teléfono firmemente con la mano del brazo que se evaluará. Cuando estés listo, presiona Comenzar.",
+  "arm.instruction.calibrating": "Mantén el brazo en la postura indicada sin mover el teléfono mientras se calibra.",
+  "arm.armDrift.instruction": "Extiende el brazo hacia adelante a la altura del hombro sosteniendo el teléfono. Mantén la posición lo más quieta posible.",
+  "arm.pronatorDrift.instruction": "Extiende el brazo con la palma mirando hacia arriba y sostén el teléfono. Mantén la postura mientras se mide la rotación.",
+  "arm.optional.instruction": "Gira lentamente la mano: palma hacia arriba, palma hacia abajo y vuelve a palma hacia arriba.",
+  "arm.result.title": "Resultado del módulo Arm",
+  "arm.result.noMobility": "Se reportó ausencia de movilidad en este brazo. Este resultado no constituye un diagnóstico médico.",
+  "arm.result.skipped": "Este brazo fue omitido y no se generaron métricas.",
+  "arm.result.driftMax": "Drift máximo (°)",
+  "arm.result.pronationMax": "Pronación máxima (°)",
+  "arm.result.samples": "Muestras capturadas",
+  "result_arm_title": "Resultado Arm",
+  "result_arm_score_help": "Un puntaje bajo reduce la sospecha en esta prueba, pero no confirma ni descarta un ACV.",
+  "result_arm_recommendation": "Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, busca atención médica inmediata."
 }
