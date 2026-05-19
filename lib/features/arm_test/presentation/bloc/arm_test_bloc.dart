@@ -34,6 +34,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   Future<void> _onStarted(ArmModuleStarted event, Emitter<ArmTestState> emit) async {
     _log('arm_module_started');
     await _tts.setSpeechRate(0.45);
+    await _tts.awaitSpeakCompletion(true);
   }
 
   void _onSideSelected(ArmFirstSideSelected event, Emitter<ArmTestState> emit) {
@@ -221,6 +222,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   }
 
   Future<void> _speak(String text) async {
+    if (text.trim().isEmpty) {
+      return;
+    }
     await _tts.speak(text);
   }
 }
