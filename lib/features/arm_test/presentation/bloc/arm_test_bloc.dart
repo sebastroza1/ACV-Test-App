@@ -207,18 +207,27 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     }
   }
 
-  Future<void> _speakSide(ArmSide side) => _speak(side == ArmSide.right ? 'Evaluaremos el brazo derecho.' : 'Evaluaremos el brazo izquierdo.');
+  Future<void> _speakSide(ArmSide side) async {
+    final String sideName = side == ArmSide.right ? 'derecho' : 'izquierdo';
+    await _speak('Evaluaremos el brazo $sideName. Usa esa mano para sostener el teléfono durante esta parte.');
+  }
 
   Future<void> _speakInstruction(ArmExerciseType type) async {
-    await _speak('Sostén el teléfono firmemente con esta mano.');
+    await _speak('Sostén el teléfono con firmeza, como si lo fueras a mirar, sin apretarlo demasiado. Mantén la muñeca lo más recta posible.');
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Extiende el brazo hacia adelante a la altura del hombro.');
+      await _speak('Primero haremos la prueba de caída del brazo. Estira el brazo hacia el frente, a la altura del hombro.');
+      await _speak('La pantalla del teléfono puede mirar hacia ti o hacia arriba, pero no cambies la forma de sostenerlo durante la medición.');
+      await _speak('Tu objetivo es mantener el brazo quieto y evitar que baje durante diez segundos.');
     } else if (type == ArmExerciseType.pronatorDrift) {
-      await _speak('Extiende el brazo con la palma hacia arriba.');
+      await _speak('Ahora haremos la prueba de pronación. Estira el brazo hacia el frente y coloca la palma mirando hacia arriba.');
+      await _speak('Mantén el teléfono apoyado en esa mano o sujeto con esa mano, sin girar la muñeca a propósito.');
+      await _speak('Tu objetivo es mantener la palma hacia arriba y evitar que la mano rote hacia abajo durante diez segundos.');
     } else {
-      await _speak('Gira lentamente palma arriba, palma abajo y vuelve arriba.');
+      await _speak('Como faltó una prueba principal, haremos una prueba complementaria de giro de la mano.');
+      await _speak('Sostén el teléfono con la misma mano. Gira lentamente la mano para llevar la palma hacia arriba, luego hacia abajo, y vuelve hacia arriba.');
+      await _speak('Haz el movimiento despacio y controlado, sin sacudir el brazo, durante ocho segundos.');
     }
-    await _speak('Mantén la posición. Calibrando.');
+    await _speak('Cuando estés en la posición indicada, quédate quieto. Ahora vamos a calibrar.');
   }
 
   Future<void> _speak(String text) async {
