@@ -7,16 +7,27 @@ import '../../domain/entities/arm_assessment.dart';
 import '../bloc/arm_test_bloc.dart';
 import '../models/arm_route_payload.dart';
 
-class ArmTestPage extends StatelessWidget {
+class ArmTestPage extends StatefulWidget {
   const ArmTestPage({required this.payload, super.key});
 
   static const String routeName = '/arm';
   final ArmRoutePayload payload;
 
   @override
+  State<ArmTestPage> createState() => _ArmTestPageState();
+}
+
+class _ArmTestPageState extends State<ArmTestPage> {
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() => context.read<ArmTestBloc>().add(const ArmModuleStarted()));
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
-      value: context.read<ArmTestBloc>()..add(const ArmModuleStarted()),
+      value: context.read<ArmTestBloc>(),
       child: Scaffold(
         appBar: AppBar(title: Text(AppLocalizations.of(context).t('arm_title'))),
         body: BlocConsumer<ArmTestBloc, ArmTestState>(
@@ -25,8 +36,8 @@ class ArmTestPage extends StatelessWidget {
               Navigator.of(context).pushNamed(
                 ResultPage.routeName,
                 arguments: ResultRoutePayload(
-                  speechAssessment: payload.speechAssessment,
-                  faceAssessment: payload.faceAssessment,
+                  speechAssessment: widget.payload.speechAssessment,
+                  faceAssessment: widget.payload.faceAssessment,
                   armAssessment: state.finalAssessment!,
                 ),
               );
