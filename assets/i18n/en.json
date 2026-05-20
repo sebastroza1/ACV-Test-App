@@ -256,5 +256,6 @@
   "result_arm_title": "Arm result",
   "result_arm_score_help": "A low score lowers concern in this test, but it does not confirm or rule out stroke.",
   "result_arm_recommendation": "This result is not a medical diagnosis. If symptoms are sudden or accompanied by facial droop or speech difficulty, seek immediate medical care.",
-  "result_arm_suspicion_percentage": "Suspicion percentage"
+  "result_arm_suspicion_percentage": "Suspicion percentage",
+  "result_session_restarted": "Session was restarted. Please start the test again."
 }

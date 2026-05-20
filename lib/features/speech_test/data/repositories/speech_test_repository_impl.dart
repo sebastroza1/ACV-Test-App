@@ -75,4 +75,9 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
       );
     }
   }
+
+  @override
+  Future<void> cancelActiveCapture() async {
+    await recorderService.stopActiveCapture();
+  }
 }

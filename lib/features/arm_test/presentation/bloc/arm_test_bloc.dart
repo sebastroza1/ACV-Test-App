@@ -444,4 +444,19 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       _speakCompleter = null;
     }
   }
+
+  Future<void> cleanupForExit() async {
+    _newFlowToken();
+    _skipCurrentExercise = true;
+    await _stopVoice();
+    await _tts.stop();
+    await WakelockPlus.disable();
+  }
+
+  @override
+  Future<void> close() async {
+    _log('module_dispose_called module=arm');
+    await cleanupForExit();
+    return super.close();
+  }
 }

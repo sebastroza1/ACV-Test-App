@@ -11,4 +11,6 @@ abstract class SpeechTestRepository {
     required bool wasRetried,
     required String localeTag,
   });
+
+  Future<void> cancelActiveCapture();
 }

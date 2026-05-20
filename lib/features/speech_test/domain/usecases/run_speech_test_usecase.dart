@@ -18,4 +18,6 @@ class RunSpeechTestUseCase {
   }) {
     return repository.captureAttempt(prompt: prompt, wasRetried: wasRetried, localeTag: localeTag);
   }
+
+  Future<void> cancelActiveCapture() => repository.cancelActiveCapture();
 }

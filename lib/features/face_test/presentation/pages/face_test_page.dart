@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../speech_test/presentation/pages/speech_test_page.dart';
 import '../../domain/entities/face_assessment.dart';
 import '../bloc/face_test_bloc.dart';
@@ -21,11 +23,13 @@ class FaceTestPage extends StatefulWidget {
 class _FaceTestPageState extends State<FaceTestPage> {
   String _lastToastKey = '';
   bool _didNavigateToSpeak = false;
+  bool _isHandlingBack = false;
 
   @override
   void initState() {
     super.initState();
     _setImmersiveMode();
+    getIt<FastTestSessionManager>().restartSession(reason: 'face_started');
     context.read<FaceTestBloc>().add(const InitializeFaceTest());
   }
 
@@ -39,7 +43,14 @@ class _FaceTestPageState extends State<FaceTestPage> {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop || _isHandlingBack) return;
+        _isHandlingBack = true;
+        await _handleBackNavigation();
+      },
+      child: Scaffold(
       body: BlocListener<FaceTestBloc, FaceTestState>(
         listenWhen: (FaceTestState previous, FaceTestState current) {
           if (previous.currentStep != FaceStep.done && current.currentStep == FaceStep.done) {
@@ -206,7 +217,18 @@ class _FaceTestPageState extends State<FaceTestPage> {
           ),
         ),
       ),
+    ),
     );
+  }
+
+  Future<void> _handleBackNavigation() async {
+    debugPrint('back_navigation_detected module=face');
+    debugPrint('module_reset_start module=face');
+    getIt<FastTestSessionManager>().invalidateSession(module: 'face');
+    await context.read<FaceTestBloc>().resetForExit();
+    if (!mounted) return;
+    debugPrint('module_reset_done module=face');
+    Navigator.of(context).pop();
   }
 
   Future<void> _setImmersiveMode() async {
@@ -308,6 +330,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
       arguments: SpeechRoutePayload(
         faceAssessment: faceAssessment,
       ),
+    ),
     );
   }
 }
@@ -346,6 +369,7 @@ class _TopOverlayButton extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }
@@ -371,6 +395,7 @@ class _CameraPreviewCrop extends StatelessWidget {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -387,6 +412,7 @@ class _FaceGuideOverlay extends StatelessWidget {
       child: CustomPaint(
         painter: _FaceGuidePainter(color),
       ),
+    ),
     );
   }
 }

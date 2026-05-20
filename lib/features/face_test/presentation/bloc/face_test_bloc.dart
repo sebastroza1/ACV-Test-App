@@ -39,10 +39,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
     on<CaptureCurrentStepRequested>(_onCaptureCurrentStepRequested);
     on<ToggleCameraRequested>(_onToggleCameraRequested);
     on<FaceCaptureProgressChanged>(_onCaptureProgressChanged);
-    on<ResetFaceTest>((event, emit) {
-      _currentModelStatus = _modelStatusLoading;
-      emit(const FaceInitial());
-    });
+    on<ResetFaceTest>(_onResetFaceTest);
   }
 
   final StartFaceCameraUseCase _startFaceCameraUseCase;
@@ -62,6 +59,23 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   static const String _modelStatusLoaded = 'face_model_status_loaded';
   static const String _modelStatusError = 'face_model_status_error';
   String _currentModelStatus = _modelStatusLoading;
+
+  Future<void> _onResetFaceTest(ResetFaceTest event, Emitter<FaceTestState> emit) async {
+    await resetForExit();
+    _currentModelStatus = _modelStatusLoading;
+    emit(const FaceInitial());
+  }
+
+  Future<void> resetForExit() async {
+    await _previewSub?.cancel();
+    _previewSub = null;
+    debugPrint('stream_cancelled module=face');
+    await _captureProgressSub?.cancel();
+    _captureProgressSub = null;
+    debugPrint('stream_cancelled module=face');
+    await _disposeFaceCameraUseCase();
+    debugPrint('camera_cancelled module=face');
+  }
 
   Future<void> _onCaptureCurrentStepRequested(
     CaptureCurrentStepRequested event,
@@ -352,9 +366,7 @@ class FaceTestBloc extends Bloc<FaceTestEvent, FaceTestState> {
   @override
   Future<void> close() async {
     debugPrint('[FACE_UI] disposing_face_bloc');
-    await _previewSub?.cancel();
-    await _captureProgressSub?.cancel();
-    await _disposeFaceCameraUseCase();
+    await resetForExit();
     return super.close();
   }
 
