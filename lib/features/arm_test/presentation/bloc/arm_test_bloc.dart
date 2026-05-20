@@ -29,6 +29,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   final ArmImuProcessor _processor;
   final FlutterTts _tts;
   bool _skipCurrentExercise = false;
+  Completer<void>? _speakCompleter;
 
   void _log(String e) => debugPrint(e);
 
@@ -176,15 +177,15 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     _skipCurrentExercise = true;
   }
 
-  void _onContinue(ArmContinuePressed event, Emitter<ArmTestState> emit) {
+  Future<void> _onContinue(ArmContinuePressed event, Emitter<ArmTestState> emit) async {
     if (state.phase == ArmUiPhase.sideResult) {
       final ArmSide next = state.currentSide == ArmSide.left ? ArmSide.right : ArmSide.left;
       final bool doneNext = (next == ArmSide.left ? state.left : state.right) != null;
       if (!doneNext) {
         emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
-        _speak('Terminamos con este brazo.');
-        _speak('Ahora cambia el teléfono a la otra mano.');
-        _speak('Cuando estés listo, presiona comenzar.');
+        await _speak('Terminamos con este brazo.');
+        await _speak('Ahora cambia el teléfono a la otra mano.');
+        await _speak('Cuando estés listo, presiona comenzar.');
         return;
       }
     }
@@ -246,22 +247,58 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       await _speak('Calibrando. Quédate quieto.');
     } else if (type == ArmExerciseType.pronatorDrift) {
       await _speak('Segunda prueba: mantén la palma hacia arriba.');
+      await _speak('Sostén el teléfono con la misma mano.');
       await _speak('Estira el brazo al frente.');
       await _speak('Ahora gira la mano para que la palma mire hacia arriba.');
-      await _speak('Mantén la palma hacia arriba. No gires la muñeca a propósito.');
+      await _speak('No gires la muñeca a propósito.');
       await _speak('Intenta que la mano no rote hacia abajo y que el brazo no baje.');
       await _speak('Calibrando. Quédate quieto.');
     } else {
       await _speak('Prueba complementaria.');
+      await _speak('Sostén el teléfono con la misma mano.');
       await _speak('Gira la mano lentamente: palma arriba, palma abajo y vuelve arriba.');
       await _speak('Hazlo despacio. No sacudas el brazo.');
     }
   }
 
   Future<void> _speak(String text) async {
-    if (text.trim().isEmpty) {
+    final String clean = text.trim();
+    if (clean.isEmpty) {
       return;
     }
-    await _tts.speak(text);
+
+    final Completer<void> completer = Completer<void>();
+    _speakCompleter = completer;
+
+    _tts.setCompletionHandler(() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    _tts.setErrorHandler((String message) {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+    _tts.setCancelHandler(() {
+      if (!completer.isCompleted) {
+        completer.complete();
+      }
+    });
+
+    await _tts.speak(clean);
+
+    await completer.future.timeout(
+      const Duration(seconds: 12),
+      onTimeout: () {
+        if (!completer.isCompleted) {
+          completer.complete();
+        }
+      },
+    );
+
+    if (identical(_speakCompleter, completer)) {
+      _speakCompleter = null;
+    }
   }
 }
