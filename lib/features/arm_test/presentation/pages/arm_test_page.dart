@@ -40,6 +40,8 @@ class ArmTestPage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: <Widget>[
+                    _PhaseStatusBanner(state: state, l10n: l10n),
+                    const SizedBox(height: 8),
                     if (state.phase != ArmUiPhase.selectFirstSide) _TopSkipActions(l10n: l10n),
                     if (state.phase == ArmUiPhase.selectFirstSide)
                       Expanded(child: _FirstSideSelector(l10n: l10n, state: state))
@@ -52,6 +54,30 @@ class ArmTestPage extends StatelessWidget {
           },
         ),
       ),
+    );
+  }
+}
+
+class _PhaseStatusBanner extends StatelessWidget {
+  const _PhaseStatusBanner({required this.state, required this.l10n});
+
+  final ArmTestState state;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final (Color bg, String text) = switch (state.phase) {
+      ArmUiPhase.calibrating => (Colors.orange.shade100, l10n.t('arm.calibrating')),
+      ArmUiPhase.countdown => (Colors.blue.shade100, l10n.t('arm.countdown')),
+      ArmUiPhase.measuring => (Colors.green.shade100, l10n.t('arm.measuring')),
+      ArmUiPhase.sideResult => (Colors.green.shade50, l10n.t('arm.sideResult')),
+      ArmUiPhase.error => (Colors.red.shade100, 'No evaluable'),
+      _ => (Theme.of(context).colorScheme.surfaceContainerHighest, 'Preparando'),
+    };
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Text(text, style: Theme.of(context).textTheme.titleSmall),
     );
   }
 }
@@ -152,7 +178,10 @@ class _ExerciseBody extends StatelessWidget {
       children: <Widget>[
         Text(_message(l10n, state), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 12),
-        LinearProgressIndicator(value: state.phase == ArmUiPhase.measuring || state.phase == ArmUiPhase.calibrating ? state.progress : 0),
+        LinearProgressIndicator(
+          value: state.phase == ArmUiPhase.measuring || state.phase == ArmUiPhase.calibrating ? state.progress : 0,
+          color: state.phase == ArmUiPhase.measuring ? Colors.green : (state.phase == ArmUiPhase.calibrating ? Colors.orange : null),
+        ),
         const SizedBox(height: 8),
         Text('${l10n.t('arm.measuring')} ${state.secondsRemaining}s'),
         const SizedBox(height: 12),
