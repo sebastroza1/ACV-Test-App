@@ -9,6 +9,7 @@ import '../../data/datasources/arm_sensor_service.dart';
 import '../../data/models/arm_imu_sample.dart';
 import '../../data/processors/arm_imu_processor.dart';
 import '../../domain/entities/arm_assessment.dart';
+import '../../domain/services/arm_score_calculator.dart';
 
 part 'arm_test_event.dart';
 part 'arm_test_state.dart';
@@ -32,6 +33,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   Completer<void>? _speakCompleter;
   bool _introSpeechPlayed = false;
   int _flowToken = 0;
+  final ArmScoreCalculator _scoreCalculator = const ArmScoreCalculator();
 
   void _log(String e) => debugPrint(e);
 
@@ -227,18 +229,82 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   ArmAssessment _buildAssessment() {
     final ArmSideSession? l = state.left;
     final ArmSideSession? r = state.right;
-    final double lMetric = l?.armDrift?.driftAngleMax ?? 0;
-    final double rMetric = r?.armDrift?.driftAngleMax ?? 0;
-    final double symmetry = (l == null || r == null) ? 0 : 1 - ((lMetric - rMetric).abs() / (lMetric.abs() + rMetric.abs() + 0.001));
-    final double stability = ((l?.armDrift?.angleStdDev ?? 0) + (r?.armDrift?.angleStdDev ?? 0)) / 2;
+
+    final bool leftNoMobility = l?.noMobilityReported ?? false;
+    final bool rightNoMobility = r?.noMobilityReported ?? false;
+    if (leftNoMobility || rightNoMobility) {
+      return ArmAssessment(
+        symmetry: 0,
+        startDelayMs: 0,
+        stability: 0,
+        score: 100,
+        left: _toSummary(l),
+        right: _toSummary(r),
+        moduleSkipped: false,
+        recommendationMessage:
+            'Se reportó ausencia de movilidad en un brazo. Este resultado indica una alteración motora marcada en el módulo Arm. No constituye un diagnóstico médico. Si el síntoma apareció de forma repentina o se acompaña de caída facial o dificultad para hablar, busca atención médica inmediata.',
+      );
+    }
+
+    final bool bothSkipped = (l?.sideSkipped ?? false) && (r?.sideSkipped ?? false);
+    if (bothSkipped) {
+      return ArmAssessment(
+        symmetry: 0,
+        startDelayMs: 0,
+        stability: 0,
+        score: 0,
+        left: _toSummary(l),
+        right: _toSummary(r),
+        moduleSkipped: true,
+        recommendationMessage: 'Módulo Arm omitido o no evaluable.',
+      );
+    }
+
+    final bool hasBoth = l != null && r != null && !(l.sideSkipped || r.sideSkipped);
+    if (!hasBoth) {
+      return ArmAssessment(
+        symmetry: 0,
+        startDelayMs: 0,
+        stability: ((l?.armDrift?.angleStdDev ?? 0) + (r?.armDrift?.angleStdDev ?? 0)) / 2,
+        score: 0,
+        left: _toSummary(l),
+        right: _toSummary(r),
+        moduleSkipped: false,
+        recommendationMessage:
+            'Evaluación parcial del módulo Arm. Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, busca atención médica inmediata.',
+      );
+    }
+
+    final double leftDriftMax = l.armDrift?.driftAngleMax ?? 0;
+    final double rightDriftMax = r.armDrift?.driftAngleMax ?? 0;
+    final double leftPronationMax = l.pronator?.pronationAngleMax ?? 0;
+    final double rightPronationMax = r.pronator?.pronationAngleMax ?? 0;
+    final double leftStdDev = ((l.armDrift?.angleStdDev ?? 0) + (l.pronator?.angleStdDev ?? 0)) / 2;
+    final double rightStdDev = ((r.armDrift?.angleStdDev ?? 0) + (r.pronator?.angleStdDev ?? 0)) / 2;
+
+    final ArmScoreDebug debug = _scoreCalculator.compute(
+      leftDriftMax: leftDriftMax,
+      rightDriftMax: rightDriftMax,
+      leftPronationMax: leftPronationMax,
+      rightPronationMax: rightPronationMax,
+      leftStdDev: leftStdDev,
+      rightStdDev: rightStdDev,
+    );
+
+    _log('arm_score_debug leftDriftMax=$leftDriftMax rightDriftMax=$rightDriftMax leftPronationMax=$leftPronationMax rightPronationMax=$rightPronationMax leftStdDev=$leftStdDev rightStdDev=$rightStdDev driftAsymmetry=${debug.driftAsymmetry} pronationAsymmetry=${debug.pronationAsymmetry} stabilityAsymmetry=${debug.stabilityAsymmetry} absoluteRisk=${debug.absoluteRisk} finalSuspicionScore=${(debug.finalSuspicionRatio * 100).toStringAsFixed(2)}');
+
+    final double asymmetryAvg = (debug.driftAsymmetry + debug.pronationAsymmetry + debug.stabilityAsymmetry) / 3;
+    final double symmetryRatio = (1 - asymmetryAvg).clamp(0, 1);
+
     return ArmAssessment(
-      symmetry: symmetry.clamp(0, 1),
+      symmetry: symmetryRatio,
       startDelayMs: 0,
-      stability: stability,
-      score: (symmetry * 100).clamp(0, 100),
+      stability: (leftStdDev + rightStdDev) / 2,
+      score: (debug.finalSuspicionRatio * 100).clamp(0, 100),
       left: _toSummary(l),
       right: _toSummary(r),
-      recommendationMessage: 'Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, se recomienda atención médica inmediata.',
+      recommendationMessage:
+          'Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, busca atención médica inmediata.',
     );
   }
 
