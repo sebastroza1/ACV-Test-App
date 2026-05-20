@@ -1,7 +1,10 @@
+import 'package:flutter_tts/flutter_tts.dart';
 import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../features/arm_test/data/datasources/arm_sensor_service.dart';
 import '../../features/arm_test/data/datasources/motion_data_sources.dart';
+import '../../features/arm_test/data/processors/arm_imu_processor.dart';
 import '../../features/arm_test/data/processors/motion_signal_processor.dart';
 import '../../features/arm_test/data/repositories/arm_test_repository_impl.dart';
 import '../../features/arm_test/domain/repositories/arm_test_repository.dart';
@@ -138,7 +141,10 @@ Future<void> configureDependencies() async {
       ),
     )
     ..registerLazySingleton<RunArmTestUseCase>(() => RunArmTestUseCase(getIt()))
-    ..registerFactory<ArmTestBloc>(() => ArmTestBloc(getIt()))
+    ..registerLazySingleton<ArmSensorService>(ArmSensorService.new)
+    ..registerLazySingleton<ArmImuProcessor>(ArmImuProcessor.new)
+    ..registerLazySingleton<FlutterTts>(FlutterTts.new)
+    ..registerFactory<ArmTestBloc>(() => ArmTestBloc(getIt(), getIt(), getIt()))
     ..registerLazySingleton<ScoreEngine>(() => ScoreEngine(config.score))
     ..registerLazySingleton<CalculateFinalAssessmentUseCase>(
       () => CalculateFinalAssessmentUseCase(getIt()),

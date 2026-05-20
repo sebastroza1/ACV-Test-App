@@ -42,31 +42,63 @@ class ResultPage extends StatelessWidget {
             if (state.status == ResultTestStatus.loading || state.assessment == null) {
               return const Center(child: CircularProgressIndicator());
             }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                _MetricRow(
-                  label: l10n.t('result_score'),
-                  value: state.assessment!.finalScore.toStringAsFixed(0),
-                ),
-                _MetricRow(
-                  label: l10n.t('result_category'),
-                  value: l10n.t(state.assessment!.category),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  l10n.t('result_recommendation'),
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Text(l10n.t(state.assessment!.recommendationKey)),
-              ],
+            return SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  _MetricRow(
+                    label: l10n.t('result_score'),
+                    value: state.assessment!.finalScore.toStringAsFixed(0),
+                  ),
+                  _MetricRow(
+                    label: l10n.t('result_category'),
+                    value: l10n.t(state.assessment!.category),
+                  ),
+                  const SizedBox(height: 16),
+                  _ArmResultSection(armAssessment: payload.armAssessment, l10n: l10n),
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.t('result_recommendation'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(l10n.t(state.assessment!.recommendationKey)),
+                ],
+              ),
             );
           },
         ),
       ),
     );
   }
+}
+
+class _ArmResultSection extends StatelessWidget {
+  const _ArmResultSection({required this.armAssessment, required this.l10n});
+
+  final ArmAssessment armAssessment;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(l10n.t('result_arm_title'), style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            _MetricRow(
+              label: l10n.t('result_arm_suspicion_percentage'),
+              value: '${armAssessment.score.toStringAsFixed(0)}%',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
 }
 
 class _MetricRow extends StatelessWidget {

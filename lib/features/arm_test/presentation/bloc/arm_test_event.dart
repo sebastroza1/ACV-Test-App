@@ -7,10 +7,38 @@ sealed class ArmTestEvent extends Equatable {
   List<Object?> get props => <Object?>[];
 }
 
-class ArmTestStarted extends ArmTestEvent {
-  const ArmTestStarted();
+class ArmModuleStarted extends ArmTestEvent {
+  const ArmModuleStarted();
 }
 
-class ArmTestRetried extends ArmTestEvent {
-  const ArmTestRetried();
+class ArmFirstSideSelected extends ArmTestEvent {
+  const ArmFirstSideSelected(this.side);
+  final ArmSide side;
+
+  @override
+  List<Object?> get props => <Object?>[side];
+}
+
+class ArmStartSidePressed extends ArmTestEvent {
+  const ArmStartSidePressed();
+}
+
+class ArmNoMobilityPressed extends ArmTestEvent {
+  const ArmNoMobilityPressed();
+}
+
+class ArmSkipSidePressed extends ArmTestEvent {
+  const ArmSkipSidePressed();
+}
+
+class ArmSkipModulePressed extends ArmTestEvent {
+  const ArmSkipModulePressed();
+}
+
+class ArmSkipExercisePressed extends ArmTestEvent {
+  const ArmSkipExercisePressed();
+}
+
+class ArmContinuePressed extends ArmTestEvent {
+  const ArmContinuePressed();
 }
