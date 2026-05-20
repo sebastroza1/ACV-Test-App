@@ -297,7 +297,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
         completer.complete();
       }
     });
-    _tts.setErrorHandler((String message) {
+    _tts.setErrorHandler((dynamic message) {
       if (!completer.isCompleted) {
         completer.complete();
       }
