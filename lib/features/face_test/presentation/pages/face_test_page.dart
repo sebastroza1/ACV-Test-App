@@ -51,7 +51,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
         await _handleBackNavigation();
       },
       child: Scaffold(
-      body: BlocListener<FaceTestBloc, FaceTestState>(
+        body: BlocListener<FaceTestBloc, FaceTestState>(
         listenWhen: (FaceTestState previous, FaceTestState current) {
           if (previous.currentStep != FaceStep.done && current.currentStep == FaceStep.done) {
             return true;
@@ -216,8 +216,8 @@ class _FaceTestPageState extends State<FaceTestPage> {
             ),
           ),
         ),
+        ),
       ),
-    ),
     );
   }
 
@@ -330,7 +330,6 @@ class _FaceTestPageState extends State<FaceTestPage> {
       arguments: SpeechRoutePayload(
         faceAssessment: faceAssessment,
       ),
-    ),
     );
   }
 }
@@ -369,7 +368,6 @@ class _TopOverlayButton extends StatelessWidget {
           ),
         ),
       ),
-    ),
     );
   }
 }
@@ -395,7 +393,6 @@ class _CameraPreviewCrop extends StatelessWidget {
           ),
         );
       },
-    ),
     );
   }
 }
@@ -412,7 +409,6 @@ class _FaceGuideOverlay extends StatelessWidget {
       child: CustomPaint(
         painter: _FaceGuidePainter(color),
       ),
-    ),
     );
   }
 }
