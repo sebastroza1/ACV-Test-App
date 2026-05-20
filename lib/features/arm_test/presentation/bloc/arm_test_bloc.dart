@@ -157,7 +157,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
 
   Future<void> _onNoMobility(ArmNoMobilityPressed event, Emitter<ArmTestState> emit) async {
     _log('arm_no_mobility_reported');
-    final ArmSide side = state.currentSide!;
+    final ArmSide? side = state.currentSide;
+    if (side == null) return;
+
     final ArmSideSession session = ArmSideSession(side: side, noMobilityReported: true);
 
     final ArmAssessment finalAssessment = ArmAssessment(
@@ -165,10 +167,11 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       startDelayMs: 0,
       stability: 0,
       score: 100,
+      moduleSkipped: false,
       left: side == ArmSide.left ? _toSummary(session) : _toSummary(state.left),
       right: side == ArmSide.right ? _toSummary(session) : _toSummary(state.right),
       recommendationMessage:
-          'Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, se recomienda atención médica inmediata.',
+          'Se reportó ausencia de movilidad en un brazo. Este resultado indica una alteración motora marcada en el módulo Arm. No constituye un diagnóstico médico. Si el síntoma apareció de forma repentina o se acompaña de caída facial o dificultad para hablar, busca atención médica inmediata.',
     );
 
     emit(state.copyWith(
@@ -177,7 +180,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       phase: ArmUiPhase.moduleResult,
       finalAssessment: finalAssessment,
     ));
-    await _speak('Se registró que este brazo no tiene movilidad. Finalizamos el módulo de brazo.');
+    await _speak('Se reportó ausencia de movilidad en un brazo. Finalizamos el módulo de brazo.');
     WakelockPlus.disable();
   }
 
