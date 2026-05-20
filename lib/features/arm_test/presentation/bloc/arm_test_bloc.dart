@@ -35,6 +35,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     _log('arm_module_started');
     await _tts.setSpeechRate(0.45);
     await _tts.awaitSpeakCompletion(true);
+    await _speak('Ahora evaluaremos la movilidad de tus brazos.');
+    await _speak('Necesitarás sostener el teléfono con una mano.');
+    await _speak('Primero elige qué brazo quieres evaluar.');
   }
 
   void _onSideSelected(ArmFirstSideSelected event, Emitter<ArmTestState> emit) {
@@ -80,7 +83,14 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     final ArmCalibration calibration = _processor.calibrate(calibrationSamples);
     _log('arm_calibration_completed');
     emit(state.copyWith(phase: ArmUiPhase.countdown, secondsRemaining: 3));
-    await _speak('Comenzamos en 3, 2, 1.');
+    await _speak('Comenzamos en tres, dos, uno.');
+    if (type == ArmExerciseType.armDrift) {
+      await _speak('Mantén el brazo arriba.');
+    } else if (type == ArmExerciseType.pronatorDrift) {
+      await _speak('Mantén la palma hacia arriba.');
+    } else {
+      await _speak('Gira lentamente.');
+    }
     final List<ArmImuSample> samples = await _collectSamples(durationSec, emit, measuring: true);
     if (_skipCurrentExercise) {
       _log('arm_exercise_skipped');
@@ -114,6 +124,11 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       movementRegularity: 0,
     );
     _log('arm_exercise_completed');
+    if (type == ArmExerciseType.armDrift) {
+      await _speak('Listo. Puedes bajar el brazo.');
+    } else {
+      await _speak('Listo. Puedes descansar.');
+    }
     return res;
   }
 
@@ -165,7 +180,10 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       final bool doneNext = (next == ArmSide.left ? state.left : state.right) != null;
       if (!doneNext) {
         emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
+        _speak('Terminamos con este brazo.');
         _speak('Ahora evaluaremos el otro brazo.');
+        _speak('Toma el teléfono con la otra mano.');
+        _speak('Cuando estés listo, presiona comenzar.');
         return;
       }
     }
@@ -209,25 +227,35 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
 
   Future<void> _speakSide(ArmSide side) async {
     final String sideName = side == ArmSide.right ? 'derecho' : 'izquierdo';
-    await _speak('Evaluaremos el brazo $sideName. Usa esa mano para sostener el teléfono durante esta parte.');
+    await _speak('Evaluaremos el brazo $sideName.');
+    await _speak('Toma el teléfono con la mano $sideName.');
+    await _speak('Si no puedes mover este brazo, presiona el botón rojo No tengo movilidad.');
+    await _speak('Cuando estés listo, presiona comenzar.');
   }
 
   Future<void> _speakInstruction(ArmExerciseType type) async {
-    await _speak('Sostén el teléfono con firmeza, como si lo fueras a mirar, sin apretarlo demasiado. Mantén la muñeca lo más recta posible.');
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Primero haremos la prueba de caída del brazo. Estira el brazo hacia el frente, a la altura del hombro.');
-      await _speak('La pantalla del teléfono puede mirar hacia ti o hacia arriba, pero no cambies la forma de sostenerlo durante la medición.');
-      await _speak('Tu objetivo es mantener el brazo quieto y evitar que baje durante diez segundos.');
+      await _speak('Primera prueba: mantener el brazo levantado.');
+      await _speak('Sostén el teléfono con la misma mano.');
+      await _speak('Estira el brazo hacia adelante, a la altura del hombro.');
+      await _speak('Mantén el codo lo más recto posible.');
+      await _speak('No muevas el brazo. Intenta que no baje.');
+      await _speak('Cuando escuches la cuenta regresiva, mantén esa posición durante diez segundos.');
+      await _speak('Calibrando. Quédate quieto.');
     } else if (type == ArmExerciseType.pronatorDrift) {
-      await _speak('Ahora haremos la prueba de pronación. Estira el brazo hacia el frente y coloca la palma mirando hacia arriba.');
-      await _speak('Mantén el teléfono apoyado en esa mano o sujeto con esa mano, sin girar la muñeca a propósito.');
-      await _speak('Tu objetivo es mantener la palma hacia arriba y evitar que la mano rote hacia abajo durante diez segundos.');
+      await _speak('Segunda prueba: mantener la palma hacia arriba.');
+      await _speak('Toma el teléfono con la misma mano.');
+      await _speak('Estira el brazo hacia adelante otra vez.');
+      await _speak('Ahora gira la mano para que la palma mire hacia arriba.');
+      await _speak('Mantén la palma hacia arriba. No gires la muñeca a propósito.');
+      await _speak('Intenta que la mano no rote hacia abajo y que el brazo no baje.');
+      await _speak('Calibrando. Quédate quieto.');
     } else {
-      await _speak('Como faltó una prueba principal, haremos una prueba complementaria de giro de la mano.');
-      await _speak('Sostén el teléfono con la misma mano. Gira lentamente la mano para llevar la palma hacia arriba, luego hacia abajo, y vuelve hacia arriba.');
-      await _speak('Haz el movimiento despacio y controlado, sin sacudir el brazo, durante ocho segundos.');
+      await _speak('Como una de las pruebas fue omitida, haremos una prueba complementaria.');
+      await _speak('Sostén el teléfono con la misma mano.');
+      await _speak('Gira lentamente la mano: palma hacia arriba, palma hacia abajo y vuelve hacia arriba.');
+      await _speak('Hazlo despacio. No sacudas el brazo.');
     }
-    await _speak('Cuando estés en la posición indicada, quédate quieto. Ahora vamos a calibrar.');
   }
 
   Future<void> _speak(String text) async {
