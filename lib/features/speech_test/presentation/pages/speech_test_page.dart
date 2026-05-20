@@ -6,7 +6,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/locale/locale_cubit.dart';
 import '../../../arm_test/presentation/models/arm_route_payload.dart';
 import '../../../arm_test/presentation/pages/arm_test_page.dart';
@@ -42,6 +44,7 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   final Uint8List _failureTone = _buildToneWavBytes(frequencies: <double>[620, 440], durationMs: 190);
   Timer? _autoAdvanceTimer;
   String? _lastHandledSuccessPromptId;
+  bool _isHandlingBack = false;
 
   @override
   void initState() {
@@ -62,7 +65,14 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
 
-    return Scaffold(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop || _isHandlingBack) return;
+        _isHandlingBack = true;
+        await _handleBackNavigation();
+      },
+      child: Scaffold(
       appBar: AppBar(title: Text(l10n.t('speak_title'))),
       body: SafeArea(
         child: Padding(
@@ -100,7 +110,20 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
           ),
         ),
       ),
+      ),
     );
+  }
+
+  Future<void> _handleBackNavigation() async {
+    debugPrint('back_navigation_detected module=speech');
+    debugPrint('module_reset_start module=speech');
+    getIt<FastTestSessionManager>().invalidateSession(module: 'speech');
+    await context.read<SpeechTestBloc>().cleanupForExit();
+    _autoAdvanceTimer?.cancel();
+    _lastHandledSuccessPromptId = null;
+    if (!mounted) return;
+    debugPrint('module_reset_done module=speech');
+    Navigator.of(context).pop();
   }
 
   void _handleSuccessUiEffects(SpeechTestState state) {

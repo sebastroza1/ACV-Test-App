@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/errors/app_result.dart';
@@ -371,10 +372,22 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     return (matches / expectedWords.length).clamp(0, 1).toDouble();
   }
 
-  @override
-  Future<void> close() async {
+  Future<void> cleanupForExit() async {
+    await _runSpeechTestUseCase.cancelActiveCapture();
+    if (_audioLevelSubscription != null || _transcriptSubscription != null) {
+      // resources were active
+      debugPrint('stream_cancelled module=speech');
+    }
     await _audioLevelSubscription?.cancel();
     await _transcriptSubscription?.cancel();
+    _audioLevelSubscription = null;
+    _transcriptSubscription = null;
+    debugPrint('mic_cancelled module=speech');
+  }
+
+  @override
+  Future<void> close() async {
+    await cleanupForExit();
     return super.close();
   }
 }

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/di/injection_container.dart';
+import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
@@ -39,6 +41,8 @@ class ResultPage extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: BlocBuilder<ResultTestBloc, ResultTestState>(
           builder: (BuildContext context, ResultTestState state) {
+            final bool invalidated = getIt<FastTestSessionManager>().isInvalidated;
+            if (invalidated) return Center(child: Text(l10n.t('result_session_restarted')));
             if (state.status == ResultTestStatus.loading || state.assessment == null) {
               return const Center(child: CircularProgressIndicator());
             }

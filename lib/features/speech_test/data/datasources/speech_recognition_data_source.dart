@@ -79,6 +79,7 @@ abstract class SpeechRecorderService {
   Stream<String> get liveTranscript;
 
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag});
+  Future<void> stopActiveCapture();
 }
 
 abstract class SpeechRecognitionService {
@@ -124,6 +125,9 @@ class MockSpeechRecorderService implements SpeechRecorderService {
       silenceRatio: 1,
     );
   }
+
+  @override
+  Future<void> stopActiveCapture() async {}
 }
 
 class MockSpeechRecognitionService implements SpeechRecognitionService {
@@ -165,6 +169,13 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
 
   @override
   Stream<String> get liveTranscript => _liveTranscriptController.stream;
+
+  @override
+  Future<void> stopActiveCapture() async {
+    if (_sttAdapter.isListening) {
+      await _sttAdapter.stopListening();
+    }
+  }
 
   @override
   Future<RecorderAudioSample> record({required int maxDurationSeconds, required String localeTag}) async {

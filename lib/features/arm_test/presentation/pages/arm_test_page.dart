@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../result_test/presentation/pages/result_page.dart';
 import '../../domain/entities/arm_assessment.dart';
 import '../bloc/arm_test_bloc.dart';
@@ -18,6 +20,7 @@ class ArmTestPage extends StatefulWidget {
 }
 
 class _ArmTestPageState extends State<ArmTestPage> {
+  bool _isHandlingBack = false;
   @override
   void initState() {
     super.initState();
@@ -28,9 +31,16 @@ class _ArmTestPageState extends State<ArmTestPage> {
   Widget build(BuildContext context) {
     return BlocProvider.value(
       value: context.read<ArmTestBloc>(),
-      child: Scaffold(
-        appBar: AppBar(title: Text(AppLocalizations.of(context).t('arm_title'))),
-        body: BlocConsumer<ArmTestBloc, ArmTestState>(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (bool didPop, Object? result) async {
+          if (didPop || _isHandlingBack) return;
+          _isHandlingBack = true;
+          await _handleBackNavigation();
+        },
+        child: Scaffold(
+          appBar: AppBar(title: Text(AppLocalizations.of(context).t('arm_title'))),
+          body: BlocConsumer<ArmTestBloc, ArmTestState>(
           listener: (BuildContext context, ArmTestState state) {
             if (state.phase == ArmUiPhase.moduleResult && state.finalAssessment != null) {
               Navigator.of(context).pushNamed(
@@ -63,9 +73,20 @@ class _ArmTestPageState extends State<ArmTestPage> {
               ),
             );
           },
+          ),
         ),
       ),
     );
+  }
+
+  Future<void> _handleBackNavigation() async {
+    debugPrint('back_navigation_detected module=arm');
+    debugPrint('module_reset_start module=arm');
+    getIt<FastTestSessionManager>().invalidateSession(module: 'arm');
+    await context.read<ArmTestBloc>().cleanupForExit();
+    if (!mounted) return;
+    debugPrint('module_reset_done module=arm');
+    Navigator.of(context).pop();
   }
 }
 

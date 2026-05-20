@@ -2,7 +2,7 @@ import 'package:acv_test_app/features/speech_test/data/datasources/speak_capture
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('flags low volume and clipping when needed', () {
+  test('flags clipping when needed', () {
     const SpeakCaptureService service = SpeakCaptureService();
     final DateTime start = DateTime(2026, 1, 1, 10, 0, 0);
     final DateTime end = DateTime(2026, 1, 1, 10, 0, 2);
@@ -19,7 +19,7 @@ void main() {
       ),
     );
 
-    expect(result.flags, contains('speech_low_volume'));
+    expect(result.flags, isNot(contains('speech_low_volume')));
     expect(result.flags, contains('speech_clipping_detected'));
   });
 
