@@ -83,7 +83,7 @@ class _PhaseStatusBanner extends StatelessWidget {
       ArmUiPhase.measuring => (Colors.green.shade100, l10n.t('arm.measuring')),
       ArmUiPhase.sideResult => (Colors.green.shade50, l10n.t('arm.sideResult')),
       ArmUiPhase.error => (Colors.red.shade100, 'No evaluable'),
-      _ => (Theme.of(context).colorScheme.surfaceContainerHighest, 'Preparando'),
+      _ => (Colors.blue.shade50, 'Escucha las instrucciones'),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -207,10 +207,6 @@ class _ExerciseBody extends StatelessWidget {
           runSpacing: 8,
           children: <Widget>[
             FilledButton(
-              onPressed: state.phase == ArmUiPhase.sideIntro ? () => context.read<ArmTestBloc>().add(const ArmStartSidePressed()) : null,
-              child: Text(l10n.t('arm.start')),
-            ),
-            FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: Theme.of(context).colorScheme.error,
                 foregroundColor: Theme.of(context).colorScheme.onError,
@@ -218,11 +214,6 @@ class _ExerciseBody extends StatelessWidget {
               onPressed: () => context.read<ArmTestBloc>().add(const ArmNoMobilityPressed()),
               child: Text(l10n.t('arm.noMobility')),
             ),
-            if (state.phase == ArmUiPhase.sideResult)
-              FilledButton.tonal(
-                onPressed: () => context.read<ArmTestBloc>().add(const ArmContinuePressed()),
-                child: Text(l10n.t('module_continue')),
-              ),
           ],
         ),
       ],

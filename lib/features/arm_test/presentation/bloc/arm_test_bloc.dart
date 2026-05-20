@@ -31,6 +31,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   bool _skipCurrentExercise = false;
   Completer<void>? _speakCompleter;
   bool _introSpeechPlayed = false;
+  int _flowToken = 0;
 
   void _log(String e) => debugPrint(e);
 
@@ -47,58 +48,52 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     await WakelockPlus.enable();
   }
 
-  void _onSideSelected(ArmFirstSideSelected event, Emitter<ArmTestState> emit) {
+  Future<void> _onSideSelected(ArmFirstSideSelected event, Emitter<ArmTestState> emit) async {
     _log('arm_selected_first_side');
+    final int token = _newFlowToken();
+    await _stopVoice();
     emit(state.copyWith(selectedFirstSide: event.side, currentSide: event.side, phase: ArmUiPhase.sideIntro));
+    await _runSideFlow(event.side, emit, token);
   }
 
-  Future<void> _onStartSide(ArmStartSidePressed event, Emitter<ArmTestState> emit) async {
-    final ArmSide? side = state.currentSide;
-    if (side == null) return;
-    _log('arm_side_started');
-    await _speakSide(side);
-    final ArmSideSession session = ArmSideSession(side: side);
-    final ArmSideSession afterMain = await _runSideExercises(session, emit);
-    final ArmSideSession updated = _applySide(state, afterMain);
-    emit(state.copyWith(left: updated.side == ArmSide.left ? updated : state.left, right: updated.side == ArmSide.right ? updated : state.right, phase: ArmUiPhase.sideResult));
-  }
+  Future<void> _onStartSide(ArmStartSidePressed event, Emitter<ArmTestState> emit) async {}
 
-  Future<ArmSideSession> _runSideExercises(ArmSideSession session, Emitter<ArmTestState> emit) async {
-    ArmExerciseResult drift = await _runExercise(session.side, ArmExerciseType.armDrift, 10, emit);
-    ArmExerciseResult pron = await _runExercise(session.side, ArmExerciseType.pronatorDrift, 10, emit);
+  Future<ArmSideSession?> _runSideExercises(ArmSideSession session, Emitter<ArmTestState> emit, int token) async {
+    ArmExerciseResult? drift = await _runExercise(session.side, ArmExerciseType.armDrift, 10, emit, token);
+    if (!_isCurrentFlow(token) || drift == null) return null;
+    ArmExerciseResult? pron = await _runExercise(session.side, ArmExerciseType.pronatorDrift, 10, emit, token);
+    if (!_isCurrentFlow(token) || pron == null) return null;
     ArmExerciseResult? optional;
     final bool showOptional = drift.skipped ^ pron.skipped;
     _log(showOptional ? 'arm_optional_shown' : 'arm_optional_not_shown');
     if (showOptional) {
-      optional = await _runExercise(session.side, ArmExerciseType.optionalPronationSupination, 8, emit);
+      optional = await _runExercise(session.side, ArmExerciseType.optionalPronationSupination, 8, emit, token);
+      if (!_isCurrentFlow(token)) return null;
     }
     _log('arm_side_completed');
     return session.copyWith(armDrift: drift, pronator: pron, optional: optional);
   }
 
-  Future<ArmExerciseResult> _runExercise(ArmSide side, ArmExerciseType type, int durationSec, Emitter<ArmTestState> emit) async {
+  Future<ArmExerciseResult?> _runExercise(ArmSide side, ArmExerciseType type, int durationSec, Emitter<ArmTestState> emit, int token) async {
     _skipCurrentExercise = false;
     _log('arm_exercise_started');
-    await _speakInstruction(type);
+    await _speakInstruction(type, token);
+    if (!_isCurrentFlow(token)) return null;
+    emit(state.copyWith(phase: ArmUiPhase.sideIntro, currentExercise: type, secondsRemaining: 0, progress: 0));
+    await _speak('Ahora voy a calibrar. Quédate quieto.', token);
+    if (!_isCurrentFlow(token)) return null;
     emit(state.copyWith(phase: ArmUiPhase.calibrating, currentExercise: type, secondsRemaining: 2, progress: 0));
     _log('arm_calibration_started');
-    final List<ArmImuSample> calibrationSamples = await _collectSamples(2, emit);
+    final List<ArmImuSample> calibrationSamples = await _collectSamples(2, emit, token: token);
     if (calibrationSamples.length < 20) {
       _log('arm_calibration_failed');
       return ArmExerciseResult.skipped(type);
     }
     final ArmCalibration calibration = _processor.calibrate(calibrationSamples);
     _log('arm_calibration_completed');
-    emit(state.copyWith(phase: ArmUiPhase.countdown, secondsRemaining: 3));
-    await _speak('Comenzamos en tres, dos, uno.');
-    if (type == ArmExerciseType.armDrift) {
-      await _speak('Mantén el brazo arriba.');
-    } else if (type == ArmExerciseType.pronatorDrift) {
-      await _speak('Mantén la palma hacia arriba.');
-    } else {
-      await _speak('Gira lentamente.');
-    }
-    final List<ArmImuSample> samples = await _collectSamples(durationSec, emit, measuring: true);
+    emit(state.copyWith(phase: ArmUiPhase.measuring, secondsRemaining: durationSec, progress: 0));
+    await _speakNonBlocking('Calibración lista. Ahora se está midiendo.', token);
+    final List<ArmImuSample> samples = await _collectSamples(durationSec, emit, measuring: true, token: token);
     if (_skipCurrentExercise) {
       _log('arm_exercise_skipped');
       return ArmExerciseResult.skipped(type);
@@ -132,14 +127,14 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     );
     _log('arm_exercise_completed');
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Listo. Puedes bajar el brazo.');
+      await _speak('Listo. Puedes bajar el brazo.', token);
     } else {
-      await _speak('Listo. Puedes descansar.');
+      await _speak('Listo. Puedes descansar.', token);
     }
     return res;
   }
 
-  Future<List<ArmImuSample>> _collectSamples(int seconds, Emitter<ArmTestState> emit, {bool measuring = false}) async {
+  Future<List<ArmImuSample>> _collectSamples(int seconds, Emitter<ArmTestState> emit, {bool measuring = false, int? token}) async {
     final List<ArmImuSample> samples = <ArmImuSample>[];
     StreamSubscription<ArmImuSample>? sub;
     try {
@@ -150,17 +145,18 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     final Stopwatch sw = Stopwatch()..start();
     while (sw.elapsed.inSeconds < seconds) {
       await Future<void>.delayed(const Duration(seconds: 1));
-      if (_skipCurrentExercise) break;
+      if (_skipCurrentExercise || (token != null && !_isCurrentFlow(token))) break;
       final int rem = seconds - sw.elapsed.inSeconds;
       emit(state.copyWith(phase: measuring ? ArmUiPhase.measuring : ArmUiPhase.calibrating, secondsRemaining: rem.clamp(0, seconds), progress: (sw.elapsed.inMilliseconds / (seconds * 1000)).clamp(0, 1)));
-      if (measuring && rem == 5) await _speak('Quedan 5 segundos.');
-      if (measuring && rem == 3) await _speak('Quedan 3 segundos.');
+      if (measuring && rem == 5) await _speak('Quedan cinco segundos.', token);
+      if (measuring && rem == 3) await _speak('Quedan tres segundos.', token);
     }
     await sub.cancel();
     return samples;
   }
 
   Future<void> _onNoMobility(ArmNoMobilityPressed event, Emitter<ArmTestState> emit) async {
+    _newFlowToken();
     _log('arm_no_mobility_reported');
     final ArmSide? side = state.currentSide;
     if (side == null) return;
@@ -185,34 +181,40 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       phase: ArmUiPhase.moduleResult,
       finalAssessment: finalAssessment,
     ));
-    await _speak('Se reportó ausencia de movilidad en un brazo. Finalizamos el módulo de brazo.');
+    await _stopVoice();
+    await _speak('Se reportó ausencia de movilidad en un brazo. Finalizamos el módulo de brazo.', _flowToken);
     WakelockPlus.disable();
   }
 
-  void _onSkipSide(ArmSkipSidePressed event, Emitter<ArmTestState> emit) {
+  Future<void> _onSkipSide(ArmSkipSidePressed event, Emitter<ArmTestState> emit) async {
+    _newFlowToken();
+    await _stopVoice();
     _log('arm_side_skipped');
     final ArmSide side = state.currentSide!;
     _saveSideAndAdvance(ArmSideSession(side: side, sideSkipped: true), emit);
   }
 
-  void _onSkipModule(ArmSkipModulePressed event, Emitter<ArmTestState> emit) {
+  Future<void> _onSkipModule(ArmSkipModulePressed event, Emitter<ArmTestState> emit) async {
+    _newFlowToken();
+    await _stopVoice();
     emit(state.copyWith(moduleSkipped: true, phase: ArmUiPhase.moduleResult, finalAssessment: const ArmAssessment(symmetry: 0, startDelayMs: 0, stability: 0, score: 0, moduleSkipped: true)));
     WakelockPlus.disable();
   }
 
-  void _onSkipExercise(ArmSkipExercisePressed event, Emitter<ArmTestState> emit) {
+  Future<void> _onSkipExercise(ArmSkipExercisePressed event, Emitter<ArmTestState> emit) async {
     _skipCurrentExercise = true;
+    await _stopVoice();
   }
 
   Future<void> _onContinue(ArmContinuePressed event, Emitter<ArmTestState> emit) async {
+    // Flujo automático: continuar manual no requerido.
+
     if (state.phase == ArmUiPhase.sideResult) {
       final ArmSide next = state.currentSide == ArmSide.left ? ArmSide.right : ArmSide.left;
       final bool doneNext = (next == ArmSide.left ? state.left : state.right) != null;
       if (!doneNext) {
         emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
-        await _speak('Terminamos con este brazo.');
-        await _speak('Ahora cambia el teléfono a la otra mano.');
-        await _speak('Cuando estés listo, presiona comenzar.');
+        return;
         return;
       }
     }
@@ -255,40 +257,86 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     }
   }
 
-  Future<void> _speakSide(ArmSide side) async {
-    final String sideName = side == ArmSide.right ? 'derecho' : 'izquierdo';
-    await _speak('Evaluaremos el brazo $sideName.');
-    await _speak('Toma el teléfono con esa mano.');
-    await _speak('Si no puedes mover este brazo, presiona el botón rojo.');
-    await _speak('Cuando estés listo, presiona comenzar.');
+
+
+  int _newFlowToken() => ++_flowToken;
+  bool _isCurrentFlow(int token) => token == _flowToken;
+
+  Future<void> _stopVoice() async {
+    _speakCompleter?.complete();
+    _speakCompleter = null;
+    await _tts.stop();
   }
 
-  Future<void> _speakInstruction(ArmExerciseType type) async {
+  Future<void> _runSideFlow(ArmSide side, Emitter<ArmTestState> emit, int token) async {
+    if (!_isCurrentFlow(token)) return;
+    _log('arm_side_started');
+    await _speakSide(side, token);
+    if (!_isCurrentFlow(token)) return;
+    final ArmSideSession? afterMain = await _runSideExercises(ArmSideSession(side: side), emit, token);
+    if (!_isCurrentFlow(token) || afterMain == null) return;
+    final ArmSideSession updated = _applySide(state, afterMain);
+    emit(state.copyWith(left: updated.side == ArmSide.left ? updated : state.left, right: updated.side == ArmSide.right ? updated : state.right, phase: ArmUiPhase.sideResult));
+
+    final ArmSide next = side == ArmSide.left ? ArmSide.right : ArmSide.left;
+    final bool doneNext = (next == ArmSide.left ? state.left : state.right) != null;
+    if (!doneNext) {
+      await _stopVoice();
+      if (!_isCurrentFlow(token)) return;
+      await _speak('Terminamos con este brazo.', token);
+      await _speak('Ahora cambia el teléfono a la otra mano.', token);
+      await _speak('Comenzaremos en unos segundos.', token);
+      await Future<void>.delayed(const Duration(seconds: 4));
+      if (!_isCurrentFlow(token)) return;
+      emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
+      await _runSideFlow(next, emit, token);
+      return;
+    }
+
+    final ArmAssessment finalAssessment = _buildAssessment();
+    _log('arm_module_completed');
+    emit(state.copyWith(phase: ArmUiPhase.moduleResult, finalAssessment: finalAssessment));
+    WakelockPlus.disable();
+  }
+  Future<void> _speakSide(ArmSide side, int token) async {
+    final String sideName = side == ArmSide.right ? 'derecho' : 'izquierdo';
+    await _speak('Evaluaremos el brazo $sideName.', token);
+    await _speak('Toma el teléfono con esa mano.', token);
+    await _speak('Si no puedes mover este brazo, presiona el botón rojo.', token);
+  }
+
+  Future<void> _speakInstruction(ArmExerciseType type, int token) async {
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Primera prueba: mantener el brazo levantado.');
-      await _speak('Sostén el teléfono con la misma mano.');
-      await _speak('Estira el brazo hacia adelante, a la altura del hombro.');
-      await _speak('Mantén el codo lo más recto posible.');
-      await _speak('No muevas el brazo. Intenta que no baje.');
-      await _speak('Cuando escuches la cuenta regresiva, mantén esa posición durante diez segundos.');
-      await _speak('Calibrando. Quédate quieto.');
+      await _speak('Primera prueba: mantener el brazo levantado.', token);
+
+      await _speak('Estira el brazo hacia adelante, a la altura del hombro.', token);
+      await _speak('Mantén el codo lo más recto posible.', token);
+      await _speak('No dejes que el brazo baje.', token);
+
     } else if (type == ArmExerciseType.pronatorDrift) {
-      await _speak('Segunda prueba: mantén la palma hacia arriba.');
-      await _speak('Sostén el teléfono con la misma mano.');
-      await _speak('Estira el brazo al frente.');
-      await _speak('Ahora gira la mano para que la palma mire hacia arriba.');
-      await _speak('No gires la muñeca a propósito.');
-      await _speak('Intenta que la mano no rote hacia abajo y que el brazo no baje.');
-      await _speak('Calibrando. Quédate quieto.');
+      await _speak('Segunda prueba: mantener la palma hacia arriba.', token);
+
+      await _speak('Estira el brazo hacia adelante.', token);
+      await _speak('Gira la mano para que la palma mire hacia arriba.', token);
+      await _speak('No gires la muñeca a propósito.', token);
+      await _speak('Evita que la mano rote hacia abajo.', token);
     } else {
-      await _speak('Prueba complementaria.');
-      await _speak('Sostén el teléfono con la misma mano.');
-      await _speak('Gira la mano lentamente: palma arriba, palma abajo y vuelve arriba.');
-      await _speak('Hazlo despacio. No sacudas el brazo.');
+      await _speak('Prueba complementaria.', token);
+
+      await _speak('Gira lentamente la mano: palma arriba, palma abajo y vuelve arriba.', token);
+      await _speak('No sacudas el brazo.', token);
     }
   }
 
-  Future<void> _speak(String text) async {
+  Future<void> _speakNonBlocking(String text, int token) async {
+    if (!_isCurrentFlow(token)) return;
+    final String clean = text.trim();
+    if (clean.isEmpty) return;
+    await _tts.speak(clean);
+  }
+
+  Future<void> _speak(String text, [int? token]) async {
+    if (token != null && !_isCurrentFlow(token)) return;
     final String clean = text.trim();
     if (clean.isEmpty) {
       return;
@@ -313,6 +361,8 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       }
     });
 
+    await _stopVoice();
+    if (token != null && !_isCurrentFlow(token)) return;
     await _tts.speak(clean);
 
     await completer.future.timeout(
