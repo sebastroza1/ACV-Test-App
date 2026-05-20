@@ -30,10 +30,15 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   final FlutterTts _tts;
   bool _skipCurrentExercise = false;
   Completer<void>? _speakCompleter;
+  bool _introSpeechPlayed = false;
 
   void _log(String e) => debugPrint(e);
 
   Future<void> _onStarted(ArmModuleStarted event, Emitter<ArmTestState> emit) async {
+    if (_introSpeechPlayed) {
+      return;
+    }
+    _introSpeechPlayed = true;
     _log('arm_module_started');
     await _tts.setSpeechRate(0.55);
     await _tts.awaitSpeakCompletion(true);
