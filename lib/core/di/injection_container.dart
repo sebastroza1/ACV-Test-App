@@ -3,6 +3,13 @@ import 'package:get_it/get_it.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/arm_test/data/datasources/arm_sensor_service.dart';
+
+import '../../features/cardiovascular/data/datasources/cardio_local_data_source.dart';
+import '../../features/cardiovascular/data/repositories/cardio_repository_impl.dart';
+import '../../features/cardiovascular/domain/repositories/cardio_repository.dart';
+import '../../features/cardiovascular/domain/services/cardio_rules_service.dart';
+import '../../features/cardiovascular/presentation/cubit/cardiovascular_cubit.dart';
+import '../../features/cardiovascular/data/services/cardio_notification_service.dart';
 import '../../features/arm_test/data/datasources/motion_data_sources.dart';
 import '../../features/arm_test/data/processors/arm_imu_processor.dart';
 import '../../features/arm_test/data/processors/motion_signal_processor.dart';
@@ -151,5 +158,10 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<CalculateFinalAssessmentUseCase>(
       () => CalculateFinalAssessmentUseCase(getIt()),
     )
-    ..registerFactory<ResultTestBloc>(() => ResultTestBloc(getIt()));
+    ..registerFactory<ResultTestBloc>(() => ResultTestBloc(getIt()))
+    ..registerLazySingleton<CardioLocalDataSource>(() => CardioLocalDataSource(getIt()))
+    ..registerLazySingleton<CardioRepository>(() => CardioRepositoryImpl(getIt()))
+    ..registerLazySingleton<CardioRulesService>(CardioRulesService.new)
+    ..registerLazySingleton<CardioNotificationService>(CardioNotificationService.new)
+    ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt()));
 }
