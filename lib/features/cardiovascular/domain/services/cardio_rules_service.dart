@@ -12,70 +12,28 @@ class CardioRulesService {
 
   HeartRateCategory classifyHr(int? hr) {
     if (hr == null) return HeartRateCategory.notRecorded;
-    if (hr < 60) return HeartRateCategory.possibleBradycardia;
-    if (hr > 100) return HeartRateCategory.possibleTachycardia;
-    return HeartRateCategory.normal;
+    if (hr < 50) return HeartRateCategory.veryLow;
+    if (hr <= 59) return HeartRateCategory.low;
+    if (hr <= 100) return HeartRateCategory.normal;
+    if (hr <= 119) return HeartRateCategory.high;
+    return HeartRateCategory.veryHigh;
   }
 
-  bool hasFastSymptoms(List<String> symptoms) => symptoms.any(
-    (String code) => const <String>{
-      'facial_droop',
-      'arm_weakness',
-      'speech_difficulty',
-      'vision_change',
-      'balance_loss',
-    }.contains(code),
-  );
-
-  bool hasCriticalSymptoms(List<String> symptoms) => symptoms.any(
-    (String code) => const <String>{
-      'chest_pain',
-      'shortness_breath',
-      'numbness_weakness',
-      'vision_change',
-      'speech_difficulty',
-    }.contains(code),
-  );
-
-  ({AlertLevel alert, bool fastRecommended, bool fastRequired, bool emergencyWarning}) evaluate({
+  ({CardiovascularStatus status, AlertLevel alertLevel, bool fastRecommended}) evaluateCardiovascularStatus({
     required BloodPressureCategory bp,
     required HeartRateCategory hr,
-    required RhythmStatus rhythm,
-    required List<String> symptoms,
-    required bool severePersisted,
   }) {
-    final bool fastSymptoms = hasFastSymptoms(symptoms);
-    final bool criticalSymptoms = hasCriticalSymptoms(symptoms);
-    final bool emergencyWarning = bp == BloodPressureCategory.severe && criticalSymptoms;
-    final bool fastRequired = fastSymptoms || severePersisted;
-
-    final bool fastRecommended =
-        fastRequired ||
-        bp == BloodPressureCategory.stage2 ||
-        (hr != HeartRateCategory.normal && hr != HeartRateCategory.notRecorded && symptoms.isNotEmpty) ||
-        (rhythm == RhythmStatus.irregular && symptoms.isNotEmpty);
-
-    AlertLevel alert = AlertLevel.neutral;
-    if (emergencyWarning || fastSymptoms) {
-      alert = AlertLevel.critical;
-    } else if (bp == BloodPressureCategory.severe || bp == BloodPressureCategory.stage2) {
-      alert = AlertLevel.red;
-    } else if (bp == BloodPressureCategory.stage1 ||
-        hr == HeartRateCategory.possibleBradycardia ||
-        hr == HeartRateCategory.possibleTachycardia ||
-        rhythm == RhythmStatus.irregular) {
-      alert = AlertLevel.amber;
-    } else if (bp == BloodPressureCategory.elevated) {
-      alert = AlertLevel.yellow;
-    } else if (bp == BloodPressureCategory.normal && hr == HeartRateCategory.normal && symptoms.isEmpty) {
-      alert = AlertLevel.green;
+    if (bp == BloodPressureCategory.notRecorded && hr == HeartRateCategory.notRecorded) {
+      return (status: CardiovascularStatus.notRecorded, alertLevel: AlertLevel.neutral, fastRecommended: false);
     }
-
-    return (
-      alert: alert,
-      fastRecommended: fastRecommended,
-      fastRequired: fastRequired,
-      emergencyWarning: emergencyWarning,
-    );
+    final bool highRisk = bp == BloodPressureCategory.stage2 || bp == BloodPressureCategory.severe || hr == HeartRateCategory.veryLow || hr == HeartRateCategory.veryHigh;
+    if (highRisk) {
+      return (status: CardiovascularStatus.highRisk, alertLevel: bp == BloodPressureCategory.severe ? AlertLevel.critical : AlertLevel.red, fastRecommended: true);
+    }
+    final bool suspicion = bp == BloodPressureCategory.elevated || bp == BloodPressureCategory.stage1 || hr == HeartRateCategory.low || hr == HeartRateCategory.high;
+    if (suspicion) {
+      return (status: CardiovascularStatus.suspicion, alertLevel: bp == BloodPressureCategory.elevated ? AlertLevel.yellow : AlertLevel.amber, fastRecommended: false);
+    }
+    return (status: CardiovascularStatus.normal, alertLevel: AlertLevel.green, fastRecommended: false);
   }
 }
