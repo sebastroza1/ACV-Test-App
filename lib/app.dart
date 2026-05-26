@@ -9,6 +9,12 @@ import 'core/presentation/home_screen.dart';
 import 'core/presentation/launch_gate_page.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
 import 'features/arm_test/presentation/models/arm_route_payload.dart';
+import 'features/cardiovascular/presentation/cubit/cardiovascular_cubit.dart';
+import 'features/cardiovascular/presentation/pages/blood_pressure_entry_page.dart';
+import 'features/cardiovascular/presentation/pages/cardio_prompt_page.dart';
+import 'features/cardiovascular/presentation/pages/cardiovascular_history_page.dart';
+import 'features/cardiovascular/presentation/pages/cardiovascular_result_page.dart';
+import 'features/cardiovascular/presentation/pages/cardiovascular_settings_page.dart';
 import 'features/arm_test/presentation/pages/arm_test_page.dart';
 import 'features/face_test/presentation/bloc/face_test_bloc.dart';
 import 'features/face_test/presentation/pages/face_test_page.dart';
@@ -89,6 +95,19 @@ class AcvTestApp extends StatelessWidget {
             child: ArmTestPage(payload: payload),
           ),
         );
+
+      case BloodPressureEntryPage.routeName:
+        return MaterialPageRoute<void>(builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>()..load(), child: const BloodPressureEntryPage()));
+      case CardiovascularHistoryPage.routeName:
+        return MaterialPageRoute<void>(builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>()..load(), child: const CardiovascularHistoryPage()));
+      case CardiovascularSettingsPage.routeName:
+        return MaterialPageRoute<void>(builder: (_) => const CardiovascularSettingsPage());
+      case CardioPromptPage.routeName:
+        final period = settings.arguments! as dynamic;
+        return MaterialPageRoute<void>(builder: (_) => CardioPromptPage(period: period));
+      case CardiovascularResultPage.routeName:
+        final measurement = settings.arguments! as dynamic;
+        return MaterialPageRoute<void>(builder: (_) => CardiovascularResultPage(measurement: measurement));
       case ResultPage.routeName:
         final ResultRoutePayload payload = settings.arguments! as ResultRoutePayload;
         return MaterialPageRoute<void>(

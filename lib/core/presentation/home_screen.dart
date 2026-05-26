@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/face_test/presentation/pages/face_test_page.dart';
+import '../../features/cardiovascular/presentation/pages/blood_pressure_entry_page.dart';
+import '../../features/cardiovascular/presentation/pages/cardiovascular_history_page.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
 import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import '../di/injection_container.dart';
@@ -116,6 +118,9 @@ class _HomeScreenState extends State<HomeScreen> {
               onChanged: (bool? value) => setState(() => _consented = value ?? false),
             ),
             const Spacer(),
+            OutlinedButton(onPressed: ()=>Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName), child: const Text('Registro cardiovascular manual')),
+            OutlinedButton(onPressed: ()=>Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName), child: const Text('Historial cardiovascular')),
+            const SizedBox(height: 12),
             FilledButton(
               onPressed: _consented
                   ? () async {

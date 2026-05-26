@@ -9,6 +9,8 @@ import '../../../arm_test/domain/entities/arm_assessment.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
 import '../bloc/result_test_bloc.dart';
+import '../../../cardiovascular/domain/entities/cardio_models.dart';
+import '../../../cardiovascular/domain/repositories/cardio_repository.dart';
 
 class ResultRoutePayload extends Equatable {
   const ResultRoutePayload({
@@ -67,6 +69,19 @@ class ResultPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(l10n.t(state.assessment!.recommendationKey)),
+                  const SizedBox(height: 16),
+                  FutureBuilder<CardioMeasurement?>(future: getIt<CardioRepository>().getLatestTodayMeasurement(), builder: (context, snapshot) {
+                    final CardioMeasurement? m = snapshot.data;
+                    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Registro cardiovascular'),
+                      Text('Presión arterial: ${m?.averageSystolic != null ? '${m.averageSystolic}/${m.averageDiastolic} mmHg' : 'no registrada'}'),
+                      Text('Pulso: ${m?.averageHeartRate != null ? '${m.averageHeartRate} lpm' : 'no registrado'}'),
+                      Text('Estado cardiovascular: ${_cardioStatusText(m?.cardiovascularStatus)}'),
+                      Text('Fecha y hora: ${m?.createdAt != null ? m!.createdAt.toLocal().toString() : '-'}'),
+                      const SizedBox(height: 8),
+                      const Text('El registro cardiovascular es complementario y no reemplaza la evaluación FAST.'),
+                    ])));
+                  }),
                 ],
               ),
             );
@@ -120,5 +135,20 @@ class _MetricRow extends StatelessWidget {
         children: <Widget>[Text(label), Text(value)],
       ),
     );
+  }
+}
+
+
+String _cardioStatusText(CardiovascularStatus? status) {
+  switch (status) {
+    case CardiovascularStatus.normal:
+      return 'normal';
+    case CardiovascularStatus.suspicion:
+      return 'sospecha';
+    case CardiovascularStatus.highRisk:
+      return 'riesgo máximo';
+    case CardiovascularStatus.notRecorded:
+    case null:
+      return 'no registrado';
   }
 }

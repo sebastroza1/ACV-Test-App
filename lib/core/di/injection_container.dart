@@ -39,6 +39,12 @@ import '../../features/user_profile/domain/repositories/user_profile_repository.
 import '../../features/user_profile/domain/services/profile_recommendations_builder.dart';
 import '../../features/user_profile/domain/services/profile_risk_scorer.dart';
 import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
+import '../../features/cardiovascular/data/datasources/cardio_local_datasource.dart';
+import '../../features/cardiovascular/data/repositories/cardio_repository_impl.dart';
+import '../../features/cardiovascular/data/services/cardio_notification_service.dart';
+import '../../features/cardiovascular/domain/repositories/cardio_repository.dart';
+import '../../features/cardiovascular/domain/services/cardio_rules_service.dart';
+import '../../features/cardiovascular/presentation/cubit/cardiovascular_cubit.dart';
 import '../locale/language_repository.dart';
 import '../locale/locale_cubit.dart';
 import '../utils/app_config.dart';
@@ -58,6 +64,12 @@ Future<void> configureDependencies() async {
     ..registerSingleton<FastTestSessionManager>(FastTestSessionManager())
     ..registerLazySingleton<LanguageRepository>(() => LanguageRepository(getIt()))
     ..registerSingleton<LocaleCubit>(LocaleCubit(getIt()))
+
+    ..registerLazySingleton<CardioRulesService>(CardioRulesService.new)
+    ..registerLazySingleton<CardioLocalDataSource>(() => CardioLocalDataSource(getIt()))
+    ..registerLazySingleton<CardioRepository>(() => CardioRepositoryImpl(getIt(), getIt()))
+    ..registerLazySingleton<CardioNotificationService>(CardioNotificationService.new)
+    ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt()))
     ..registerLazySingleton<UserProfileLocalDataSource>(() => UserProfileLocalDataSource(getIt()))
     ..registerLazySingleton<UserProfileRepository>(() => UserProfileRepositoryImpl(getIt()))
     ..registerLazySingleton<ProfileRiskScorer>(ProfileRiskScorer.new)
