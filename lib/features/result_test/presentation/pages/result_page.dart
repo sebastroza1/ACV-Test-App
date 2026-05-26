@@ -70,18 +70,45 @@ class ResultPage extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(l10n.t(state.assessment!.recommendationKey)),
                   const SizedBox(height: 16),
-                  FutureBuilder<CardioMeasurement?>(future: getIt<CardioRepository>().getLatestTodayMeasurement(), builder: (context, snapshot) {
-                    final CardioMeasurement? m = snapshot.data;
-                    return Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Registro cardiovascular'),
-                      Text('Presión arterial: ${m?.averageSystolic != null ? '${m.averageSystolic}/${m.averageDiastolic} mmHg' : 'no registrada'}'),
-                      Text('Pulso: ${m?.averageHeartRate != null ? '${m.averageHeartRate} lpm' : 'no registrado'}'),
-                      Text('Estado cardiovascular: ${_cardioStatusText(m?.cardiovascularStatus)}'),
-                      Text('Fecha y hora: ${m?.createdAt != null ? m!.createdAt.toLocal().toString() : '-'}'),
-                      const SizedBox(height: 8),
-                      const Text('El registro cardiovascular es complementario y no reemplaza la evaluación FAST.'),
-                    ])));
-                  }),
+                  FutureBuilder<CardioMeasurement?>(
+                    future: getIt<CardioRepository>().getLatestTodayMeasurement(),
+                    builder: (BuildContext context, AsyncSnapshot<CardioMeasurement?> snapshot) {
+                      final CardioMeasurement? m = snapshot.data;
+
+                      final String bloodPressureText =
+                          m?.averageSystolic != null && m?.averageDiastolic != null
+                              ? '${m!.averageSystolic}/${m.averageDiastolic} mmHg'
+                              : 'no registrada';
+
+                      final String heartRateText = m?.averageHeartRate != null
+                          ? '${m!.averageHeartRate} lpm'
+                          : 'no registrado';
+
+                      final String dateText = m?.createdAt != null
+                          ? m!.createdAt.toLocal().toString()
+                          : '-';
+
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              const Text('Registro cardiovascular'),
+                              Text('Presión arterial: $bloodPressureText'),
+                              Text('Pulso: $heartRateText'),
+                              Text('Estado cardiovascular: ${_cardioStatusText(m?.cardiovascularStatus)}'),
+                              Text('Fecha y hora: $dateText'),
+                              const SizedBox(height: 8),
+                              const Text(
+                                'El registro cardiovascular es complementario y no reemplaza la evaluación FAST.',
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             );
