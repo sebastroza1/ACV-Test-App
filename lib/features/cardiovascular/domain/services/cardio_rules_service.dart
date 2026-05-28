@@ -19,21 +19,68 @@ class CardioRulesService {
     return HeartRateCategory.veryHigh;
   }
 
-  ({CardiovascularStatus status, AlertLevel alertLevel, bool fastRecommended}) evaluateCardiovascularStatus({
+  ({CardiovascularStatus status, AlertLevel alertLevel, bool fastRecommended})
+  evaluateCardiovascularStatus({
     required BloodPressureCategory bp,
     required HeartRateCategory hr,
   }) {
     if (bp == BloodPressureCategory.notRecorded && hr == HeartRateCategory.notRecorded) {
-      return (status: CardiovascularStatus.notRecorded, alertLevel: AlertLevel.neutral, fastRecommended: false);
+      return (
+        status: CardiovascularStatus.notRecorded,
+        alertLevel: AlertLevel.neutral,
+        fastRecommended: false,
+      );
     }
-    final bool highRisk = bp == BloodPressureCategory.stage2 || bp == BloodPressureCategory.severe || hr == HeartRateCategory.veryLow || hr == HeartRateCategory.veryHigh;
-    if (highRisk) {
-      return (status: CardiovascularStatus.highRisk, alertLevel: bp == BloodPressureCategory.severe ? AlertLevel.critical : AlertLevel.red, fastRecommended: true);
+
+    if (bp == BloodPressureCategory.severe) {
+      return (
+        status: CardiovascularStatus.highRisk,
+        alertLevel: AlertLevel.critical,
+        fastRecommended: true,
+      );
     }
-    final bool suspicion = bp == BloodPressureCategory.elevated || bp == BloodPressureCategory.stage1 || hr == HeartRateCategory.low || hr == HeartRateCategory.high;
-    if (suspicion) {
-      return (status: CardiovascularStatus.suspicion, alertLevel: bp == BloodPressureCategory.elevated ? AlertLevel.yellow : AlertLevel.amber, fastRecommended: false);
+
+    if (bp == BloodPressureCategory.stage2 ||
+        hr == HeartRateCategory.veryLow ||
+        hr == HeartRateCategory.veryHigh) {
+      return (
+        status: CardiovascularStatus.highRisk,
+        alertLevel: AlertLevel.red,
+        fastRecommended: true,
+      );
     }
-    return (status: CardiovascularStatus.normal, alertLevel: AlertLevel.green, fastRecommended: false);
+
+    if (bp == BloodPressureCategory.elevated) {
+      return (
+        status: CardiovascularStatus.suspicion,
+        alertLevel: AlertLevel.yellow,
+        fastRecommended: false,
+      );
+    }
+
+    if (bp == BloodPressureCategory.stage1 ||
+        hr == HeartRateCategory.low ||
+        hr == HeartRateCategory.high) {
+      return (
+        status: CardiovascularStatus.suspicion,
+        alertLevel: AlertLevel.amber,
+        fastRecommended: false,
+      );
+    }
+
+    if (bp == BloodPressureCategory.normal &&
+        (hr == HeartRateCategory.normal || hr == HeartRateCategory.notRecorded)) {
+      return (
+        status: CardiovascularStatus.normal,
+        alertLevel: AlertLevel.green,
+        fastRecommended: false,
+      );
+    }
+
+    return (
+      status: CardiovascularStatus.notRecorded,
+      alertLevel: AlertLevel.neutral,
+      fastRecommended: false,
+    );
   }
 }

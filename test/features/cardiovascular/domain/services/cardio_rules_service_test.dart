@@ -7,52 +7,86 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeRepo implements CardioRepository {
   final List<CardioMeasurement> _data = <CardioMeasurement>[];
   CardioSettings _settings = CardioSettings.defaults();
-  @override Future<void> deleteMeasurement(String id) async => _data.removeWhere((m) => m.id == id);
-  @override List<CardioMeasurement> loadHistory() => _data;
-  @override CardioSettings loadSettings() => _settings;
-  @override Future<void> saveMeasurement(CardioMeasurement measurement) async => _data.add(measurement);
-  @override Future<void> saveSettings(CardioSettings settings) async => _settings = settings;
+
+  @override
+  Future<void> deleteMeasurement(String id) async => _data.removeWhere((CardioMeasurement m) => m.id == id);
+
+  @override
+  List<CardioMeasurement> loadHistory() => _data;
+
+  @override
+  CardioSettings loadSettings() => _settings;
+
+  @override
+  Future<void> saveMeasurement(CardioMeasurement measurement) async => _data.add(measurement);
+
+  @override
+  Future<void> saveSettings(CardioSettings settings) async => _settings = settings;
 }
 
 void main() {
-  final CardioRulesService svc = CardioRulesService();
+  final CardioRulesService rules = CardioRulesService();
 
-  test('bp classification', () {
-    expect(svc.classifyBp(null, null), BloodPressureCategory.notRecorded);
-    expect(svc.classifyBp(119, 79), BloodPressureCategory.normal);
-    expect(svc.classifyBp(125, 79), BloodPressureCategory.elevated);
-    expect(svc.classifyBp(135, 85), BloodPressureCategory.stage1);
-    expect(svc.classifyBp(145, 95), BloodPressureCategory.stage2);
-    expect(svc.classifyBp(181, 90), BloodPressureCategory.severe);
-    expect(svc.classifyBp(170, 121), BloodPressureCategory.severe);
+  test('Presión arterial', () {
+    expect(rules.classifyBp(null, null), BloodPressureCategory.notRecorded);
+    expect(rules.classifyBp(119, 79), BloodPressureCategory.normal);
+    expect(rules.classifyBp(125, 79), BloodPressureCategory.elevated);
+    expect(rules.classifyBp(135, 85), BloodPressureCategory.stage1);
+    expect(rules.classifyBp(145, 95), BloodPressureCategory.stage2);
+    expect(rules.classifyBp(181, 90), BloodPressureCategory.severe);
+    expect(rules.classifyBp(170, 121), BloodPressureCategory.severe);
   });
 
-  test('hr classification', () {
-    expect(svc.classifyHr(null), HeartRateCategory.notRecorded);
-    expect(svc.classifyHr(70), HeartRateCategory.normal);
-    expect(svc.classifyHr(55), HeartRateCategory.low);
-    expect(svc.classifyHr(105), HeartRateCategory.high);
-    expect(svc.classifyHr(45), HeartRateCategory.veryLow);
-    expect(svc.classifyHr(120), HeartRateCategory.veryHigh);
+  test('Frecuencia cardiaca', () {
+    expect(rules.classifyHr(null), HeartRateCategory.notRecorded);
+    expect(rules.classifyHr(70), HeartRateCategory.normal);
+    expect(rules.classifyHr(55), HeartRateCategory.low);
+    expect(rules.classifyHr(105), HeartRateCategory.high);
+    expect(rules.classifyHr(45), HeartRateCategory.veryLow);
+    expect(rules.classifyHr(120), HeartRateCategory.veryHigh);
   });
 
-  test('cardiovascular status', () {
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.normal, hr: HeartRateCategory.normal).status, CardiovascularStatus.normal);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.elevated, hr: HeartRateCategory.normal).status, CardiovascularStatus.suspicion);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.stage1, hr: HeartRateCategory.normal).status, CardiovascularStatus.suspicion);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.stage2, hr: HeartRateCategory.normal).fastRecommended, true);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.severe, hr: HeartRateCategory.normal).status, CardiovascularStatus.highRisk);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.normal, hr: HeartRateCategory.veryLow).status, CardiovascularStatus.highRisk);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.normal, hr: HeartRateCategory.veryHigh).fastRecommended, true);
-    expect(svc.evaluateCardiovascularStatus(bp: BloodPressureCategory.notRecorded, hr: HeartRateCategory.notRecorded).status, CardiovascularStatus.notRecorded);
+  test('Estado cardiovascular', () {
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.normal, hr: HeartRateCategory.normal),
+      (status: CardiovascularStatus.normal, alertLevel: AlertLevel.green, fastRecommended: false),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.elevated, hr: HeartRateCategory.normal),
+      (status: CardiovascularStatus.suspicion, alertLevel: AlertLevel.yellow, fastRecommended: false),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.stage1, hr: HeartRateCategory.normal),
+      (status: CardiovascularStatus.suspicion, alertLevel: AlertLevel.amber, fastRecommended: false),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.stage2, hr: HeartRateCategory.normal),
+      (status: CardiovascularStatus.highRisk, alertLevel: AlertLevel.red, fastRecommended: true),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.severe, hr: HeartRateCategory.normal),
+      (status: CardiovascularStatus.highRisk, alertLevel: AlertLevel.critical, fastRecommended: true),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.normal, hr: HeartRateCategory.veryLow),
+      (status: CardiovascularStatus.highRisk, alertLevel: AlertLevel.red, fastRecommended: true),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.normal, hr: HeartRateCategory.veryHigh),
+      (status: CardiovascularStatus.highRisk, alertLevel: AlertLevel.red, fastRecommended: true),
+    );
+    expect(
+      rules.evaluateCardiovascularStatus(bp: BloodPressureCategory.notRecorded, hr: HeartRateCategory.notRecorded),
+      (status: CardiovascularStatus.notRecorded, alertLevel: AlertLevel.neutral, fastRecommended: false),
+    );
   });
 
-  test('validations', () {
-    final cubit = CardiovascularCubit(_FakeRepo(), svc);
-    expect(cubit.validateEntry(s1: 120, d1: null, hr1: null, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
-    expect(cubit.validateEntry(s1: null, d1: 80, hr1: null, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
-    expect(cubit.validateEntry(s1: 80, d1: 90, hr1: null, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
-    expect(cubit.validateEntry(s1: 300, d1: 90, hr1: null, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
-    expect(cubit.validateEntry(s1: 120, d1: 80, hr1: 70, s2: null, d2: null, hr2: null, skipSecond: true), isNull);
+  test('Validaciones de entrada', () {
+    final CardiovascularCubit cubit = CardiovascularCubit(_FakeRepo(), rules);
+    expect(cubit.validateEntry(s1: 120, d1: null, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
+    expect(cubit.validateEntry(s1: null, d1: 80, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
+    expect(cubit.validateEntry(s1: 80, d1: 80, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
+    expect(cubit.validateEntry(s1: 300, d1: 90, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
+    expect(cubit.validateEntry(s1: 120, d1: 80, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNull);
   });
 }
