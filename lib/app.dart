@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/di/injection_container.dart';
 import 'core/i18n/app_localizations.dart';
 import 'core/locale/locale_cubit.dart';
+import 'core/navigation/app_navigator.dart';
 import 'core/presentation/home_screen.dart';
 import 'core/presentation/launch_gate_page.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
@@ -32,6 +33,7 @@ class AcvTestApp extends StatelessWidget {
       child: BlocBuilder<LocaleCubit, Locale>(
         builder: (BuildContext context, Locale locale) {
           return MaterialApp(
+            navigatorKey: appNavigatorKey,
             locale: locale,
             onGenerateTitle: (BuildContext context) => AppLocalizations.of(context).t('app_title'),
             debugShowCheckedModeBanner: false,

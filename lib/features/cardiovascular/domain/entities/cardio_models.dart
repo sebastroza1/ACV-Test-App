@@ -116,7 +116,7 @@ class CardioSettings {
     required this.eveningMinute,
     this.snoozeMinutes = 15,
     this.permissionDenied = false,
-    this.notificationsPendingIntegration = true,
+    this.notificationsPendingIntegration = false,
     this.lastReminderPromptAtIso,
   });
 
@@ -192,7 +192,7 @@ class CardioSettings {
       eveningMinute: json['eveningMinute'] as int? ?? 0,
       snoozeMinutes: json['snoozeMinutes'] as int? ?? 15,
       permissionDenied: json['permissionDenied'] as bool? ?? false,
-      notificationsPendingIntegration: json['notificationsPendingIntegration'] as bool? ?? true,
+      notificationsPendingIntegration: json['notificationsPendingIntegration'] as bool? ?? false,
       lastReminderPromptAtIso: json['lastReminderPromptAtIso'] as String?,
     );
   }

@@ -119,6 +119,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
   Future<void> showReminderIfDue() async {
     if (!mounted) return;
     final CardiovascularCubit cubit = context.read<CardiovascularCubit>();
+    await cubit.ensureHourlyNotificationIfNeeded();
     if (!cubit.shouldShowHourlyEntryReminder()) return;
     await cubit.markEntryReminderShown();
     if (!mounted) return;
@@ -420,13 +421,12 @@ class CardiovascularSettingsPage extends StatelessWidget {
               settings.copyWith(remindersEnabled: value),
             ),
           ),
-          if (settings.notificationsPendingIntegration)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Text(
-                'Recordatorios del sistema pendientes de integración. Por ahora la app muestra un aviso interno cada 1 hora si no registraste la medición del día.',
-              ),
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Los recordatorios se programan cada 1 hora mientras falte el registro del día. Si no aparecen, revisa que el permiso de notificaciones esté habilitado en Android/iOS.',
             ),
+          ),
         ],
       ),
     );

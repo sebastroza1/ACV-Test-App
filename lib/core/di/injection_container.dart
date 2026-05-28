@@ -163,5 +163,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<CardioRepository>(() => CardioRepositoryImpl(getIt()))
     ..registerLazySingleton<CardioRulesService>(CardioRulesService.new)
     ..registerLazySingleton<CardioNotificationService>(CardioNotificationService.new)
-    ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt()));
+    ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt(), getIt()));
+
+  await getIt<CardioNotificationService>().initialize();
 }

@@ -2,6 +2,7 @@ import 'dart:developer';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../data/services/cardio_notification_service.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../../domain/repositories/cardio_repository.dart';
 import '../../domain/services/cardio_rules_service.dart';
@@ -20,13 +21,14 @@ class CardiovascularState {
 }
 
 class CardiovascularCubit extends Cubit<CardiovascularState> {
-  CardiovascularCubit(this._repo, this._rules)
+  CardiovascularCubit(this._repo, this._rules, [this._notificationService])
     : super(CardiovascularState(settings: _repo.loadSettings())) {
     loadHistory();
   }
 
   final CardioRepository _repo;
   final CardioRulesService _rules;
+  final CardioNotificationService? _notificationService;
 
   void loadHistory() => emit(state.copyWith(history: _repo.loadHistory()));
 
@@ -61,6 +63,14 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
       lastReminderPromptAtIso: (now ?? DateTime.now()).toIso8601String(),
     );
     await saveSettings(updated);
+  }
+
+  Future<void> ensureHourlyNotificationIfNeeded() async {
+    if (hasMeasurementToday()) {
+      await _notificationService?.cancelAll();
+      return;
+    }
+    await _notificationService?.scheduleHourlyMissingEntryReminder();
   }
 
   String? validateEntry({
@@ -160,6 +170,7 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
     );
 
     await _repo.saveMeasurement(measurement);
+    await _notificationService?.cancelAll();
     log('cardio_entry_saved');
     loadHistory();
     return measurement;

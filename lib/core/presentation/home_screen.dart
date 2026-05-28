@@ -116,7 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
               title: Text(l10n.t('home_consent')),
               onChanged: (bool? value) => setState(() => _consented = value ?? false),
             ),
-            TextButton(onPressed: ()=> Navigator.of(context).pushNamed(CardiovascularHomePage.routeName), child: const Text('Monitoreo cardiovascular')),
+            TextButton(onPressed: ()=> Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName), child: const Text('Monitoreo cardiovascular')),
             const Spacer(),
             FilledButton(
               onPressed: _consented
