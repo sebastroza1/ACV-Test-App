@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../features/face_test/presentation/pages/face_test_page.dart';
+import '../../features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
 import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import '../di/injection_container.dart';
@@ -115,6 +116,7 @@ class _HomeScreenState extends State<HomeScreen> {
               title: Text(l10n.t('home_consent')),
               onChanged: (bool? value) => setState(() => _consented = value ?? false),
             ),
+            TextButton(onPressed: ()=> Navigator.of(context).pushNamed(CardiovascularHomePage.routeName), child: const Text('Monitoreo cardiovascular')),
             const Spacer(),
             FilledButton(
               onPressed: _consented
