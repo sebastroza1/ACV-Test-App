@@ -95,7 +95,10 @@ class AcvTestApp extends StatelessWidget {
 
       case CardiovascularHomePage.routeName:
         return MaterialPageRoute<void>(
-          builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>(), child: const CardiovascularHomePage()),
+          builder: (_) => BlocProvider<CardiovascularCubit>(
+            create: (_) => getIt<CardiovascularCubit>(),
+            child: const BloodPressureEntryPage(),
+          ),
         );
       case BloodPressureEntryPage.routeName:
         return MaterialPageRoute<void>(

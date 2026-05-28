@@ -111,6 +111,28 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
   String source = 'upper_arm_cuff';
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => showReminderIfDue());
+  }
+
+  Future<void> showReminderIfDue() async {
+    if (!mounted) return;
+    final CardiovascularCubit cubit = context.read<CardiovascularCubit>();
+    if (!cubit.shouldShowHourlyEntryReminder()) return;
+    await cubit.markEntryReminderShown();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Recordatorio cardiovascular: todavía no registraste presión arterial y frecuencia cardiaca hoy. Te volveremos a recordar cada 1 hora mientras falte el registro.',
+        ),
+        duration: Duration(seconds: 6),
+      ),
+    );
+  }
+
+  @override
   void dispose() {
     timer?.cancel();
     for (final TextEditingController controller in c) {
@@ -395,20 +417,16 @@ class CardiovascularSettingsPage extends StatelessWidget {
             value: settings.remindersEnabled,
             title: const Text('Activar recordatorios'),
             onChanged: (bool value) => cubit.saveSettings(
-              CardioSettings(
-                remindersEnabled: value,
-                mode: settings.mode,
-                morningHour: settings.morningHour,
-                morningMinute: settings.morningMinute,
-                eveningHour: settings.eveningHour,
-                eveningMinute: settings.eveningMinute,
-                permissionDenied: settings.permissionDenied,
-                notificationsPendingIntegration: settings.notificationsPendingIntegration,
-              ),
+              settings.copyWith(remindersEnabled: value),
             ),
           ),
           if (settings.notificationsPendingIntegration)
-            const Text('Recordatorios pendientes de integración.'),
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Recordatorios del sistema pendientes de integración. Por ahora la app muestra un aviso interno cada 1 hora si no registraste la medición del día.',
+              ),
+            ),
         ],
       ),
     );

@@ -117,6 +117,7 @@ class CardioSettings {
     this.snoozeMinutes = 15,
     this.permissionDenied = false,
     this.notificationsPendingIntegration = true,
+    this.lastReminderPromptAtIso,
   });
 
   final bool remindersEnabled;
@@ -128,6 +129,32 @@ class CardioSettings {
   final int snoozeMinutes;
   final bool permissionDenied;
   final bool notificationsPendingIntegration;
+  final String? lastReminderPromptAtIso;
+
+  CardioSettings copyWith({
+    bool? remindersEnabled,
+    String? mode,
+    int? morningHour,
+    int? morningMinute,
+    int? eveningHour,
+    int? eveningMinute,
+    int? snoozeMinutes,
+    bool? permissionDenied,
+    bool? notificationsPendingIntegration,
+    String? lastReminderPromptAtIso,
+  }) =>
+      CardioSettings(
+        remindersEnabled: remindersEnabled ?? this.remindersEnabled,
+        mode: mode ?? this.mode,
+        morningHour: morningHour ?? this.morningHour,
+        morningMinute: morningMinute ?? this.morningMinute,
+        eveningHour: eveningHour ?? this.eveningHour,
+        eveningMinute: eveningMinute ?? this.eveningMinute,
+        snoozeMinutes: snoozeMinutes ?? this.snoozeMinutes,
+        permissionDenied: permissionDenied ?? this.permissionDenied,
+        notificationsPendingIntegration: notificationsPendingIntegration ?? this.notificationsPendingIntegration,
+        lastReminderPromptAtIso: lastReminderPromptAtIso ?? this.lastReminderPromptAtIso,
+      );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'remindersEnabled': remindersEnabled,
@@ -139,6 +166,7 @@ class CardioSettings {
     'snoozeMinutes': snoozeMinutes,
     'permissionDenied': permissionDenied,
     'notificationsPendingIntegration': notificationsPendingIntegration,
+    'lastReminderPromptAtIso': lastReminderPromptAtIso,
   };
 
   String toRaw() => jsonEncode(toJson());
@@ -165,6 +193,7 @@ class CardioSettings {
       snoozeMinutes: json['snoozeMinutes'] as int? ?? 15,
       permissionDenied: json['permissionDenied'] as bool? ?? false,
       notificationsPendingIntegration: json['notificationsPendingIntegration'] as bool? ?? true,
+      lastReminderPromptAtIso: json['lastReminderPromptAtIso'] as String?,
     );
   }
 }

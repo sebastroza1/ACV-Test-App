@@ -30,6 +30,39 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
 
   void loadHistory() => emit(state.copyWith(history: _repo.loadHistory()));
 
+  bool hasMeasurementToday({DateTime? now}) {
+    final DateTime reference = now ?? DateTime.now();
+    return state.history.any(
+      (CardioMeasurement measurement) =>
+          measurement.createdAt.year == reference.year &&
+          measurement.createdAt.month == reference.month &&
+          measurement.createdAt.day == reference.day,
+    );
+  }
+
+  bool shouldShowHourlyEntryReminder({DateTime? now}) {
+    if (hasMeasurementToday(now: now)) {
+      return false;
+    }
+    final String? rawLastPrompt = state.settings.lastReminderPromptAtIso;
+    if (rawLastPrompt == null) {
+      return true;
+    }
+    final DateTime? lastPrompt = DateTime.tryParse(rawLastPrompt);
+    if (lastPrompt == null) {
+      return true;
+    }
+    final DateTime reference = now ?? DateTime.now();
+    return reference.difference(lastPrompt).inMinutes >= 60;
+  }
+
+  Future<void> markEntryReminderShown({DateTime? now}) async {
+    final CardioSettings updated = state.settings.copyWith(
+      lastReminderPromptAtIso: (now ?? DateTime.now()).toIso8601String(),
+    );
+    await saveSettings(updated);
+  }
+
   String? validateEntry({
     int? s1,
     int? d1,

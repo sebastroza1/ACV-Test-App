@@ -89,4 +89,27 @@ void main() {
     expect(cubit.validateEntry(s1: 300, d1: 90, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNotNull);
     expect(cubit.validateEntry(s1: 120, d1: 80, hr1: 80, s2: null, d2: null, hr2: null, skipSecond: true), isNull);
   });
+
+  test('Recordatorio interno cada una hora si no hay registro del día', () async {
+    final CardiovascularCubit cubit = CardiovascularCubit(_FakeRepo(), rules);
+    final DateTime base = DateTime(2026, 5, 28, 8);
+
+    expect(cubit.shouldShowHourlyEntryReminder(now: base), isTrue);
+    await cubit.markEntryReminderShown(now: base);
+    expect(cubit.shouldShowHourlyEntryReminder(now: base.add(const Duration(minutes: 59))), isFalse);
+    expect(cubit.shouldShowHourlyEntryReminder(now: base.add(const Duration(hours: 1))), isTrue);
+
+    await cubit.submit(
+      s1: 120,
+      d1: 80,
+      hr1: 70,
+      s2: null,
+      d2: null,
+      hr2: null,
+      skipSecond: true,
+      source: 'upper_arm_cuff',
+      notes: '',
+    );
+    expect(cubit.shouldShowHourlyEntryReminder(now: DateTime.now()), isFalse);
+  });
 }
