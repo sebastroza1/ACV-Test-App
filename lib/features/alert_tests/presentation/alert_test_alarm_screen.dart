@@ -48,7 +48,11 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   void _finish() {
     _controller.finish();
     setState(() => _canPop = true);
-    Navigator.of(context).pop();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+    });
   }
 
   @override
