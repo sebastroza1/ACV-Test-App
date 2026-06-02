@@ -5,9 +5,13 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'core/di/injection_container.dart';
 import 'core/i18n/app_localizations.dart';
 import 'core/locale/locale_cubit.dart';
+import 'core/navigation/app_navigator.dart';
 import 'core/presentation/home_screen.dart';
 import 'core/presentation/launch_gate_page.dart';
 import 'features/arm_test/presentation/bloc/arm_test_bloc.dart';
+import 'features/cardiovascular/presentation/cubit/cardiovascular_cubit.dart';
+import 'features/cardiovascular/domain/entities/cardio_models.dart';
+import 'features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
 import 'features/arm_test/presentation/models/arm_route_payload.dart';
 import 'features/arm_test/presentation/pages/arm_test_page.dart';
 import 'features/face_test/presentation/bloc/face_test_bloc.dart';
@@ -29,6 +33,7 @@ class AcvTestApp extends StatelessWidget {
       child: BlocBuilder<LocaleCubit, Locale>(
         builder: (BuildContext context, Locale locale) {
           return MaterialApp(
+            navigatorKey: appNavigatorKey,
             locale: locale,
             onGenerateTitle: (BuildContext context) => AppLocalizations.of(context).t('app_title'),
             debugShowCheckedModeBanner: false,
@@ -88,6 +93,31 @@ class AcvTestApp extends StatelessWidget {
             create: (_) => getIt<ArmTestBloc>(),
             child: ArmTestPage(payload: payload),
           ),
+        );
+
+      case CardiovascularHomePage.routeName:
+        return MaterialPageRoute<void>(
+          builder: (_) => BlocProvider<CardiovascularCubit>(
+            create: (_) => getIt<CardiovascularCubit>(),
+            child: const BloodPressureEntryPage(),
+          ),
+        );
+      case BloodPressureEntryPage.routeName:
+        return MaterialPageRoute<void>(
+          builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>(), child: const BloodPressureEntryPage()),
+        );
+      case CardiovascularHistoryPage.routeName:
+        return MaterialPageRoute<void>(
+          builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>(), child: const CardiovascularHistoryPage()),
+        );
+      case CardiovascularSettingsPage.routeName:
+        return MaterialPageRoute<void>(
+          builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>(), child: const CardiovascularSettingsPage()),
+        );
+      case CardiovascularResultPage.routeName:
+        final CardioMeasurement measurement = settings.arguments! as CardioMeasurement;
+        return MaterialPageRoute<void>(
+          builder: (_) => CardiovascularResultPage(measurement: measurement),
         );
       case ResultPage.routeName:
         final ResultRoutePayload payload = settings.arguments! as ResultRoutePayload;
