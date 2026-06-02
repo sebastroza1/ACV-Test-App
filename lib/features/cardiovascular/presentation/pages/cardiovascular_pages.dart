@@ -41,6 +41,35 @@ String alertLabel(AlertLevel a) => switch (a) {
   AlertLevel.critical => 'crítico',
 };
 
+String sourceLabel(String source) => switch (source) {
+  'upper_arm_cuff' => 'Tensiómetro de brazo',
+  'wrist_cuff' => 'Tensiómetro de muñeca',
+  'other' => 'Otro / manual',
+  _ => 'No especificado',
+};
+
+String qualityFlagLabel(String qualityFlag) => switch (qualityFlag) {
+  'two_readings' => 'Dos mediciones',
+  'single_reading' => 'Medición única',
+  'missing_bp' => 'Presión no registrada',
+  _ => 'Calidad no especificada',
+};
+
+String measurementDateLabel(DateTime createdAt) {
+  String twoDigits(int value) => value.toString().padLeft(2, '0');
+  return '${twoDigits(createdAt.day)}/${twoDigits(createdAt.month)}/${createdAt.year} · '
+      '${twoDigits(createdAt.hour)}:${twoDigits(createdAt.minute)}';
+}
+
+Color alertColor(AlertLevel alertLevel) => switch (alertLevel) {
+  AlertLevel.neutral => Colors.grey,
+  AlertLevel.green => Colors.green,
+  AlertLevel.yellow => Colors.amber,
+  AlertLevel.amber => Colors.orange,
+  AlertLevel.red => Colors.red,
+  AlertLevel.critical => Colors.redAccent,
+};
+
 String resultMessage(CardioMeasurement m) {
   if (m.cardiovascularStatus == CardiovascularStatus.notRecorded) {
     return 'No hay datos suficientes para clasificar el registro. Puedes guardar el registro o ingresar presión arterial y frecuencia cardiaca.';
@@ -383,21 +412,66 @@ class CardiovascularHistoryPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<CardioMeasurement> history = context.watch<CardiovascularCubit>().state.history;
     return Scaffold(
-      appBar: AppBar(title: const Text('Historial')),
-      body: ListView(
-        children: history
-            .map(
-              (CardioMeasurement m) => ListTile(
-                title: Text(
-                  '${m.averageSystolic?.toString() ?? 'sin registro'}/${m.averageDiastolic?.toString() ?? 'sin registro'} · ${m.averageHeartRate?.toString() ?? 'sin registro'}',
-                ),
-                subtitle: Text(
-                  '${statusLabel(m.cardiovascularStatus)} · ${alertLabel(m.alertLevel)} · ${m.source} · ${m.qualityFlag}',
+      appBar: AppBar(title: const Text('Historial cardiovascular')),
+      body: history.isEmpty
+          ? const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Todavía no hay mediciones registradas.',
+                  textAlign: TextAlign.center,
                 ),
               ),
             )
-            .toList(),
-      ),
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: history.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 12),
+              itemBuilder: (BuildContext context, int index) {
+                final CardioMeasurement measurement = history[index];
+                final String bloodPressure = measurement.averageSystolic == null ||
+                        measurement.averageDiastolic == null
+                    ? 'No registrada'
+                    : '${measurement.averageSystolic}/${measurement.averageDiastolic} mmHg';
+                final String heartRate = measurement.averageHeartRate == null
+                    ? 'No registrada'
+                    : '${measurement.averageHeartRate} lpm';
+                return Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.circle,
+                              size: 14,
+                              color: alertColor(measurement.alertLevel),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                measurementDateLabel(measurement.createdAt),
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text('Presión arterial: $bloodPressure'),
+                        Text('Frecuencia cardiaca: $heartRate'),
+                        const SizedBox(height: 8),
+                        Text('Estado: ${statusLabel(measurement.cardiovascularStatus)}'),
+                        Text('Semáforo: ${alertLabel(measurement.alertLevel)}'),
+                        Text('Fuente: ${sourceLabel(measurement.source)}'),
+                        Text('Calidad del registro: ${qualityFlagLabel(measurement.qualityFlag)}'),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }
