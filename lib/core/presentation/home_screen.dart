@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../features/alert_tests/presentation/alert_test_form.dart';
 import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
@@ -38,6 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
   }
+
   Future<void> _showLanguageSelector(BuildContext context) async {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final LocaleCubit localeCubit = context.read<LocaleCubit>();
@@ -103,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: Padding(
+      body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,10 +116,17 @@ class _HomeScreenState extends State<HomeScreen> {
               contentPadding: EdgeInsets.zero,
               value: _consented,
               title: Text(l10n.t('home_consent')),
-              onChanged: (bool? value) => setState(() => _consented = value ?? false),
+              onChanged: (bool? value) =>
+                  setState(() => _consented = value ?? false),
             ),
-            TextButton(onPressed: ()=> Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName), child: const Text('Monitoreo cardiovascular')),
-            const Spacer(),
+            TextButton(
+              onPressed: () => Navigator.of(context)
+                  .pushNamed(BloodPressureEntryPage.routeName),
+              child: const Text('Monitoreo cardiovascular'),
+            ),
+            const SizedBox(height: 16),
+            const AlertTestForm(),
+            const SizedBox(height: 24),
             FilledButton(
               onPressed: _consented
                   ? () async {
