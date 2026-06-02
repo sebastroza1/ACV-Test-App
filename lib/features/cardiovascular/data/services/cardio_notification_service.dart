@@ -102,6 +102,7 @@ class CardioNotificationService {
         iOS: DarwinNotificationDetails(),
       ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation: UILocalNotificationDateInterpretation.absoluteTime,
       payload: BloodPressureEntryPage.routeName,
     );
     log('cardio_notification_scheduled');
