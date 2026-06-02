@@ -24,6 +24,9 @@ class AlertTestController extends ChangeNotifier {
   bool _isDisposed = false;
 
   Future<void> start() async {
+    if (_isFinished || _isDisposed) {
+      return;
+    }
     if (!sendSms) {
       _setStatus(AlertTestStatus.preview);
       return;
@@ -34,7 +37,7 @@ class AlertTestController extends ChangeNotifier {
     final AlertTestLocationResult locationResult =
         await _locationService.getCurrentLocation();
     location = locationResult.location;
-    if (_isFinished) {
+    if (_isFinished || _isDisposed) {
       return;
     }
     if (locationResult.permissionDenied) {

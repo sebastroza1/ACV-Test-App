@@ -19,6 +19,7 @@ class AlertTestAlarmScreen extends StatefulWidget {
 
 class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   late final AlertTestController _controller;
+  bool _canPop = false;
 
   @override
   void initState() {
@@ -46,6 +47,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
 
   void _finish() {
     _controller.finish();
+    setState(() => _canPop = true);
     Navigator.of(context).pop();
   }
 
@@ -53,7 +55,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   Widget build(BuildContext context) {
     final AlertTestInput input = widget.input;
     return PopScope(
-      canPop: false,
+      canPop: _canPop,
       child: Scaffold(
         backgroundColor: const Color(0xFF7F1D1D),
         body: SafeArea(
