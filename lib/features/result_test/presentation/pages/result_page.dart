@@ -2,9 +2,11 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
+import '../../../alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
@@ -39,7 +41,20 @@ class ResultPage extends StatelessWidget {
       appBar: AppBar(title: Text(l10n.t('result_title'))),
       body: Padding(
         padding: const EdgeInsets.all(24),
-        child: BlocBuilder<ResultTestBloc, ResultTestState>(
+        child: BlocConsumer<ResultTestBloc, ResultTestState>(
+          listener: (BuildContext context, ResultTestState state) async {
+            if (state.status != ResultTestStatus.success ||
+                state.assessment?.category != 'result_high') {
+              return;
+            }
+            await AutomaticAlertLauncher.show(context, reason: 'resultado FAST alto');
+            if (context.mounted) {
+              Navigator.of(context).pushNamedAndRemoveUntil(
+                HomeScreen.routeName,
+                (Route<dynamic> route) => false,
+              );
+            }
+          },
           builder: (BuildContext context, ResultTestState state) {
             final bool invalidated = getIt<FastTestSessionManager>().isInvalidated;
             if (invalidated) return Center(child: Text(l10n.t('result_session_restarted')));
@@ -67,6 +82,15 @@ class ResultPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                   Text(l10n.t(state.assessment!.recommendationKey)),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
+                      HomeScreen.routeName,
+                      (Route<dynamic> route) => false,
+                    ),
+                    icon: const Icon(Icons.home_outlined),
+                    label: const Text('Volver al inicio'),
+                  ),
                 ],
               ),
             );
@@ -102,7 +126,6 @@ class _ArmResultSection extends StatelessWidget {
       ),
     );
   }
-
 }
 
 class _MetricRow extends StatelessWidget {

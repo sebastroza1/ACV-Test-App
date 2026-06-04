@@ -65,10 +65,9 @@ class AlertTestController extends ChangeNotifier {
   }
 
   String buildSmsMessage() {
-    return 'Hola ${input.emergencyContactName}, este es un mensaje de prueba de ACV Test.\n\n'
-        'El usuario ${input.userFullName} te ha registrado como contacto de emergencia.\n\n'
-        'Ubicación actual aproximada:\n${location.smsValue}\n\n'
-        'Este mensaje fue enviado desde la app ACV Test para probar el sistema de alertas.';
+    return 'Alerta de posible emergencia ACV. Usuario: ${input.userFullName}. '
+        'Motivo: ${input.reason}. Ubicación: ${location.smsValue}. '
+        'Contacto de emergencia registrado: ${input.emergencyContactName}.';
   }
 
   void finish() {

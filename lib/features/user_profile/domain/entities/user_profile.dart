@@ -86,6 +86,19 @@ class UserProfile extends Equatable {
 
   String get fullName => '$firstName $lastName'.trim();
 
+  static bool isValidPhone(String? value) {
+    final String digits = (value ?? '').replaceAll(RegExp(r'\D'), '');
+    return digits.length >= 7;
+  }
+
+  bool get isComplete =>
+      firstName.trim().isNotEmpty &&
+      lastName.trim().isNotEmpty &&
+      emergencyContacts.any(
+        (EmergencyContact contact) =>
+            contact.name.trim().isNotEmpty && isValidPhone(contact.phoneNumber),
+      );
+
   bool get hasRelevantRiskFactors =>
       hasHypertension ||
       hasDiabetes ||

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../../../core/presentation/home_screen.dart';
+import '../../../../features/alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../cubit/cardiovascular_cubit.dart';
@@ -120,8 +122,16 @@ class CardiovascularHomePage extends StatelessWidget {
   );
 }
 
+class BloodPressureEntryPageArgs {
+  const BloodPressureEntryPageArgs({this.isDailyRequired = false});
+
+  final bool isDailyRequired;
+}
+
 class BloodPressureEntryPage extends StatefulWidget {
-  const BloodPressureEntryPage({super.key});
+  const BloodPressureEntryPage({this.args = const BloodPressureEntryPageArgs(), super.key});
+
+  final BloodPressureEntryPageArgs args;
   static const String routeName = '/cardio/entry';
 
   @override
@@ -197,10 +207,15 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
   @override
   Widget build(BuildContext context) {
     final CardiovascularCubit cubit = context.read<CardiovascularCubit>();
-    return Scaffold(
-      appBar: AppBar(title: const Text('Registro manual')),
-      body: SingleChildScrollView(
-        child: Padding(
+    return PopScope(
+      canPop: !widget.args.isDailyRequired,
+      child: Scaffold(
+        appBar: AppBar(
+          automaticallyImplyLeading: !widget.args.isDailyRequired,
+          title: Text(widget.args.isDailyRequired ? 'Presión arterial diaria' : 'Registro manual'),
+        ),
+        body: SingleChildScrollView(
+          child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
             children: <Widget>[
@@ -306,6 +321,12 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                     );
                     return;
                   }
+                  if (widget.args.isDailyRequired && (s1 == null || d1 == null)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('La presión sistólica y diastólica son obligatorias.')),
+                    );
+                    return;
+                  }
 
                   final String? error = cubit.validateEntry(
                     s1: s1,
@@ -333,13 +354,30 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                     notes: c[6].text,
                   );
 
-                  if (context.mounted) {
-                    Navigator.pushNamed(
-                      context,
-                      CardiovascularResultPage.routeName,
-                      arguments: measurement,
-                    );
+                  if (!context.mounted) return;
+                  if (widget.args.isDailyRequired) {
+                    final bool anomalous =
+                        measurement.cardiovascularStatus == CardiovascularStatus.suspicion ||
+                        measurement.cardiovascularStatus == CardiovascularStatus.highRisk;
+                    if (anomalous) {
+                      await AutomaticAlertLauncher.show(
+                        context,
+                        reason: 'presión arterial anómala',
+                      );
+                    }
+                    if (context.mounted) {
+                      Navigator.of(context).pushNamedAndRemoveUntil(
+                        HomeScreen.routeName,
+                        (Route<dynamic> route) => false,
+                      );
+                    }
+                    return;
                   }
+                  Navigator.pushNamed(
+                    context,
+                    CardiovascularResultPage.routeName,
+                    arguments: measurement,
+                  );
                 },
                 child: const Text('Guardar'),
               ),
@@ -347,6 +385,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
           ),
         ),
       ),
+    ),
     );
   }
 }

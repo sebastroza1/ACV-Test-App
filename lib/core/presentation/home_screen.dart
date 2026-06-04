@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../features/alert_tests/presentation/alert_test_form.dart';
 import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
-import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
+import '../../features/user_profile/domain/entities/user_profile.dart';
+import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
 import '../di/injection_container.dart';
 import '../i18n/app_localizations.dart';
 import '../locale/locale_cubit.dart';
@@ -31,8 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _ensureProfileExists() async {
-    final bool hasProfile = await getIt<UserProfileCubit>().hasProfile();
-    if (!hasProfile && mounted) {
+    final UserProfile? profile = await getIt<UserProfileRepository>().getProfile();
+    if ((profile == null || !profile.isComplete) && mounted) {
       Navigator.of(context).pushReplacementNamed(
         ProfileFormPage.routeName,
         arguments: const ProfileFormPageArgs(isMandatory: true),
@@ -119,13 +119,37 @@ class _HomeScreenState extends State<HomeScreen> {
               onChanged: (bool? value) =>
                   setState(() => _consented = value ?? false),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(context)
-                  .pushNamed(BloodPressureEntryPage.routeName),
-              child: const Text('Monitoreo cardiovascular'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.account_circle_outlined),
+              title: const Text('Editar perfil de usuario'),
+              onTap: () => Navigator.of(context).pushNamed(
+                ProfileFormPage.routeName,
+                arguments: const ProfileFormPageArgs(isMandatory: false),
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history),
+              title: const Text('Ver historial de presión'),
+              onTap: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.monitor_heart_outlined),
+              title: const Text('Registrar presión arterial'),
+              onTap: () => Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName),
             ),
             const SizedBox(height: 16),
-            const AlertTestForm(),
+            const Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: <Widget>[
+                Chip(avatar: Icon(Icons.face_outlined), label: Text('Face')),
+                Chip(avatar: Icon(Icons.front_hand_outlined), label: Text('Arm')),
+                Chip(avatar: Icon(Icons.record_voice_over_outlined), label: Text('Speech')),
+              ],
+            ),
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _consented

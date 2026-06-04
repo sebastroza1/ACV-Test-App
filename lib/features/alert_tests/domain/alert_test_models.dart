@@ -7,6 +7,7 @@ class AlertTestInput {
     required this.emergencyContactPhone,
     required this.relationship,
     required this.hasSmsConsent,
+    this.reason = 'emergencia detectada',
   });
 
   final String userFirstName;
@@ -16,6 +17,7 @@ class AlertTestInput {
   final String emergencyContactPhone;
   final String relationship;
   final bool hasSmsConsent;
+  final String reason;
 
   String get userFullName => '$userFirstName $userLastName'.trim();
 }
