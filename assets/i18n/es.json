@@ -257,5 +257,12 @@
   "result_arm_score_help": "Un puntaje bajo reduce la sospecha en esta prueba, pero no confirma ni descarta un ACV.",
   "result_arm_recommendation": "Este resultado no constituye un diagnóstico médico. Si los síntomas son repentinos o se acompañan de caída facial o dificultad para hablar, busca atención médica inmediata.",
   "result_arm_suspicion_percentage": "Porcentaje de sospecha",
-  "result_session_restarted": "La sesión fue reiniciada. Vuelve a iniciar el test."
+  "result_session_restarted": "La sesión fue reiniciada. Vuelve a iniciar el test.",
+  "profile_section_emergency_contact": "Contacto de emergencia",
+  "profile_emergency_contact_help": "Agrega al menos un contacto de emergencia para las pruebas de alertas.",
+  "profile_emergency_contact_name": "Nombre del contacto de emergencia",
+  "profile_emergency_contact_phone": "Teléfono del contacto de emergencia",
+  "profile_emergency_contact_relationship_optional": "Relación con el usuario (opcional)",
+  "profile_error_required_emergency_contact_name": "Ingresa el nombre del contacto de emergencia.",
+  "profile_error_required_emergency_contact_phone": "Ingresa el teléfono del contacto de emergencia."
 }
