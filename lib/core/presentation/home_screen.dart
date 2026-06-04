@@ -121,34 +121,13 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.account_circle_outlined),
-              title: const Text('Editar perfil de usuario'),
-              onTap: () => Navigator.of(context).pushNamed(
-                ProfileFormPage.routeName,
-                arguments: const ProfileFormPageArgs(isMandatory: false),
-              ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.history),
               title: const Text('Ver historial de presión'),
               onTap: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName),
             ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.monitor_heart_outlined),
-              title: const Text('Registrar presión arterial'),
-              onTap: () => Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName),
-            ),
-            const SizedBox(height: 16),
-            const Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: <Widget>[
-                Chip(avatar: Icon(Icons.face_outlined), label: Text('Face')),
-                Chip(avatar: Icon(Icons.front_hand_outlined), label: Text('Arm')),
-                Chip(avatar: Icon(Icons.record_voice_over_outlined), label: Text('Speech')),
-              ],
+            TextButton(
+              onPressed: () => Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName),
+              child: const Text('Monitoreo cardiovascular'),
             ),
             const SizedBox(height: 24),
             FilledButton(

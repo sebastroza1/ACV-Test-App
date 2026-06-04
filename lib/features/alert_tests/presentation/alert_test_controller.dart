@@ -7,14 +7,12 @@ import '../services/local_sms_sender_service.dart';
 class AlertTestController extends ChangeNotifier {
   AlertTestController({
     required this.input,
-    required this.sendSms,
     AlertTestLocationService? locationService,
     LocalSmsSenderService? smsSenderService,
   })  : _locationService = locationService ?? AlertTestLocationService(),
         _smsSenderService = smsSenderService ?? LocalSmsSenderService();
 
   final AlertTestInput input;
-  final bool sendSms;
   final AlertTestLocationService _locationService;
   final LocalSmsSenderService _smsSenderService;
 
@@ -27,11 +25,6 @@ class AlertTestController extends ChangeNotifier {
     if (_isFinished || _isDisposed) {
       return;
     }
-    if (!sendSms) {
-      _setStatus(AlertTestStatus.preview);
-      return;
-    }
-
     _setStatus(AlertTestStatus.requestingPermissions);
     _setStatus(AlertTestStatus.gettingLocation);
     final AlertTestLocationResult locationResult =

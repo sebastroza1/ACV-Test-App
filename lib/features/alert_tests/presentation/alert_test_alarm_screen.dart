@@ -6,12 +6,10 @@ import 'alert_test_controller.dart';
 class AlertTestAlarmScreen extends StatefulWidget {
   const AlertTestAlarmScreen({
     required this.input,
-    required this.sendSms,
     super.key,
   });
 
   final AlertTestInput input;
-  final bool sendSms;
 
   @override
   State<AlertTestAlarmScreen> createState() => _AlertTestAlarmScreenState();
@@ -26,7 +24,6 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
     super.initState();
     _controller = AlertTestController(
       input: widget.input,
-      sendSms: widget.sendSms,
     )..addListener(_refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) => _controller.start());
   }

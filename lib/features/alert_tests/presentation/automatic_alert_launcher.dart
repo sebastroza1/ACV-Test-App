@@ -14,7 +14,10 @@ class AutomaticAlertLauncher {
     if (!context.mounted || profile == null) return;
 
     final List<EmergencyContact> validContacts = profile.emergencyContacts
-        .where((EmergencyContact item) => UserProfile.isValidPhone(item.phoneNumber))
+        .where(
+          (EmergencyContact item) =>
+              item.name.trim().isNotEmpty && UserProfile.isValidPhone(item.phoneNumber),
+        )
         .toList();
     final EmergencyContact? contact = validContacts.isEmpty ? null : validContacts.first;
     if (contact == null) return;
@@ -30,10 +33,8 @@ class AutomaticAlertLauncher {
             emergencyContactName: contact.name,
             emergencyContactPhone: contact.phoneNumber,
             relationship: contact.relationship ?? '',
-            hasSmsConsent: true,
             reason: reason,
           ),
-          sendSms: true,
         ),
       ),
     );

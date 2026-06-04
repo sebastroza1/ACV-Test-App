@@ -30,6 +30,12 @@ void main() {
     );
     expect(
       profileWith(const <EmergencyContact>[
+        EmergencyContact(name: '', phoneNumber: '+1 (555) 123-4567'),
+      ]).isComplete,
+      isFalse,
+    );
+    expect(
+      profileWith(const <EmergencyContact>[
         EmergencyContact(name: 'Luis', phoneNumber: '+1 (555) 123-4567'),
       ]).isComplete,
       isTrue,
