@@ -202,7 +202,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                           children: <Widget>[
                             Row(
                               children: <Widget>[
-                                Expanded(child: Text('Contacto de emergencia ${index + 1}')),
+                                Expanded(child: Text(l10n.t('profile_emergency_contact_number').replaceAll('{index}', '${index + 1}'))),
                                 if (_emergencyContacts.length > 1)
                                   IconButton(
                                     tooltip: 'Eliminar contacto',
@@ -242,7 +242,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     child: TextButton.icon(
                       onPressed: _addEmergencyContact,
                       icon: const Icon(Icons.person_add_alt_1),
-                      label: const Text('Agregar otro contacto'),
+                      label: Text(l10n.t('profile_add_emergency_contact')),
                     ),
                   ),
                   const SizedBox(height: 24),

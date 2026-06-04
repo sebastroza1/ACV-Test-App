@@ -128,7 +128,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.account_circle_outlined),
-              title: const Text('Editar Perfil de usuario'),
+              title: Text(l10n.t('home_edit_profile')),
               onTap: () => Navigator.of(context).pushNamed(
                 ProfileFormPage.routeName,
                 arguments: const ProfileFormPageArgs(isMandatory: false),
@@ -137,27 +137,27 @@ class _HomeScreenState extends State<HomeScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.history),
-              title: const Text('Ver historial de presión'),
+              title: Text(l10n.t('home_view_pressure_history')),
               onTap: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName),
             ),
             const SizedBox(height: 16),
-            Text('Módulos FAST', style: Theme.of(context).textTheme.titleMedium),
+            Text(l10n.t('home_fast_modules'), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
             _FastModuleTile(
               icon: Icons.face_outlined,
-              title: 'Módulo Face',
+              title: l10n.t('home_face_module'),
               enabled: _consented,
               onTap: _startFastFlow,
             ),
             _FastModuleTile(
               icon: Icons.front_hand_outlined,
-              title: 'Módulo Arm',
+              title: l10n.t('home_arm_module'),
               enabled: _consented,
               onTap: _startFastFlow,
             ),
             _FastModuleTile(
               icon: Icons.record_voice_over_outlined,
-              title: 'Módulo Speech',
+              title: l10n.t('home_speech_module'),
               enabled: _consented,
               onTap: _startFastFlow,
             ),
@@ -192,7 +192,7 @@ class _FastModuleTile extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
       title: Text(title),
-      subtitle: const Text('Se ejecuta como parte del test FAST completo.'),
+      subtitle: Text(AppLocalizations.of(context).t('home_module_part_of_fast')),
       onTap: enabled ? onTap : null,
     );
   }

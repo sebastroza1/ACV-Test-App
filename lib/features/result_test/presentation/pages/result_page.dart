@@ -89,7 +89,7 @@ class ResultPage extends StatelessWidget {
                       (Route<dynamic> route) => false,
                     ),
                     icon: const Icon(Icons.home_outlined),
-                    label: const Text('Volver al inicio'),
+                    label: Text(l10n.t('result_back_home')),
                   ),
                 ],
               ),

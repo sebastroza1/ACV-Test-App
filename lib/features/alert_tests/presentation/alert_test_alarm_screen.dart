@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/i18n/app_localizations.dart';
+
 import '../domain/alert_test_models.dart';
 import 'alert_test_controller.dart';
 
@@ -55,6 +57,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   @override
   Widget build(BuildContext context) {
     final AlertTestInput input = widget.input;
+    final AppLocalizations l10n = AppLocalizations.of(context);
     return PopScope(
       canPop: _canPop,
       child: Scaffold(
@@ -71,8 +74,8 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                   color: Colors.white,
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'ALERTA DE EMERGENCIA',
+                Text(
+                  l10n.t('alert_emergency_title'),
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 26,
@@ -80,8 +83,8 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'Se detectó una posible emergencia y se notificó al contacto registrado.',
+                Text(
+                  l10n.t('alert_emergency_message'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70),
                 ),
@@ -94,33 +97,33 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
-                            _Detail(label: 'Usuario', value: input.userFullName),
-                            _Detail(label: 'Motivo', value: input.reason),
+                            _Detail(label: l10n.t('alert_user'), value: input.userFullName),
+                            _Detail(label: l10n.t('alert_reason'), value: input.reason),
                             if (input.userPhone.isNotEmpty)
                               _Detail(
-                                label: 'Teléfono del usuario',
+                                label: l10n.t('alert_user_phone'),
                                 value: input.userPhone,
                               ),
                             _Detail(
-                              label: 'Contacto',
+                              label: l10n.t('alert_contact'),
                               value: input.emergencyContactName,
                             ),
                             _Detail(
-                              label: 'Teléfono del contacto',
+                              label: l10n.t('alert_contact_phone'),
                               value: input.emergencyContactPhone,
                             ),
                             if (input.relationship.isNotEmpty)
                               _Detail(
-                                label: 'Relación',
+                                label: l10n.t('alert_relationship'),
                                 value: input.relationship,
                               ),
                             _Detail(
-                              label: 'Ubicación',
+                              label: l10n.t('alert_location'),
                               value: _controller.location.description,
                             ),
                             _Detail(
-                              label: 'Estado SMS',
-                              value: _controller.status.label,
+                              label: l10n.t('alert_sms_status'),
+                              value: l10n.t(_statusLocalizationKey(_controller.status)),
                             ),
                           ],
                         ),
@@ -137,7 +140,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                   ),
                   onPressed: _finish,
                   icon: const Icon(Icons.call_end),
-                  label: const Text('Finalizar alerta'),
+                  label: Text(l10n.t('alert_finish')),
                 ),
               ],
             ),
@@ -162,3 +165,17 @@ class _Detail extends StatelessWidget {
     );
   }
 }
+
+
+String _statusLocalizationKey(AlertTestStatus status) => switch (status) {
+  AlertTestStatus.preparing => 'alert_status_preparing',
+  AlertTestStatus.requestingPermissions => 'alert_status_requesting_permissions',
+  AlertTestStatus.gettingLocation => 'alert_status_getting_location',
+  AlertTestStatus.locationPermissionDenied => 'alert_status_location_permission_denied',
+  AlertTestStatus.sendingSms => 'alert_status_sending_sms',
+  AlertTestStatus.smsSent => 'alert_status_sms_sent',
+  AlertTestStatus.smsPermissionDenied => 'alert_status_sms_permission_denied',
+  AlertTestStatus.smsError => 'alert_status_sms_error',
+  AlertTestStatus.iosUnavailable => 'alert_status_ios_unavailable',
+  AlertTestStatus.finished => 'alert_status_finished',
+};
