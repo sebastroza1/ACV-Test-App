@@ -36,6 +36,9 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   final TextEditingController _medicationController = TextEditingController();
   final TextEditingController _allergiesController = TextEditingController();
   final TextEditingController _observationsController = TextEditingController();
+  final TextEditingController _emergencyContactNameController = TextEditingController();
+  final TextEditingController _emergencyContactPhoneController = TextEditingController();
+  final TextEditingController _emergencyContactRelationshipController = TextEditingController();
 
   DateTime? _birthDate;
   BiologicalSex? _sex;
@@ -67,6 +70,9 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     _medicationController.dispose();
     _allergiesController.dispose();
     _observationsController.dispose();
+    _emergencyContactNameController.dispose();
+    _emergencyContactPhoneController.dispose();
+    _emergencyContactRelationshipController.dispose();
     super.dispose();
   }
 
@@ -181,6 +187,31 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                     controller: _phoneController,
                     keyboardType: TextInputType.phone,
                     decoration: InputDecoration(labelText: l10n.t('profile_phone_optional')),
+                  ),
+                  const SizedBox(height: 24),
+                  _sectionTitle(l10n.t('profile_section_emergency_contact')),
+                  Text(l10n.t('profile_emergency_contact_help')),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _emergencyContactNameController,
+                    decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_name')),
+                    validator: (String? value) => value == null || value.trim().isEmpty
+                        ? l10n.t('profile_error_required_emergency_contact_name')
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _emergencyContactPhoneController,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_phone')),
+                    validator: (String? value) => value == null || value.trim().isEmpty
+                        ? l10n.t('profile_error_required_emergency_contact_phone')
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    controller: _emergencyContactRelationshipController,
+                    decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_relationship_optional')),
                   ),
                   const SizedBox(height: 24),
                   _sectionTitle(l10n.t('profile_section_habits')),
@@ -396,6 +427,12 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     _medicationController.text = profile.relevantMedication ?? '';
     _allergiesController.text = profile.relevantAllergies ?? '';
     _observationsController.text = profile.clinicalObservations ?? '';
+    if (profile.emergencyContacts.isNotEmpty) {
+      final EmergencyContact contact = profile.emergencyContacts.first;
+      _emergencyContactNameController.text = contact.name;
+      _emergencyContactPhoneController.text = contact.phoneNumber;
+      _emergencyContactRelationshipController.text = contact.relationship ?? '';
+    }
 
     _birthDate = profile.birthDate;
     _sex = profile.sex;
@@ -434,6 +471,15 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       relevantAllergies: _allergiesController.text.trim().isEmpty ? null : _allergiesController.text.trim(),
       clinicalObservations:
           _observationsController.text.trim().isEmpty ? null : _observationsController.text.trim(),
+      emergencyContacts: <EmergencyContact>[
+        EmergencyContact(
+          name: _emergencyContactNameController.text.trim(),
+          phoneNumber: _emergencyContactPhoneController.text.trim(),
+          relationship: _emergencyContactRelationshipController.text.trim().isEmpty
+              ? null
+              : _emergencyContactRelationshipController.text.trim(),
+        ),
+      ],
     );
   }
 

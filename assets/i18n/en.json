@@ -257,5 +257,12 @@
   "result_arm_score_help": "A low score lowers concern in this test, but it does not confirm or rule out stroke.",
   "result_arm_recommendation": "This result is not a medical diagnosis. If symptoms are sudden or accompanied by facial droop or speech difficulty, seek immediate medical care.",
   "result_arm_suspicion_percentage": "Suspicion percentage",
-  "result_session_restarted": "Session was restarted. Please start the test again."
+  "result_session_restarted": "Session was restarted. Please start the test again.",
+  "profile_section_emergency_contact": "Emergency contact",
+  "profile_emergency_contact_help": "Add at least one emergency contact for alert tests.",
+  "profile_emergency_contact_name": "Emergency contact name",
+  "profile_emergency_contact_phone": "Emergency contact phone number",
+  "profile_emergency_contact_relationship_optional": "Relationship to the user (optional)",
+  "profile_error_required_emergency_contact_name": "Enter the emergency contact name.",
+  "profile_error_required_emergency_contact_phone": "Enter the emergency contact phone number."
 }

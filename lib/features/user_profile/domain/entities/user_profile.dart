@@ -6,6 +6,35 @@ enum PhysicalActivityLevel { low, medium, high }
 
 enum DietQuality { healthy, intermediate, poor }
 
+class EmergencyContact extends Equatable {
+  const EmergencyContact({
+    required this.name,
+    required this.phoneNumber,
+    this.relationship,
+  });
+
+  final String name;
+  final String phoneNumber;
+  final String? relationship;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'name': name,
+        'phoneNumber': phoneNumber,
+        'relationship': relationship,
+      };
+
+  factory EmergencyContact.fromJson(Map<String, dynamic> json) {
+    return EmergencyContact(
+      name: (json['name'] as String? ?? '').trim(),
+      phoneNumber: (json['phoneNumber'] as String? ?? '').trim(),
+      relationship: json['relationship'] as String?,
+    );
+  }
+
+  @override
+  List<Object?> get props => <Object?>[name, phoneNumber, relationship];
+}
+
 class UserProfile extends Equatable {
   const UserProfile({
     required this.firstName,
@@ -28,6 +57,7 @@ class UserProfile extends Equatable {
     this.relevantMedication,
     this.relevantAllergies,
     this.clinicalObservations,
+    this.emergencyContacts = const <EmergencyContact>[],
   });
 
   final String firstName;
@@ -52,6 +82,7 @@ class UserProfile extends Equatable {
   final String? relevantMedication;
   final String? relevantAllergies;
   final String? clinicalObservations;
+  final List<EmergencyContact> emergencyContacts;
 
   String get fullName => '$firstName $lastName'.trim();
 
@@ -97,6 +128,7 @@ class UserProfile extends Equatable {
     bool? hasPreviousStroke,
     bool? hasHeartDisease,
     bool? hasHighCholesterol,
+    List<EmergencyContact>? emergencyContacts,
   }) {
     return UserProfile(
       firstName: firstName ?? this.firstName,
@@ -119,6 +151,7 @@ class UserProfile extends Equatable {
       relevantMedication: relevantMedication ?? this.relevantMedication,
       relevantAllergies: relevantAllergies ?? this.relevantAllergies,
       clinicalObservations: clinicalObservations ?? this.clinicalObservations,
+      emergencyContacts: emergencyContacts ?? this.emergencyContacts,
     );
   }
 
@@ -144,6 +177,7 @@ class UserProfile extends Equatable {
         'relevantMedication': relevantMedication,
         'relevantAllergies': relevantAllergies,
         'clinicalObservations': clinicalObservations,
+        'emergencyContacts': emergencyContacts.map((EmergencyContact contact) => contact.toJson()).toList(),
       };
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
@@ -189,6 +223,11 @@ class UserProfile extends Equatable {
       relevantMedication: json['relevantMedication'] as String?,
       relevantAllergies: json['relevantAllergies'] as String?,
       clinicalObservations: json['clinicalObservations'] as String?,
+      emergencyContacts: (json['emergencyContacts'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<Map<String, dynamic>>()
+          .map(EmergencyContact.fromJson)
+          .where((EmergencyContact contact) => contact.name.isNotEmpty && contact.phoneNumber.isNotEmpty)
+          .toList(),
     );
   }
 
@@ -214,5 +253,6 @@ class UserProfile extends Equatable {
         relevantMedication,
         relevantAllergies,
         clinicalObservations,
+        emergencyContacts,
       ];
 }
