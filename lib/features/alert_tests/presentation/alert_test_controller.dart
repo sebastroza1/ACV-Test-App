@@ -7,14 +7,12 @@ import '../services/local_sms_sender_service.dart';
 class AlertTestController extends ChangeNotifier {
   AlertTestController({
     required this.input,
-    required this.sendSms,
     AlertTestLocationService? locationService,
     LocalSmsSenderService? smsSenderService,
   })  : _locationService = locationService ?? AlertTestLocationService(),
         _smsSenderService = smsSenderService ?? LocalSmsSenderService();
 
   final AlertTestInput input;
-  final bool sendSms;
   final AlertTestLocationService _locationService;
   final LocalSmsSenderService _smsSenderService;
 
@@ -27,11 +25,6 @@ class AlertTestController extends ChangeNotifier {
     if (_isFinished || _isDisposed) {
       return;
     }
-    if (!sendSms) {
-      _setStatus(AlertTestStatus.preview);
-      return;
-    }
-
     _setStatus(AlertTestStatus.requestingPermissions);
     _setStatus(AlertTestStatus.gettingLocation);
     final AlertTestLocationResult locationResult =
@@ -65,10 +58,9 @@ class AlertTestController extends ChangeNotifier {
   }
 
   String buildSmsMessage() {
-    return 'Hola ${input.emergencyContactName}, este es un mensaje de prueba de ACV Test.\n\n'
-        'El usuario ${input.userFullName} te ha registrado como contacto de emergencia.\n\n'
-        'Ubicación actual aproximada:\n${location.smsValue}\n\n'
-        'Este mensaje fue enviado desde la app ACV Test para probar el sistema de alertas.';
+    return 'Alerta de posible emergencia ACV. Usuario: ${input.userFullName}. '
+        'Motivo: ${input.reason}. Ubicación: ${location.smsValue}. '
+        'Contacto de emergencia registrado: ${input.emergencyContactName}.';
   }
 
   void finish() {

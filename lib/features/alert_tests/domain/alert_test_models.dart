@@ -6,7 +6,7 @@ class AlertTestInput {
     required this.emergencyContactName,
     required this.emergencyContactPhone,
     required this.relationship,
-    required this.hasSmsConsent,
+    this.reason = 'emergencia detectada',
   });
 
   final String userFirstName;
@@ -15,7 +15,7 @@ class AlertTestInput {
   final String emergencyContactName;
   final String emergencyContactPhone;
   final String relationship;
-  final bool hasSmsConsent;
+  final String reason;
 
   String get userFullName => '$userFirstName $userLastName'.trim();
 }
@@ -58,7 +58,6 @@ enum AlertTestStatus {
   smsPermissionDenied('Permiso SMS denegado.'),
   smsError('Error al enviar SMS.'),
   iosUnavailable('El envío automático de SMS no está disponible en iOS.'),
-  preview('Alarma de prueba lista. No se enviará ningún SMS.'),
   finished('Alerta finalizada por el usuario.');
 
   const AlertTestStatus(this.label);

@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../features/alert_tests/presentation/alert_test_form.dart';
-import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
+import '../../features/face_test/presentation/pages/face_test_page.dart';
+import '../../features/user_profile/domain/entities/user_profile.dart';
+import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
-import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import '../di/injection_container.dart';
 import '../i18n/app_localizations.dart';
 import '../locale/locale_cubit.dart';
@@ -31,13 +31,19 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _ensureProfileExists() async {
-    final bool hasProfile = await getIt<UserProfileCubit>().hasProfile();
-    if (!hasProfile && mounted) {
+    final UserProfile? profile = await getIt<UserProfileRepository>().getProfile();
+    if ((profile == null || !profile.isComplete) && mounted) {
       Navigator.of(context).pushReplacementNamed(
         ProfileFormPage.routeName,
         arguments: const ProfileFormPageArgs(isMandatory: true),
       );
     }
+  }
+
+  Future<void> _startFastFlow() async {
+    await _permissionService.requestFastPermissions();
+    if (!mounted) return;
+    Navigator.of(context).pushNamed(FaceTestPage.routeName);
   }
 
   Future<void> _showLanguageSelector(BuildContext context) async {
@@ -119,29 +125,75 @@ class _HomeScreenState extends State<HomeScreen> {
               onChanged: (bool? value) =>
                   setState(() => _consented = value ?? false),
             ),
-            TextButton(
-              onPressed: () => Navigator.of(context)
-                  .pushNamed(BloodPressureEntryPage.routeName),
-              child: const Text('Monitoreo cardiovascular'),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.account_circle_outlined),
+              title: const Text('Editar Perfil de usuario'),
+              onTap: () => Navigator.of(context).pushNamed(
+                ProfileFormPage.routeName,
+                arguments: const ProfileFormPageArgs(isMandatory: false),
+              ),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.history),
+              title: const Text('Ver historial de presión'),
+              onTap: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName),
             ),
             const SizedBox(height: 16),
-            const AlertTestForm(),
-            const SizedBox(height: 24),
+            Text('Módulos FAST', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            _FastModuleTile(
+              icon: Icons.face_outlined,
+              title: 'Módulo Face',
+              enabled: _consented,
+              onTap: _startFastFlow,
+            ),
+            _FastModuleTile(
+              icon: Icons.front_hand_outlined,
+              title: 'Módulo Arm',
+              enabled: _consented,
+              onTap: _startFastFlow,
+            ),
+            _FastModuleTile(
+              icon: Icons.record_voice_over_outlined,
+              title: 'Módulo Speech',
+              enabled: _consented,
+              onTap: _startFastFlow,
+            ),
+            const SizedBox(height: 16),
             FilledButton(
-              onPressed: _consented
-                  ? () async {
-                      await _permissionService.requestFastPermissions();
-                      if (!context.mounted) {
-                        return;
-                      }
-                      Navigator.of(context).pushNamed(FaceTestPage.routeName);
-                    }
-                  : null,
+              onPressed: _consented ? _startFastFlow : null,
               child: Text(l10n.t('home_start')),
             ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _FastModuleTile extends StatelessWidget {
+  const _FastModuleTile({
+    required this.icon,
+    required this.title,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: const Text('Se ejecuta como parte del test FAST completo.'),
+      onTap: enabled ? onTap : null,
     );
   }
 }

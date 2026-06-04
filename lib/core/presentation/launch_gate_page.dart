@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../features/cardiovascular/domain/repositories/cardio_repository.dart';
+import '../../features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
+import '../../features/user_profile/domain/entities/user_profile.dart';
+import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
 import '../di/injection_container.dart';
 import 'home_screen.dart';
-import '../../features/user_profile/presentation/cubit/user_profile_cubit.dart';
 
 class LaunchGatePage extends StatefulWidget {
   const LaunchGatePage({super.key});
@@ -22,20 +25,27 @@ class _LaunchGatePageState extends State<LaunchGatePage> {
   }
 
   Future<void> _resolveNavigation() async {
-    final UserProfileCubit cubit = getIt<UserProfileCubit>();
-    final bool hasProfile = await cubit.hasProfile();
-    if (!mounted) {
+    final UserProfile? profile = await getIt<UserProfileRepository>().getProfile();
+    if (!mounted) return;
+
+    if (profile == null || !profile.isComplete) {
+      Navigator.of(context).pushReplacementNamed(
+        ProfileFormPage.routeName,
+        arguments: const ProfileFormPageArgs(isMandatory: true),
+      );
       return;
     }
 
-    if (hasProfile) {
-      Navigator.of(context).pushReplacementNamed(HomeScreen.routeName);
-      return;
-    }
-
+    final DateTime now = DateTime.now();
+    final bool hasPressureToday = getIt<CardioRepository>().loadHistory().any(
+      (measurement) =>
+          measurement.createdAt.year == now.year &&
+          measurement.createdAt.month == now.month &&
+          measurement.createdAt.day == now.day,
+    );
     Navigator.of(context).pushReplacementNamed(
-      ProfileFormPage.routeName,
-      arguments: const ProfileFormPageArgs(isMandatory: true),
+      hasPressureToday ? HomeScreen.routeName : BloodPressureEntryPage.routeName,
+      arguments: hasPressureToday ? null : const BloodPressureEntryPageArgs(isDailyRequired: true),
     );
   }
 

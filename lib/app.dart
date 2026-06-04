@@ -103,8 +103,13 @@ class AcvTestApp extends StatelessWidget {
           ),
         );
       case BloodPressureEntryPage.routeName:
+        final BloodPressureEntryPageArgs args =
+            (settings.arguments as BloodPressureEntryPageArgs?) ?? const BloodPressureEntryPageArgs();
         return MaterialPageRoute<void>(
-          builder: (_) => BlocProvider<CardiovascularCubit>(create: (_) => getIt<CardiovascularCubit>(), child: const BloodPressureEntryPage()),
+          builder: (_) => BlocProvider<CardiovascularCubit>(
+            create: (_) => getIt<CardiovascularCubit>(),
+            child: BloodPressureEntryPage(args: args),
+          ),
         );
       case CardiovascularHistoryPage.routeName:
         return MaterialPageRoute<void>(

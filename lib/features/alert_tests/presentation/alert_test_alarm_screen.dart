@@ -6,12 +6,10 @@ import 'alert_test_controller.dart';
 class AlertTestAlarmScreen extends StatefulWidget {
   const AlertTestAlarmScreen({
     required this.input,
-    required this.sendSms,
     super.key,
   });
 
   final AlertTestInput input;
-  final bool sendSms;
 
   @override
   State<AlertTestAlarmScreen> createState() => _AlertTestAlarmScreenState();
@@ -26,7 +24,6 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
     super.initState();
     _controller = AlertTestController(
       input: widget.input,
-      sendSms: widget.sendSms,
     )..addListener(_refresh);
     WidgetsBinding.instance.addPostFrameCallback((_) => _controller.start());
   }
@@ -75,7 +72,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'ALARMA DE PRUEBA',
+                  'ALERTA DE EMERGENCIA',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 26,
@@ -84,8 +81,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Esta pantalla simula una llamada de alerta. '
-                  'No es una emergencia real.',
+                  'Se detectó una posible emergencia y se notificó al contacto registrado.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70),
                 ),
@@ -99,6 +95,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             _Detail(label: 'Usuario', value: input.userFullName),
+                            _Detail(label: 'Motivo', value: input.reason),
                             if (input.userPhone.isNotEmpty)
                               _Detail(
                                 label: 'Teléfono del usuario',
@@ -140,7 +137,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                   ),
                   onPressed: _finish,
                   icon: const Icon(Icons.call_end),
-                  label: const Text('Finalizar prueba'),
+                  label: const Text('Finalizar alerta'),
                 ),
               ],
             ),

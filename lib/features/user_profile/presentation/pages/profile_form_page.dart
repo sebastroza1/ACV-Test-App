@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/i18n/app_localizations.dart';
-import '../../../../core/presentation/home_screen.dart';
 import '../../domain/entities/profile_risk_assessment.dart';
 import '../../domain/entities/user_profile.dart';
 import '../cubit/user_profile_cubit.dart';
@@ -36,9 +35,9 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
   final TextEditingController _medicationController = TextEditingController();
   final TextEditingController _allergiesController = TextEditingController();
   final TextEditingController _observationsController = TextEditingController();
-  final TextEditingController _emergencyContactNameController = TextEditingController();
-  final TextEditingController _emergencyContactPhoneController = TextEditingController();
-  final TextEditingController _emergencyContactRelationshipController = TextEditingController();
+  final List<_EmergencyContactControllers> _emergencyContacts = <_EmergencyContactControllers>[
+    _EmergencyContactControllers(),
+  ];
 
   DateTime? _birthDate;
   BiologicalSex? _sex;
@@ -70,9 +69,9 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     _medicationController.dispose();
     _allergiesController.dispose();
     _observationsController.dispose();
-    _emergencyContactNameController.dispose();
-    _emergencyContactPhoneController.dispose();
-    _emergencyContactRelationshipController.dispose();
+    for (final _EmergencyContactControllers contact in _emergencyContacts) {
+      contact.dispose();
+    }
     super.dispose();
   }
 
@@ -94,7 +93,9 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                 ..showSnackBar(SnackBar(content: Text(l10n.t('profile_save_success'))));
 
               if (widget.args.isMandatory) {
-                Navigator.of(context).pushNamedAndRemoveUntil(HomeScreen.routeName, (Route<dynamic> route) => false);
+                Navigator.of(context).pushNamedAndRemoveUntil('/launch-gate', (Route<dynamic> route) => false);
+              } else {
+                Navigator.of(context).pop();
               }
             }
 
@@ -192,26 +193,57 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                   _sectionTitle(l10n.t('profile_section_emergency_contact')),
                   Text(l10n.t('profile_emergency_contact_help')),
                   const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _emergencyContactNameController,
-                    decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_name')),
-                    validator: (String? value) => value == null || value.trim().isEmpty
-                        ? l10n.t('profile_error_required_emergency_contact_name')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _emergencyContactPhoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_phone')),
-                    validator: (String? value) => value == null || value.trim().isEmpty
-                        ? l10n.t('profile_error_required_emergency_contact_phone')
-                        : null,
-                  ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    controller: _emergencyContactRelationshipController,
-                    decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_relationship_optional')),
+                  ...List<Widget>.generate(_emergencyContacts.length, (int index) {
+                    final _EmergencyContactControllers contact = _emergencyContacts[index];
+                    return Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Column(
+                          children: <Widget>[
+                            Row(
+                              children: <Widget>[
+                                Expanded(child: Text('Contacto de emergencia ${index + 1}')),
+                                if (_emergencyContacts.length > 1)
+                                  IconButton(
+                                    tooltip: 'Eliminar contacto',
+                                    onPressed: () => _removeEmergencyContact(index),
+                                    icon: const Icon(Icons.delete_outline),
+                                  ),
+                              ],
+                            ),
+                            TextFormField(
+                              controller: contact.name,
+                              decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_name')),
+                              validator: (String? value) => value == null || value.trim().isEmpty
+                                  ? l10n.t('profile_error_required_emergency_contact_name')
+                                  : null,
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: contact.phone,
+                              keyboardType: TextInputType.phone,
+                              decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_phone')),
+                              validator: (String? value) => UserProfile.isValidPhone(value)
+                                  ? null
+                                  : l10n.t('profile_error_required_emergency_contact_phone'),
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: contact.relationship,
+                              decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_relationship_optional')),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: _addEmergencyContact,
+                      icon: const Icon(Icons.person_add_alt_1),
+                      label: const Text('Agregar otro contacto'),
+                    ),
                   ),
                   const SizedBox(height: 24),
                   _sectionTitle(l10n.t('profile_section_habits')),
@@ -428,10 +460,12 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
     _allergiesController.text = profile.relevantAllergies ?? '';
     _observationsController.text = profile.clinicalObservations ?? '';
     if (profile.emergencyContacts.isNotEmpty) {
-      final EmergencyContact contact = profile.emergencyContacts.first;
-      _emergencyContactNameController.text = contact.name;
-      _emergencyContactPhoneController.text = contact.phoneNumber;
-      _emergencyContactRelationshipController.text = contact.relationship ?? '';
+      for (final _EmergencyContactControllers contact in _emergencyContacts) {
+        contact.dispose();
+      }
+      _emergencyContacts
+        ..clear()
+        ..addAll(profile.emergencyContacts.map(_EmergencyContactControllers.fromContact));
     }
 
     _birthDate = profile.birthDate;
@@ -471,16 +505,29 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
       relevantAllergies: _allergiesController.text.trim().isEmpty ? null : _allergiesController.text.trim(),
       clinicalObservations:
           _observationsController.text.trim().isEmpty ? null : _observationsController.text.trim(),
-      emergencyContacts: <EmergencyContact>[
-        EmergencyContact(
-          name: _emergencyContactNameController.text.trim(),
-          phoneNumber: _emergencyContactPhoneController.text.trim(),
-          relationship: _emergencyContactRelationshipController.text.trim().isEmpty
-              ? null
-              : _emergencyContactRelationshipController.text.trim(),
-        ),
-      ],
+      emergencyContacts: _emergencyContacts
+          .map(
+            (_EmergencyContactControllers contact) => EmergencyContact(
+              name: contact.name.text.trim(),
+              phoneNumber: contact.phone.text.trim(),
+              relationship: contact.relationship.text.trim().isEmpty
+                  ? null
+                  : contact.relationship.text.trim(),
+            ),
+          )
+          .toList(),
     );
+  }
+
+  void _addEmergencyContact() {
+    setState(() => _emergencyContacts.add(_EmergencyContactControllers()));
+  }
+
+  void _removeEmergencyContact(int index) {
+    if (_emergencyContacts.length == 1) return;
+    setState(() {
+      _emergencyContacts.removeAt(index).dispose();
+    });
   }
 
   void _save() {
@@ -647,5 +694,26 @@ class _SummaryCard extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+class _EmergencyContactControllers {
+  _EmergencyContactControllers();
+
+  factory _EmergencyContactControllers.fromContact(EmergencyContact contact) {
+    return _EmergencyContactControllers()
+      ..name.text = contact.name
+      ..phone.text = contact.phoneNumber
+      ..relationship.text = contact.relationship ?? '';
+  }
+
+  final TextEditingController name = TextEditingController();
+  final TextEditingController phone = TextEditingController();
+  final TextEditingController relationship = TextEditingController();
+
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    relationship.dispose();
   }
 }
