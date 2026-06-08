@@ -34,6 +34,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   bool _introSpeechPlayed = false;
   int _flowToken = 0;
   final ArmScoreCalculator _scoreCalculator = const ArmScoreCalculator();
+  bool _isEnglish = false;
 
   void _log(String e) => debugPrint(e);
 
@@ -42,11 +43,13 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       return;
     }
     _introSpeechPlayed = true;
+    _isEnglish = event.localeTag.toLowerCase().startsWith('en');
     _log('arm_module_started');
+    await _tts.setLanguage(_isEnglish ? 'en-US' : 'es-CL');
     await _tts.setSpeechRate(0.55);
     await _tts.awaitSpeakCompletion(true);
-    await _speak('Ahora evaluaremos la movilidad de tus brazos.');
-    await _speak('Elige qué brazo quieres evaluar primero.');
+    await _speak(_voice('Ahora evaluaremos la movilidad de tus brazos.', 'Now we will assess the movement of your arms.'));
+    await _speak(_voice('Elige qué brazo quieres evaluar primero.', 'Choose which arm you want to assess first.'));
     await WakelockPlus.enable();
   }
 
@@ -82,7 +85,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     await _speakInstruction(type, token);
     if (!_isCurrentFlow(token)) return null;
     emit(state.copyWith(phase: ArmUiPhase.sideIntro, currentExercise: type, secondsRemaining: 0, progress: 0));
-    await _speak('Ahora voy a calibrar. Quédate quieto.', token);
+    await _speak(_voice('Ahora voy a calibrar. Quédate quieto.', 'Calibration is starting. Keep still.'), token);
     if (!_isCurrentFlow(token)) return null;
     emit(state.copyWith(phase: ArmUiPhase.calibrating, currentExercise: type, secondsRemaining: 2, progress: 0));
     _log('arm_calibration_started');
@@ -94,7 +97,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     final ArmCalibration calibration = _processor.calibrate(calibrationSamples);
     _log('arm_calibration_completed');
     emit(state.copyWith(phase: ArmUiPhase.measuring, secondsRemaining: durationSec, progress: 0));
-    await _speakNonBlocking('Calibración lista. Ahora se está midiendo.', token);
+    await _speakNonBlocking(_voice('Calibración lista. Ahora se está midiendo.', 'Calibration complete. Measurement is now in progress.'), token);
     final List<ArmImuSample> samples = await _collectSamples(durationSec, emit, measuring: true, token: token);
     if (_skipCurrentExercise) {
       _log('arm_exercise_skipped');
@@ -129,9 +132,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     );
     _log('arm_exercise_completed');
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Listo. Puedes bajar el brazo.', token);
+      await _speak(_voice('Listo. Puedes bajar el brazo.', 'Done. You can lower your arm.'), token);
     } else {
-      await _speak('Listo. Puedes descansar.', token);
+      await _speak(_voice('Listo. Puedes descansar.', 'Done. You can rest.'), token);
     }
     return res;
   }
@@ -150,8 +153,8 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       if (_skipCurrentExercise || (token != null && !_isCurrentFlow(token))) break;
       final int rem = seconds - sw.elapsed.inSeconds;
       emit(state.copyWith(phase: measuring ? ArmUiPhase.measuring : ArmUiPhase.calibrating, secondsRemaining: rem.clamp(0, seconds), progress: (sw.elapsed.inMilliseconds / (seconds * 1000)).clamp(0, 1)));
-      if (measuring && rem == 5) await _speak('Quedan cinco segundos.', token);
-      if (measuring && rem == 3) await _speak('Quedan tres segundos.', token);
+      if (measuring && rem == 5) await _speak(_voice('Quedan cinco segundos.', 'Five seconds remaining.'), token);
+      if (measuring && rem == 3) await _speak(_voice('Quedan tres segundos.', 'Three seconds remaining.'), token);
     }
     await sub.cancel();
     return samples;
@@ -184,7 +187,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       finalAssessment: finalAssessment,
     ));
     await _stopVoice();
-    await _speak('Se reportó ausencia de movilidad en un brazo. Finalizamos el módulo de brazo.', _flowToken);
+    await _speak(_voice('Se reportó ausencia de movilidad en un brazo. Finalizamos el módulo de brazo.', 'Inability to move one arm was reported. The arm module is now complete.'), _flowToken);
     WakelockPlus.disable();
   }
 
@@ -349,9 +352,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     if (!doneNext) {
       await _stopVoice();
       if (!_isCurrentFlow(token)) return;
-      await _speak('Terminamos con este brazo.', token);
-      await _speak('Ahora cambia el teléfono a la otra mano.', token);
-      await _speak('Comenzaremos en unos segundos.', token);
+      await _speak(_voice('Terminamos con este brazo.', 'We have finished assessing this arm.'), token);
+      await _speak(_voice('Ahora cambia el teléfono a la otra mano.', 'Now move the phone to your other hand.'), token);
+      await _speak(_voice('Comenzaremos en unos segundos.', 'We will begin in a few seconds.'), token);
       await Future<void>.delayed(const Duration(seconds: 4));
       if (!_isCurrentFlow(token)) return;
       emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
@@ -365,34 +368,36 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     WakelockPlus.disable();
   }
   Future<void> _speakSide(ArmSide side, int token) async {
-    final String sideName = side == ArmSide.right ? 'derecho' : 'izquierdo';
-    await _speak('Evaluaremos el brazo $sideName.', token);
-    await _speak('Toma el teléfono con esa mano.', token);
-    await _speak('Si no puedes mover este brazo, presiona el botón rojo.', token);
+    final String sideName = side == ArmSide.right ? _voice('derecho', 'right') : _voice('izquierdo', 'left');
+    await _speak(_voice('Evaluaremos el brazo $sideName.', 'We will assess your $sideName arm.'), token);
+    await _speak(_voice('Toma el teléfono con esa mano.', 'Hold the phone in that hand.'), token);
+    await _speak(_voice('Si no puedes mover este brazo, presiona el botón rojo.', 'If you cannot move this arm, press the red button.'), token);
   }
 
   Future<void> _speakInstruction(ArmExerciseType type, int token) async {
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Primera prueba: mantener el brazo levantado.', token);
+      await _speak(_voice('Primera prueba: mantener el brazo levantado.', 'First test: keep your arm raised.'), token);
 
-      await _speak('Estira el brazo hacia adelante, a la altura del hombro.', token);
-      await _speak('Mantén el codo lo más recto posible.', token);
-      await _speak('No dejes que el brazo baje.', token);
+      await _speak(_voice('Estira el brazo hacia adelante, a la altura del hombro.', 'Extend your arm forward at shoulder height.'), token);
+      await _speak(_voice('Mantén el codo lo más recto posible.', 'Keep your elbow as straight as possible.'), token);
+      await _speak(_voice('No dejes que el brazo baje.', 'Do not let your arm drop.'), token);
 
     } else if (type == ArmExerciseType.pronatorDrift) {
-      await _speak('Segunda prueba: mantener la palma hacia arriba.', token);
+      await _speak(_voice('Segunda prueba: mantener la palma hacia arriba.', 'Second test: keep your palm facing up.'), token);
 
-      await _speak('Estira el brazo hacia adelante.', token);
-      await _speak('Gira la mano para que la palma mire hacia arriba.', token);
-      await _speak('No gires la muñeca a propósito.', token);
-      await _speak('Evita que la mano rote hacia abajo.', token);
+      await _speak(_voice('Estira el brazo hacia adelante.', 'Extend your arm forward.'), token);
+      await _speak(_voice('Gira la mano para que la palma mire hacia arriba.', 'Turn your hand so your palm faces up.'), token);
+      await _speak(_voice('No gires la muñeca a propósito.', 'Do not intentionally turn your wrist.'), token);
+      await _speak(_voice('Evita que la mano rote hacia abajo.', 'Keep your hand from rotating downward.'), token);
     } else {
-      await _speak('Prueba complementaria.', token);
+      await _speak(_voice('Prueba complementaria.', 'Additional test.'), token);
 
-      await _speak('Gira lentamente la mano: palma arriba, palma abajo y vuelve arriba.', token);
-      await _speak('No sacudas el brazo.', token);
+      await _speak(_voice('Gira lentamente la mano: palma arriba, palma abajo y vuelve arriba.', 'Slowly rotate your hand: palm up, palm down, and back up.'), token);
+      await _speak(_voice('No sacudas el brazo.', 'Do not shake your arm.'), token);
     }
   }
+
+  String _voice(String spanish, String english) => _isEnglish ? english : spanish;
 
   Future<void> _speakNonBlocking(String text, int token) async {
     if (!_isCurrentFlow(token)) return;

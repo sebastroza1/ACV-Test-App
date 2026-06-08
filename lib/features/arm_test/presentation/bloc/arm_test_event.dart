@@ -8,7 +8,12 @@ sealed class ArmTestEvent extends Equatable {
 }
 
 class ArmModuleStarted extends ArmTestEvent {
-  const ArmModuleStarted();
+  const ArmModuleStarted([this.localeTag = 'es-CL']);
+
+  final String localeTag;
+
+  @override
+  List<Object?> get props => <Object?>[localeTag];
 }
 
 class ArmFirstSideSelected extends ArmTestEvent {

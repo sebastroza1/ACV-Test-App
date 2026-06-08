@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/locale/locale_cubit.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../result_test/presentation/pages/result_page.dart';
 import '../../domain/entities/arm_assessment.dart';
@@ -24,7 +25,10 @@ class _ArmTestPageState extends State<ArmTestPage> {
   @override
   void initState() {
     super.initState();
-    Future<void>.microtask(() => context.read<ArmTestBloc>().add(const ArmModuleStarted()));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ArmTestBloc>().add(ArmModuleStarted(context.read<LocaleCubit>().localeTag));
+    });
   }
 
   @override

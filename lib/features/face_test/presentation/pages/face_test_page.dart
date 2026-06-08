@@ -76,7 +76,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
           }
           if (state is FaceError) {
             debugPrint('[FACE_ERROR][FACE_UI] visible_error=${state.message}');
-            _showFeedback(context, state.message, isError: true);
+            _showFeedback(context, _localizedFaceError(l10n, state.message), isError: true);
             return;
           }
 
@@ -99,7 +99,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 }
 
                 if (state is FaceError) {
-                  return Center(child: Text(state.message));
+                  return Center(child: Text(_localizedFaceError(l10n, state.message)));
                 }
 
                 final CameraController? cameraController = state.cameraController;
@@ -250,6 +250,13 @@ class _FaceTestPageState extends State<FaceTestPage> {
         backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
+  }
+
+  String _localizedFaceError(AppLocalizations l10n, String message) {
+    if (message == 'No fue posible cambiar de cámara') {
+      return l10n.t('face_error_switch_camera');
+    }
+    return l10n.t('face_controlled_failure');
   }
 
   String _progressMessage(BuildContext context, String raw) {
