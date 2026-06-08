@@ -14,29 +14,33 @@ Set-Location $projectRoot
 Write-Host "==> Verificando Flutter" -ForegroundColor Cyan
 flutter --version
 
-Write-Host "==> Regenerando los archivos Android faltantes con embedding v2" -ForegroundColor Cyan
-flutter create --platforms=android --org com.example .
+Write-Host "==> Verificando la estructura Android embedding v2" -ForegroundColor Cyan
 
 $requiredFiles = @(
-    "android/gradlew.bat",
+    "android/build.gradle",
+    "android/settings.gradle",
     "android/gradle/wrapper/gradle-wrapper.properties",
-    "android/gradle/wrapper/gradle-wrapper.jar",
     "android/app/src/main/AndroidManifest.xml",
     "android/app/src/main/kotlin/com/example/acv_test_app/MainActivity.kt"
 )
 
 $missingFiles = @($requiredFiles | Where-Object { -not (Test-Path $_) })
-$hasSettings = (Test-Path "android/settings.gradle") -or (Test-Path "android/settings.gradle.kts")
-if (-not $hasSettings) {
-    $missingFiles += "android/settings.gradle(.kts)"
-}
 if ($missingFiles.Count -gt 0) {
-    throw "Flutter no generó estos archivos: $($missingFiles -join ', '). Ejecuta 'flutter create --platforms=android --org com.example .' manualmente y revisa la salida."
+    throw "Faltan estos archivos Android: $($missingFiles -join ', '). Ejecuta 'flutter create --platforms=android --org com.example .' manualmente y revisa la salida."
 }
 
 $mainActivity = Get-Content "android/app/src/main/kotlin/com/example/acv_test_app/MainActivity.kt" -Raw
 if ($mainActivity -notmatch "io\.flutter\.embedding\.android\.FlutterActivity") {
     throw "MainActivity no usa el embedding Android v2 de Flutter. No continúes hasta corregirlo."
+}
+
+[xml]$manifest = Get-Content "android/app/src/main/AndroidManifest.xml"
+$androidNamespace = "http://schemas.android.com/apk/res/android"
+$namespaceManager = New-Object System.Xml.XmlNamespaceManager($manifest.NameTable)
+$namespaceManager.AddNamespace("android", $androidNamespace)
+$embeddingNode = $manifest.SelectSingleNode("//meta-data[@android:name='flutterEmbedding' and @android:value='2']", $namespaceManager)
+if ($null -eq $embeddingNode) {
+    throw "AndroidManifest.xml no declara flutterEmbedding con valor 2."
 }
 
 Write-Host "==> Limpiando artefactos antiguos" -ForegroundColor Cyan

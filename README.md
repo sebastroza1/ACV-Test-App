@@ -43,7 +43,7 @@ Este repositorio conserva código Android personalizado para SMS y sensores. Si 
 Build failed due to use of deleted Android v1 embedding.
 ```
 
-`MainActivity` ya utiliza el embedding Android v2. El mensaje aparece cuando faltan archivos generados de la plataforma Android o quedaron artefactos de una versión anterior de Flutter.
+`MainActivity` ya utiliza el embedding Android v2. Flutter usa la presencia de `android/build.gradle` para localizar `android/app/src/main/AndroidManifest.xml`. Si falta el archivo Gradle raíz, busca el manifiesto en una ruta antigua, no encuentra el metadato v2 y muestra ese mensaje aunque `MainActivity` sea correcta.
 
 ### 1. Requisitos
 
@@ -62,7 +62,7 @@ flutter doctor --android-licenses
 
 Acepta todas las licencias que solicite el segundo comando. Corrige los errores marcados por `flutter doctor` antes de continuar.
 
-### 2. Generar los archivos Android faltantes
+### 2. Actualizar y verificar la estructura Android
 
 Desde la raíz del repositorio ejecuta:
 
@@ -71,17 +71,19 @@ Set-ExecutionPolicy -Scope Process Bypass
 .\tool\bootstrap_android.ps1
 ```
 
-El script ejecuta `flutter create --platforms=android --org com.example .` **sin `--overwrite`**, por lo que completa la plataforma Android sin reemplazar los archivos existentes de la aplicación. Después elimina artefactos antiguos y ejecuta `flutter pub get`.
+El script verifica que estén presentes `android/build.gradle`, `android/settings.gradle`, el Gradle wrapper, el manifiesto y `MainActivity`. También confirma el embedding v2, elimina artefactos antiguos y ejecuta `flutter pub get`.
 
-También puedes hacerlo manualmente:
+También puedes hacerlo manualmente después de actualizar el repositorio:
 
 ```powershell
-flutter create --platforms=android --org com.example .
+git pull
+Test-Path .\android\build.gradle
 flutter clean
 flutter pub get
+flutter run -d RFCY10G8PCM
 ```
 
-No uses `flutter create --overwrite`, porque podría reemplazar archivos personalizados del proyecto.
+`Test-Path` debe responder `True`. Si responde `False`, todavía no tienes el commit que agrega la estructura Android correcta.
 
 ### 3. Iniciar un dispositivo
 
