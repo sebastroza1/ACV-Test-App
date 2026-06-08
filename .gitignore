@@ -1,0 +1,27 @@
+# Flutter/Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub-cache/
+.pub/
+build/
+
+# Generated Flutter metadata and local SDK paths
+android/local.properties
+
+# Android/Gradle
+**/.gradle/
+android/.gradle/
+android/app/.gradle/
+android/app/build/
+android/captures/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
