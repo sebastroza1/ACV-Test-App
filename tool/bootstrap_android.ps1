@@ -21,6 +21,8 @@ $requiredFiles = @(
     "android/settings.gradle",
     "android/gradle/wrapper/gradle-wrapper.properties",
     "android/app/src/main/AndroidManifest.xml",
+    "android/app/src/debug/AndroidManifest.xml",
+    "android/app/src/profile/AndroidManifest.xml",
     "android/app/src/main/kotlin/com/example/acv_test_app/MainActivity.kt"
 )
 
@@ -41,6 +43,16 @@ $namespaceManager.AddNamespace("android", $androidNamespace)
 $embeddingNode = $manifest.SelectSingleNode("//meta-data[@android:name='flutterEmbedding' and @android:value='2']", $namespaceManager)
 if ($null -eq $embeddingNode) {
     throw "AndroidManifest.xml no declara flutterEmbedding con valor 2."
+}
+
+foreach ($variant in @("debug", "profile")) {
+    [xml]$variantManifest = Get-Content "android/app/src/$variant/AndroidManifest.xml"
+    $variantNamespaceManager = New-Object System.Xml.XmlNamespaceManager($variantManifest.NameTable)
+    $variantNamespaceManager.AddNamespace("android", $androidNamespace)
+    $internetPermission = $variantManifest.SelectSingleNode("//uses-permission[@android:name='android.permission.INTERNET']", $variantNamespaceManager)
+    if ($null -eq $internetPermission) {
+        throw "El manifiesto $variant no declara android.permission.INTERNET para el servicio de Flutter."
+    }
 }
 
 Write-Host "==> Limpiando artefactos antiguos" -ForegroundColor Cyan

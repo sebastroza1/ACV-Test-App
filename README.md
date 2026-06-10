@@ -130,3 +130,44 @@ import io.flutter.embedding.android.FlutterActivity
 ```
 
 No debe existir ninguna referencia a `io.flutter.app.FlutterActivity`, `io.flutter.app.FlutterApplication` o `PluginRegistry.Registrar`.
+
+### 6. Si el APK se instala pero Flutter no conecta al servicio de depuración
+
+Si aparece un mensaje como:
+
+```text
+Error connecting to the service protocol
+Connection closed before full header was received
+```
+
+la compilación y la instalación ya finalizaron correctamente. La conexión que falla es la del Dart VM Service utilizada para depuración y recarga en caliente. Los manifiestos `debug` y `profile` del proyecto incluyen `android.permission.INTERNET`, que Flutter necesita para esa comunicación.
+
+Después de actualizar el repositorio, ejecuta:
+
+```powershell
+git pull
+flutter clean
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" kill-server
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" start-server
+flutter pub get
+flutter run -d RFCY10G8PCM
+```
+
+Las líneas que indican que hay versiones nuevas de paquetes no son errores y no impiden ejecutar la aplicación.
+
+Si la conexión vuelve a cerrarse, utiliza el script de diagnóstico:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\tool\diagnose_android_run.ps1 -DeviceId RFCY10G8PCM
+```
+
+El script ejecuta la aplicación, captura `adb logcat` y crea `android-run-logcat.txt`. Si la aplicación se cerró por una excepción nativa o de Dart, la causa aparecerá en ese archivo.
+
+Para comprobar si el APK funciona sin el servicio de depuración también puedes ejecutar:
+
+```powershell
+flutter run --release -d RFCY10G8PCM
+```
+
+En modo release no hay recarga en caliente ni conexión con el Dart VM Service.

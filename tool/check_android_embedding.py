@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "android"
 ROOT_GRADLE = ANDROID / "build.gradle"
 APP_MANIFEST = ANDROID / "app" / "src" / "main" / "AndroidManifest.xml"
+DEBUG_MANIFEST = ANDROID / "app" / "src" / "debug" / "AndroidManifest.xml"
+PROFILE_MANIFEST = ANDROID / "app" / "src" / "profile" / "AndroidManifest.xml"
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 
 errors: list[str] = []
@@ -33,6 +35,18 @@ else:
     ]
     if "2" not in embedding_values:
         errors.append('Falta <meta-data android:name="flutterEmbedding" android:value="2"/>.')
+
+for manifest_path in (DEBUG_MANIFEST, PROFILE_MANIFEST):
+    if not manifest_path.is_file():
+        errors.append(f"Falta {manifest_path.relative_to(ROOT)} para el servicio de desarrollo de Flutter.")
+        continue
+    manifest = ET.parse(manifest_path)
+    permissions = {
+        item.get(f"{ANDROID_NS}name")
+        for item in manifest.getroot().findall("uses-permission")
+    }
+    if "android.permission.INTERNET" not in permissions:
+        errors.append(f"{manifest_path.relative_to(ROOT)} no declara android.permission.INTERNET.")
 
 if errors:
     print("Android embedding check failed:", file=sys.stderr)
