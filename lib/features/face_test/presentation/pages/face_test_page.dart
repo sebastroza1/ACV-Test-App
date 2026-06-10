@@ -76,7 +76,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
           }
           if (state is FaceError) {
             debugPrint('[FACE_ERROR][FACE_UI] visible_error=${state.message}');
-            _showFeedback(context, state.message, isError: true);
+            _showFeedback(context, _localizedFaceError(l10n, state.message), isError: true);
             return;
           }
 
@@ -99,7 +99,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
                 }
 
                 if (state is FaceError) {
-                  return Center(child: Text(state.message));
+                  return Center(child: Text(_localizedFaceError(l10n, state.message)));
                 }
 
                 final CameraController? cameraController = state.cameraController;
@@ -250,6 +250,30 @@ class _FaceTestPageState extends State<FaceTestPage> {
         backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
       ),
     );
+  }
+
+  String _localizedFaceError(AppLocalizations l10n, String raw) {
+    final String normalized = raw.toLowerCase();
+    if (normalized.contains('cambiar de cámara')) {
+      return l10n.t('face_error_switch_camera');
+    }
+    if (normalized.contains('iniciar la cámara')) {
+      return l10n.t('face_error_camera_init');
+    }
+    if (normalized.contains('modelo facial') ||
+        normalized.contains('feature_spec') ||
+        normalized.contains('pipeline')) {
+      return l10n.t('face_error_model_load');
+    }
+    if (normalized.contains('capturar imagen') ||
+        normalized.contains('capture')) {
+      return l10n.t('face_error_capture');
+    }
+    if (normalized.contains('rostros válidos') ||
+        normalized.contains('no face')) {
+      return l10n.t('face_error_no_face');
+    }
+    return l10n.t('face_error_generic');
   }
 
   String _progressMessage(BuildContext context, String raw) {

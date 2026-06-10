@@ -1,18 +1,24 @@
 import 'dart:developer';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 
+import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/navigation/app_navigator.dart';
 
 import '../../presentation/pages/cardiovascular_pages.dart';
 
 class CardioNotificationService {
-  CardioNotificationService({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  CardioNotificationService({
+    FlutterLocalNotificationsPlugin? plugin,
+    Locale Function()? localeProvider,
+  })  : _localeProvider = localeProvider,
+        _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   static const int _missingEntryNotificationId = 4101;
+  final Locale Function()? _localeProvider;
   final FlutterLocalNotificationsPlugin _plugin;
   bool _initialized = false;
 
@@ -52,14 +58,14 @@ class CardioNotificationService {
 
     await _plugin.periodicallyShow(
       _missingEntryNotificationId,
-      'Registro cardiovascular pendiente',
-      'Registra tu presión arterial y frecuencia cardiaca. Te recordaremos cada 1 hora hasta que lo completes.',
+      _t('cardio_notification_title'),
+      _t('cardio_notification_hourly_body'),
       RepeatInterval.hourly,
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'cardio_missing_entry_hourly',
-          'Recordatorios cardiovasculares',
-          channelDescription: 'Recordatorios horarios para registrar presión arterial y frecuencia cardiaca.',
+          _t('cardio_notification_channel'),
+          channelDescription: _t('cardio_notification_channel_description'),
           importance: Importance.high,
           priority: Priority.high,
         ),
@@ -88,14 +94,14 @@ class CardioNotificationService {
     if (!granted) return;
     await _plugin.zonedSchedule(
       _missingEntryNotificationId + 1,
-      'Registro cardiovascular pendiente',
-      'Registra tu presión arterial y frecuencia cardiaca.',
+      _t('cardio_notification_title'),
+      _t('cardio_notification_body'),
       tz.TZDateTime.from(DateTime.now().add(const Duration(minutes: 15)), tz.local),
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           'cardio_snooze',
-          'Recordatorios cardiovasculares pospuestos',
-          channelDescription: 'Recordatorios pospuestos para el monitoreo cardiovascular.',
+          _t('cardio_notification_snooze_channel'),
+          channelDescription: _t('cardio_notification_snooze_description'),
           importance: Importance.high,
           priority: Priority.high,
         ),
@@ -107,6 +113,12 @@ class CardioNotificationService {
     );
     log('cardio_notification_scheduled');
   }
+
+  String _t(String key) =>
+      AppLocalizations.translate(
+        _localeProvider?.call() ?? const Locale('es', 'CL'),
+        key,
+      );
 
   void openEntryFromNotification() {
     log('cardio_notification_opened');

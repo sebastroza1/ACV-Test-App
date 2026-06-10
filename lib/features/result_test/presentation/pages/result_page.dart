@@ -47,7 +47,7 @@ class ResultPage extends StatelessWidget {
                 state.assessment?.category != 'result_high') {
               return;
             }
-            await AutomaticAlertLauncher.show(context, reason: 'resultado FAST alto');
+            await AutomaticAlertLauncher.show(context, reason: l10n.t('alert_reason_high_fast'));
             if (context.mounted) {
               Navigator.of(context).pushNamedAndRemoveUntil(
                 HomeScreen.routeName,
@@ -89,7 +89,7 @@ class ResultPage extends StatelessWidget {
                       (Route<dynamic> route) => false,
                     ),
                     icon: const Icon(Icons.home_outlined),
-                    label: const Text('Volver al inicio'),
+                    label: Text(l10n.t('common_back_home')),
                   ),
                 ],
               ),

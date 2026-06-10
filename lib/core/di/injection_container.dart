@@ -153,7 +153,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<ArmSensorService>(ArmSensorService.new)
     ..registerLazySingleton<ArmImuProcessor>(ArmImuProcessor.new)
     ..registerLazySingleton<FlutterTts>(FlutterTts.new)
-    ..registerFactory<ArmTestBloc>(() => ArmTestBloc(getIt(), getIt(), getIt()))
+    ..registerFactory<ArmTestBloc>(() => ArmTestBloc(getIt(), getIt(), getIt(), () => getIt<LocaleCubit>().state))
     ..registerLazySingleton<ScoreEngine>(() => ScoreEngine(config.score))
     ..registerLazySingleton<CalculateFinalAssessmentUseCase>(
       () => CalculateFinalAssessmentUseCase(getIt()),
@@ -162,7 +162,7 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<CardioLocalDataSource>(() => CardioLocalDataSource(getIt()))
     ..registerLazySingleton<CardioRepository>(() => CardioRepositoryImpl(getIt()))
     ..registerLazySingleton<CardioRulesService>(CardioRulesService.new)
-    ..registerLazySingleton<CardioNotificationService>(CardioNotificationService.new)
+    ..registerLazySingleton<CardioNotificationService>(() => CardioNotificationService(localeProvider: () => getIt<LocaleCubit>().state))
     ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt(), getIt()));
 
   await getIt<CardioNotificationService>().initialize();

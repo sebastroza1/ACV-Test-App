@@ -1,4 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../../core/i18n/app_localizations.dart';
 
 import '../domain/alert_test_models.dart';
 import '../services/alert_test_location_service.dart';
@@ -7,17 +10,19 @@ import '../services/local_sms_sender_service.dart';
 class AlertTestController extends ChangeNotifier {
   AlertTestController({
     required this.input,
+    this.locale = const Locale('es', 'CL'),
     AlertTestLocationService? locationService,
     LocalSmsSenderService? smsSenderService,
   })  : _locationService = locationService ?? AlertTestLocationService(),
         _smsSenderService = smsSenderService ?? LocalSmsSenderService();
 
   final AlertTestInput input;
+  final Locale locale;
   final AlertTestLocationService _locationService;
   final LocalSmsSenderService _smsSenderService;
 
   AlertTestStatus status = AlertTestStatus.preparing;
-  AlertTestLocation location = AlertTestLocation.unavailable();
+  late AlertTestLocation location = AlertTestLocation.unavailable(null, locale);
   bool _isFinished = false;
   bool _isDisposed = false;
 
@@ -28,7 +33,7 @@ class AlertTestController extends ChangeNotifier {
     _setStatus(AlertTestStatus.requestingPermissions);
     _setStatus(AlertTestStatus.gettingLocation);
     final AlertTestLocationResult locationResult =
-        await _locationService.getCurrentLocation();
+        await _locationService.getCurrentLocation(locale);
     location = locationResult.location;
     if (_isFinished || _isDisposed) {
       return;
@@ -58,9 +63,18 @@ class AlertTestController extends ChangeNotifier {
   }
 
   String buildSmsMessage() {
-    return 'Alerta de posible emergencia ACV. Usuario: ${input.userFullName}. '
-        'Motivo: ${input.reason}. Ubicación: ${location.smsValue}. '
-        'Contacto de emergencia registrado: ${input.emergencyContactName}.';
+    return AppLocalizations.translate(
+      locale,
+      'alert_sms_message',
+      <String, Object?>{
+        'user': input.userFullName,
+        'reason': input.reason == 'emergencia detectada'
+            ? AppLocalizations.translate(locale, 'alert_default_reason')
+            : input.reason,
+        'location': location.smsValue,
+        'contact': input.emergencyContactName,
+      },
+    );
   }
 
   void finish() {

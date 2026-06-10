@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../../../core/i18n/app_localizations.dart';
 
 import '../../data/datasources/arm_sensor_service.dart';
 import '../../data/models/arm_imu_sample.dart';
@@ -15,7 +18,7 @@ part 'arm_test_event.dart';
 part 'arm_test_state.dart';
 
 class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
-  ArmTestBloc(this._sensor, this._processor, this._tts) : super(const ArmTestState()) {
+  ArmTestBloc(this._sensor, this._processor, this._tts, [this._localeProvider]) : super(const ArmTestState()) {
     on<ArmModuleStarted>(_onStarted);
     on<ArmFirstSideSelected>(_onSideSelected);
     on<ArmStartSidePressed>(_onStartSide);
@@ -29,6 +32,10 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   final ArmSensorService _sensor;
   final ArmImuProcessor _processor;
   final FlutterTts _tts;
+  final Locale Function()? _localeProvider;
+
+  Locale get _locale =>
+      _localeProvider?.call() ?? const Locale('es', 'CL');
   bool _skipCurrentExercise = false;
   Completer<void>? _speakCompleter;
   bool _introSpeechPlayed = false;
@@ -43,10 +50,11 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     }
     _introSpeechPlayed = true;
     _log('arm_module_started');
+    await _tts.setLanguage(_locale.languageCode == 'en' ? 'en-US' : 'es-CL');
     await _tts.setSpeechRate(0.55);
     await _tts.awaitSpeakCompletion(true);
-    await _speak('Ahora evaluaremos la movilidad de tus brazos.');
-    await _speak('Elige qué brazo quieres evaluar primero.');
+    await _speakKey('arm_tts_intro');
+    await _speakKey('arm_tts_choose_side');
     await WakelockPlus.enable();
   }
 
@@ -82,7 +90,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     await _speakInstruction(type, token);
     if (!_isCurrentFlow(token)) return null;
     emit(state.copyWith(phase: ArmUiPhase.sideIntro, currentExercise: type, secondsRemaining: 0, progress: 0));
-    await _speak('Ahora voy a calibrar. Quédate quieto.', token);
+    await _speakKey('arm_tts_calibrating', token: token);
     if (!_isCurrentFlow(token)) return null;
     emit(state.copyWith(phase: ArmUiPhase.calibrating, currentExercise: type, secondsRemaining: 2, progress: 0));
     _log('arm_calibration_started');
@@ -94,7 +102,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     final ArmCalibration calibration = _processor.calibrate(calibrationSamples);
     _log('arm_calibration_completed');
     emit(state.copyWith(phase: ArmUiPhase.measuring, secondsRemaining: durationSec, progress: 0));
-    await _speakNonBlocking('Calibración lista. Ahora se está midiendo.', token);
+    await _speakNonBlocking(_localized('arm_tts_measuring'), token);
     final List<ArmImuSample> samples = await _collectSamples(durationSec, emit, measuring: true, token: token);
     if (_skipCurrentExercise) {
       _log('arm_exercise_skipped');
@@ -129,9 +137,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     );
     _log('arm_exercise_completed');
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Listo. Puedes bajar el brazo.', token);
+      await _speakKey('arm_tts_lower_arm', token: token);
     } else {
-      await _speak('Listo. Puedes descansar.', token);
+      await _speakKey('arm_tts_rest', token: token);
     }
     return res;
   }
@@ -150,8 +158,12 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       if (_skipCurrentExercise || (token != null && !_isCurrentFlow(token))) break;
       final int rem = seconds - sw.elapsed.inSeconds;
       emit(state.copyWith(phase: measuring ? ArmUiPhase.measuring : ArmUiPhase.calibrating, secondsRemaining: rem.clamp(0, seconds), progress: (sw.elapsed.inMilliseconds / (seconds * 1000)).clamp(0, 1)));
-      if (measuring && rem == 5) await _speak('Quedan cinco segundos.', token);
-      if (measuring && rem == 3) await _speak('Quedan tres segundos.', token);
+      if (measuring && rem == 5) {
+        await _speakKey('arm_tts_five_seconds', token: token);
+      }
+      if (measuring && rem == 3) {
+        await _speakKey('arm_tts_three_seconds', token: token);
+      }
     }
     await sub.cancel();
     return samples;
@@ -184,7 +196,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
       finalAssessment: finalAssessment,
     ));
     await _stopVoice();
-    await _speak('Se reportó ausencia de movilidad en un brazo. Finalizamos el módulo de brazo.', _flowToken);
+    await _speakKey('arm_tts_no_mobility_done', token: _flowToken);
     WakelockPlus.disable();
   }
 
@@ -349,9 +361,9 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     if (!doneNext) {
       await _stopVoice();
       if (!_isCurrentFlow(token)) return;
-      await _speak('Terminamos con este brazo.', token);
-      await _speak('Ahora cambia el teléfono a la otra mano.', token);
-      await _speak('Comenzaremos en unos segundos.', token);
+      await _speakKey('arm_tts_side_done', token: token);
+      await _speakKey('arm_tts_switch_hand', token: token);
+      await _speakKey('arm_tts_start_soon', token: token);
       await Future<void>.delayed(const Duration(seconds: 4));
       if (!_isCurrentFlow(token)) return;
       emit(state.copyWith(currentSide: next, phase: ArmUiPhase.sideIntro));
@@ -365,32 +377,38 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     WakelockPlus.disable();
   }
   Future<void> _speakSide(ArmSide side, int token) async {
-    final String sideName = side == ArmSide.right ? 'derecho' : 'izquierdo';
-    await _speak('Evaluaremos el brazo $sideName.', token);
-    await _speak('Toma el teléfono con esa mano.', token);
-    await _speak('Si no puedes mover este brazo, presiona el botón rojo.', token);
+    final String sideName = _localized(
+      side == ArmSide.left ? 'arm_side_left_spoken' : 'arm_side_right_spoken',
+    );
+    await _speakKey(
+      'arm_tts_assess_side',
+      token: token,
+      parameters: <String, Object?>{'side': sideName},
+    );
+    await _speakKey('arm_tts_hold_phone', token: token);
+    await _speakKey('arm_tts_no_mobility_action', token: token);
   }
 
   Future<void> _speakInstruction(ArmExerciseType type, int token) async {
     if (type == ArmExerciseType.armDrift) {
-      await _speak('Primera prueba: mantener el brazo levantado.', token);
+      await _speakKey('arm_tts_first_test', token: token);
 
-      await _speak('Estira el brazo hacia adelante, a la altura del hombro.', token);
-      await _speak('Mantén el codo lo más recto posible.', token);
-      await _speak('No dejes que el brazo baje.', token);
+      await _speakKey('arm_tts_extend_forward', token: token);
+      await _speakKey('arm_tts_elbow_straight', token: token);
+      await _speakKey('arm_tts_do_not_lower', token: token);
 
     } else if (type == ArmExerciseType.pronatorDrift) {
-      await _speak('Segunda prueba: mantener la palma hacia arriba.', token);
+      await _speakKey('arm_tts_second_test', token: token);
 
-      await _speak('Estira el brazo hacia adelante.', token);
-      await _speak('Gira la mano para que la palma mire hacia arriba.', token);
-      await _speak('No gires la muñeca a propósito.', token);
-      await _speak('Evita que la mano rote hacia abajo.', token);
+      await _speakKey('arm_tts_extend_arm', token: token);
+      await _speakKey('arm_tts_palm_up', token: token);
+      await _speakKey('arm_tts_no_wrist_turn', token: token);
+      await _speakKey('arm_tts_avoid_rotation', token: token);
     } else {
-      await _speak('Prueba complementaria.', token);
+      await _speakKey('arm_tts_optional_test', token: token);
 
-      await _speak('Gira lentamente la mano: palma arriba, palma abajo y vuelve arriba.', token);
-      await _speak('No sacudas el brazo.', token);
+      await _speakKey('arm_tts_rotate_slowly', token: token);
+      await _speakKey('arm_tts_no_shaking', token: token);
     }
   }
 
@@ -400,6 +418,17 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     if (clean.isEmpty) return;
     await _tts.speak(clean);
   }
+
+  String _localized(
+    String key, [
+    Map<String, Object?> parameters = const <String, Object?>{},
+  ]) => AppLocalizations.translate(_locale, key, parameters);
+
+  Future<void> _speakKey(
+    String key, {
+    int? token,
+    Map<String, Object?> parameters = const <String, Object?>{},
+  }) => _speak(_localized(key, parameters), token);
 
   Future<void> _speak(String text, [int? token]) async {
     if (token != null && !_isCurrentFlow(token)) return;

@@ -85,16 +85,16 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
     bool inRange(int value, int min, int max) => value >= min && value <= max;
 
     if ((s1 == null) != (d1 == null)) {
-      return 'Ingresa sistólica y diastólica para registrar presión arterial.';
+      return 'cardio_error_bp_pair';
     }
     if ((s2 == null) != (d2 == null) && !skipSecond) {
-      return 'Ingresa sistólica y diastólica para registrar presión arterial.';
+      return 'cardio_error_bp_pair';
     }
     if (s1 != null && d1 != null && s1 <= d1) {
-      return 'La presión sistólica debe ser mayor que la diastólica.';
+      return 'cardio_error_systolic_higher';
     }
     if (!skipSecond && s2 != null && d2 != null && s2 <= d2) {
-      return 'La presión sistólica debe ser mayor que la diastólica.';
+      return 'cardio_error_systolic_higher';
     }
 
     if (s1 != null && !inRange(s1, 70, 260) ||
@@ -103,7 +103,7 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
         d2 != null && !inRange(d2, 40, 160) ||
         hr1 != null && !inRange(hr1, 30, 220) ||
         hr2 != null && !inRange(hr2, 30, 220)) {
-      return 'El valor ingresado está fuera del rango esperado.';
+      return 'cardio_error_range';
     }
 
     return null;
