@@ -25,9 +25,13 @@ class CardioNotificationService {
   Future<void> initialize() async {
     if (_initialized) return;
     tz_data.initializeTimeZones();
-    const AndroidInitializationSettings android = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const AndroidInitializationSettings android =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
     const DarwinInitializationSettings darwin = DarwinInitializationSettings();
-    const InitializationSettings settings = InitializationSettings(android: android, iOS: darwin);
+    const InitializationSettings settings = InitializationSettings(
+      android: android,
+      iOS: darwin,
+    );
     await _plugin.initialize(
       settings,
       onDidReceiveNotificationResponse: (_) => openEntryFromNotification(),
@@ -96,7 +100,10 @@ class CardioNotificationService {
       _missingEntryNotificationId + 1,
       _t('cardio_notification_title'),
       _t('cardio_notification_body'),
-      tz.TZDateTime.from(DateTime.now().add(const Duration(minutes: 15)), tz.local),
+      tz.TZDateTime.from(
+        DateTime.now().add(const Duration(minutes: 15)),
+        tz.local,
+      ),
       NotificationDetails(
         android: AndroidNotificationDetails(
           'cardio_snooze',
@@ -114,11 +121,10 @@ class CardioNotificationService {
     log('cardio_notification_scheduled');
   }
 
-  String _t(String key) =>
-      AppLocalizations.translate(
-        _localeProvider?.call() ?? const Locale('es', 'CL'),
-        key,
-      );
+  String _t(String key) => AppLocalizations.translate(
+    _localeProvider?.call() ?? const Locale('es', 'CL'),
+    key,
+  );
 
   void openEntryFromNotification() {
     log('cardio_notification_opened');

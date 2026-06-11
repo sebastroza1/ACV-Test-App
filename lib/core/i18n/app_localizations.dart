@@ -24,7 +24,10 @@ class AppLocalizations {
     return localizations!;
   }
 
-  String t(String key, [Map<String, Object?> parameters = const <String, Object?>{}]) {
+  String t(
+    String key, [
+    Map<String, Object?> parameters = const <String, Object?>{},
+  ]) {
     return _interpolate(_values[key] ?? key, parameters);
   }
 
@@ -57,7 +60,8 @@ class AppLocalizations {
         await rootBundle.loadString('assets/i18n/$languageCode.json');
     final Map<String, dynamic> map = json.decode(raw) as Map<String, dynamic>;
     _localizedValues[languageCode] = map.map(
-      (String key, dynamic value) => MapEntry<String, String>(key, value.toString()),
+      (String key, dynamic value) =>
+          MapEntry<String, String>(key, value.toString()),
     );
   }
 

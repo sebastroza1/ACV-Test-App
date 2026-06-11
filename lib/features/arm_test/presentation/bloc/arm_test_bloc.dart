@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
@@ -18,7 +19,12 @@ part 'arm_test_event.dart';
 part 'arm_test_state.dart';
 
 class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
-  ArmTestBloc(this._sensor, this._processor, this._tts, [this._localeProvider]) : super(const ArmTestState()) {
+  ArmTestBloc(
+    this._sensor,
+    this._processor,
+    this._tts, [
+    this._localeProvider,
+  ]) : super(const ArmTestState()) {
     on<ArmModuleStarted>(_onStarted);
     on<ArmFirstSideSelected>(_onSideSelected);
     on<ArmStartSidePressed>(_onStartSide);
@@ -34,8 +40,7 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
   final FlutterTts _tts;
   final Locale Function()? _localeProvider;
 
-  Locale get _locale =>
-      _localeProvider?.call() ?? const Locale('es', 'CL');
+  Locale get _locale => _localeProvider?.call() ?? const Locale('es', 'CL');
   bool _skipCurrentExercise = false;
   Completer<void>? _speakCompleter;
   bool _introSpeechPlayed = false;
@@ -84,7 +89,13 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     return session.copyWith(armDrift: drift, pronator: pron, optional: optional);
   }
 
-  Future<ArmExerciseResult?> _runExercise(ArmSide side, ArmExerciseType type, int durationSec, Emitter<ArmTestState> emit, int token) async {
+  Future<ArmExerciseResult?> _runExercise(
+    ArmSide side,
+    ArmExerciseType type,
+    int durationSec,
+    Emitter<ArmTestState> emit,
+    int token,
+  ) async {
     _skipCurrentExercise = false;
     _log('arm_exercise_started');
     await _speakInstruction(type, token);
@@ -144,7 +155,12 @@ class ArmTestBloc extends Bloc<ArmTestEvent, ArmTestState> {
     return res;
   }
 
-  Future<List<ArmImuSample>> _collectSamples(int seconds, Emitter<ArmTestState> emit, {bool measuring = false, int? token}) async {
+  Future<List<ArmImuSample>> _collectSamples(
+    int seconds,
+    Emitter<ArmTestState> emit, {
+    bool measuring = false,
+    int? token,
+  }) async {
     final List<ArmImuSample> samples = <ArmImuSample>[];
     StreamSubscription<ArmImuSample>? sub;
     try {

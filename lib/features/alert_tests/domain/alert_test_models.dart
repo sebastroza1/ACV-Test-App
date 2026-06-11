@@ -46,10 +46,10 @@ class AlertTestLocation {
     );
   }
 
-  factory AlertTestLocation.unavailable([
+  factory AlertTestLocation.unavailable({
     String? reasonKey,
     Locale locale = const Locale('es', 'CL'),
-  ]) {
+  }) {
     final String key = reasonKey ?? 'alert_location_unavailable';
     return AlertTestLocation._(
       description: AppLocalizations.translate(locale, key),
@@ -76,17 +76,4 @@ enum AlertTestStatus {
   const AlertTestStatus(this.localizationKey);
   final String localizationKey;
 
-  String get label => switch (this) {
-    AlertTestStatus.preparing => 'Preparando alerta.',
-    AlertTestStatus.requestingPermissions => 'Solicitando permisos.',
-    AlertTestStatus.gettingLocation => 'Obteniendo ubicación.',
-    AlertTestStatus.locationPermissionDenied => 'Permiso ubicación denegado.',
-    AlertTestStatus.sendingSms => 'Enviando SMS.',
-    AlertTestStatus.smsSent => 'SMS enviado correctamente.',
-    AlertTestStatus.smsPermissionDenied => 'Permiso SMS denegado.',
-    AlertTestStatus.smsError => 'Error al enviar SMS.',
-    AlertTestStatus.iosUnavailable =>
-      'El envío automático de SMS no está disponible en iOS.',
-    AlertTestStatus.finished => 'Alerta finalizada por el usuario.',
-  };
 }

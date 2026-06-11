@@ -23,8 +23,8 @@ class AlertTestLocationService {
     if (!permission.isGranted) {
       return AlertTestLocationResult(
         location: AlertTestLocation.unavailable(
-          'alert_location_permission_denied',
-          locale,
+          reasonKey: 'alert_location_permission_denied',
+          locale: locale,
         ),
         permissionDenied: true,
       );
@@ -33,8 +33,8 @@ class AlertTestLocationService {
     if (!await Geolocator.isLocationServiceEnabled()) {
       return AlertTestLocationResult(
         location: AlertTestLocation.unavailable(
-          'alert_location_service_disabled',
-          locale,
+          reasonKey: 'alert_location_service_disabled',
+          locale: locale,
         ),
         permissionDenied: false,
       );
@@ -57,7 +57,7 @@ class AlertTestLocationService {
       );
     } catch (_) {
       return AlertTestLocationResult(
-        location: AlertTestLocation.unavailable(null, locale),
+        location: AlertTestLocation.unavailable(locale: locale),
         permissionDenied: false,
       );
     }

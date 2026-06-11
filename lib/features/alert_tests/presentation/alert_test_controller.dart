@@ -13,7 +13,8 @@ class AlertTestController extends ChangeNotifier {
     this.locale = const Locale('es', 'CL'),
     AlertTestLocationService? locationService,
     LocalSmsSenderService? smsSenderService,
-  })  : _locationService = locationService ?? AlertTestLocationService(),
+  })  : location = AlertTestLocation.unavailable(locale: locale),
+        _locationService = locationService ?? AlertTestLocationService(),
         _smsSenderService = smsSenderService ?? LocalSmsSenderService();
 
   final AlertTestInput input;
@@ -22,7 +23,7 @@ class AlertTestController extends ChangeNotifier {
   final LocalSmsSenderService _smsSenderService;
 
   AlertTestStatus status = AlertTestStatus.preparing;
-  late AlertTestLocation location = AlertTestLocation.unavailable(null, locale);
+  AlertTestLocation location;
   bool _isFinished = false;
   bool _isDisposed = false;
 
