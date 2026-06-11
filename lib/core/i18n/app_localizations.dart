@@ -11,25 +11,69 @@ class AppLocalizations {
     Locale('en', 'US'),
   ];
 
+  static final Map<String, Map<String, String>> _localizedValues =
+      <String, Map<String, String>>{};
+
   final Locale locale;
   final Map<String, String> _values;
 
   static AppLocalizations of(BuildContext context) {
-    final AppLocalizations? localizations = Localizations.of<AppLocalizations>(context, AppLocalizations);
+    final AppLocalizations? localizations =
+        Localizations.of<AppLocalizations>(context, AppLocalizations);
     assert(localizations != null, 'AppLocalizations not found');
     return localizations!;
   }
 
-  String t(String key) => _values[key] ?? key;
+  String t(
+    String key, [
+    Map<String, Object?> parameters = const <String, Object?>{},
+  ]) {
+    return _interpolate(_values[key] ?? key, parameters);
+  }
+
+  static Future<void> initialize() async {
+    await Future.wait(<Future<void>>[
+      _loadLanguage('es'),
+      _loadLanguage('en'),
+    ]);
+  }
+
+  static String translate(
+    Locale locale,
+    String key, [
+    Map<String, Object?> parameters = const <String, Object?>{},
+  ]) {
+    final String languageCode = locale.languageCode == 'en' ? 'en' : 'es';
+    final Map<String, String>? values = _localizedValues[languageCode];
+    return _interpolate(values?[key] ?? key, parameters);
+  }
 
   static Future<AppLocalizations> load(Locale locale) async {
     final String languageCode = locale.languageCode == 'en' ? 'en' : 'es';
-    final String raw = await rootBundle.loadString('assets/i18n/$languageCode.json');
+    await _loadLanguage(languageCode);
+    return AppLocalizations(locale, _localizedValues[languageCode]!);
+  }
+
+  static Future<void> _loadLanguage(String languageCode) async {
+    if (_localizedValues.containsKey(languageCode)) return;
+    final String raw =
+        await rootBundle.loadString('assets/i18n/$languageCode.json');
     final Map<String, dynamic> map = json.decode(raw) as Map<String, dynamic>;
-    return AppLocalizations(
-      locale,
-      map.map((String key, dynamic value) => MapEntry<String, String>(key, value.toString())),
+    _localizedValues[languageCode] = map.map(
+      (String key, dynamic value) =>
+          MapEntry<String, String>(key, value.toString()),
     );
+  }
+
+  static String _interpolate(
+    String value,
+    Map<String, Object?> parameters,
+  ) {
+    String result = value;
+    for (final MapEntry<String, Object?> parameter in parameters.entries) {
+      result = result.replaceAll('{${parameter.key}}', '${parameter.value ?? ''}');
+    }
+    return result;
   }
 }
 
@@ -37,7 +81,10 @@ class AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
   const AppLocalizationsDelegate();
 
   @override
-  bool isSupported(Locale locale) => AppLocalizations.supportedLocales.contains(locale);
+  bool isSupported(Locale locale) =>
+      AppLocalizations.supportedLocales.any(
+        (Locale supported) => supported.languageCode == locale.languageCode,
+      );
 
   @override
   Future<AppLocalizations> load(Locale locale) => AppLocalizations.load(locale);

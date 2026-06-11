@@ -103,8 +103,8 @@ class _PhaseStatusBanner extends StatelessWidget {
       ArmUiPhase.countdown => (Colors.blue.shade100, l10n.t('arm.countdown')),
       ArmUiPhase.measuring => (Colors.green.shade100, l10n.t('arm.measuring')),
       ArmUiPhase.sideResult => (Colors.green.shade50, l10n.t('arm.sideResult')),
-      ArmUiPhase.error => (Colors.red.shade100, 'No evaluable'),
-      _ => (Colors.blue.shade50, 'Escucha las instrucciones'),
+      ArmUiPhase.error => (Colors.red.shade100, l10n.t('arm_status_not_evaluable')),
+      _ => (Colors.blue.shade50, l10n.t('arm_listen_instructions')),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),

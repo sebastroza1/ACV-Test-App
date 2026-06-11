@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -14,14 +15,17 @@ class AlertTestLocationResult {
 }
 
 class AlertTestLocationService {
-  Future<AlertTestLocationResult> getCurrentLocation() async {
+  Future<AlertTestLocationResult> getCurrentLocation([Locale locale = const Locale('es', 'CL')]) async {
     PermissionStatus permission = await Permission.locationWhenInUse.status;
     if (!permission.isGranted) {
       permission = await Permission.locationWhenInUse.request();
     }
     if (!permission.isGranted) {
       return AlertTestLocationResult(
-        location: AlertTestLocation.unavailable('Permiso ubicación denegado.'),
+        location: AlertTestLocation.unavailable(
+          reasonKey: 'alert_location_permission_denied',
+          locale: locale,
+        ),
         permissionDenied: true,
       );
     }
@@ -29,7 +33,8 @@ class AlertTestLocationService {
     if (!await Geolocator.isLocationServiceEnabled()) {
       return AlertTestLocationResult(
         location: AlertTestLocation.unavailable(
-          'Ubicación no disponible: activa el servicio de ubicación.',
+          reasonKey: 'alert_location_service_disabled',
+          locale: locale,
         ),
         permissionDenied: false,
       );
@@ -46,12 +51,13 @@ class AlertTestLocationService {
         location: AlertTestLocation.available(
           latitude: position.latitude,
           longitude: position.longitude,
+          locale: locale,
         ),
         permissionDenied: false,
       );
     } catch (_) {
       return AlertTestLocationResult(
-        location: AlertTestLocation.unavailable(),
+        location: AlertTestLocation.unavailable(locale: locale),
         permissionDenied: false,
       );
     }
