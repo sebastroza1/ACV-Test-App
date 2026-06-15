@@ -133,7 +133,9 @@ class _FaceContent extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: result == null ? _CameraPanel(state: state, onSwitch: onSwitch) : _ResultPanel(result: result),
+            child: result == null
+                ? _CameraPanel(state: state, onSwitch: onSwitch)
+                : _ResultPanel(resultText: result.resultadoTexto),
           ),
           const SizedBox(height: 14),
           if (result == null) ...<Widget>[
@@ -233,12 +235,13 @@ class _CameraPanel extends StatelessWidget {
 }
 
 class _ResultPanel extends StatelessWidget {
-  const _ResultPanel({required this.result});
-  final HybridFaceResult result;
+  const _ResultPanel({required this.resultText});
+
+  final String resultText;
 
   @override
   Widget build(BuildContext context) {
-    final _FaceResultCopy copy = _FaceResultCopy.from(result.resultadoTexto);
+    final _FaceResultCopy copy = _FaceResultCopy.from(resultText);
     return Card(
       margin: EdgeInsets.zero,
       elevation: 0,
