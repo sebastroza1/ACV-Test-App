@@ -1,38 +1,23 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show Size;
+import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
-import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import 'package:permission_handler/permission_handler.dart';
-
-class FaceFrame {
-  const FaceFrame({
-    required this.bytes,
-    this.width,
-    this.height,
-    this.rotationDegrees = 0,
-  });
-
-  final List<int> bytes;
-  final int? width;
-  final int? height;
-  final int rotationDegrees;
-
-  bool get hasImageData => bytes.isNotEmpty;
-}
 
 class FacePreviewFrame {
   const FacePreviewFrame({
-    required this.image,
-    required this.previewSize,
-    required this.rotation,
+    required this.nv21Bytes,
+    required this.width,
+    required this.height,
+    required this.rotationDegrees,
   });
 
-  final CameraImage image;
-  final Size previewSize;
-  final InputImageRotation rotation;
+  final Uint8List nv21Bytes;
+  final int width;
+  final int height;
+  final int rotationDegrees;
 }
 
 abstract class FaceCameraDataSource {
@@ -42,29 +27,26 @@ abstract class FaceCameraDataSource {
   Future<void> initializeFrontCamera();
   Future<void> switchCamera();
   Future<bool> canSwitchCamera();
-
   Stream<FacePreviewFrame> previewFrames();
-
-  Future<FaceFrame> captureStill();
-
   Future<void> dispose();
 }
 
 class CameraFaceDataSource implements FaceCameraDataSource {
-  CameraFaceDataSource();
-
-  final ValueNotifier<CameraController?> _controllerNotifier = ValueNotifier<CameraController?>(null);
-  final StreamController<FacePreviewFrame> _previewController = StreamController<FacePreviewFrame>.broadcast();
+  final ValueNotifier<CameraController?> _controllerNotifier =
+      ValueNotifier<CameraController?>(null);
+  final StreamController<FacePreviewFrame> _previewController =
+      StreamController<FacePreviewFrame>.broadcast();
 
   CameraController? _controller;
   List<CameraDescription> _availableCameras = <CameraDescription>[];
   CameraLensDirection _activeLensDirection = CameraLensDirection.front;
   bool _streaming = false;
-  bool _busy = false;
-  bool _capturing = false;
+  bool _convertingFrame = false;
+  bool _disposed = false;
 
   @override
-  ValueListenable<CameraController?> get cameraListenable => _controllerNotifier;
+  ValueListenable<CameraController?> get cameraListenable =>
+      _controllerNotifier;
 
   @override
   CameraLensDirection get activeLensDirection => _activeLensDirection;
@@ -75,15 +57,19 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       return;
     }
 
-    debugPrint('[FACE_CAMERA] requesting_camera_permission');
     final PermissionStatus status = await Permission.camera.request();
-    debugPrint('[FACE_CAMERA] camera_permission_status=$status');
     if (!status.isGranted) {
-      throw CameraException('face_camera_permission_denied', 'Camera permission denied.');
+      throw CameraException(
+        'face_camera_permission_denied',
+        'Camera permission denied.',
+      );
     }
 
     _availableCameras = await availableCameras();
-    await _initializeCameraForLens(CameraLensDirection.front, fallbackToFirst: true);
+    await _initializeCameraForLens(
+      CameraLensDirection.front,
+      fallbackToFirst: true,
+    );
   }
 
   @override
@@ -94,18 +80,19 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     final Set<CameraLensDirection> supportedLens = _availableCameras
         .map((CameraDescription camera) => camera.lensDirection)
         .toSet();
-    return supportedLens.contains(CameraLensDirection.front) && supportedLens.contains(CameraLensDirection.back);
+    return supportedLens.contains(CameraLensDirection.front) &&
+        supportedLens.contains(CameraLensDirection.back);
   }
 
   @override
   Future<void> switchCamera() async {
-    final bool canToggle = await canSwitchCamera();
-    if (!canToggle || _capturing) {
+    if (!await canSwitchCamera()) {
       return;
     }
-    final CameraLensDirection next = _activeLensDirection == CameraLensDirection.front
-        ? CameraLensDirection.back
-        : CameraLensDirection.front;
+    final CameraLensDirection next =
+        _activeLensDirection == CameraLensDirection.front
+            ? CameraLensDirection.back
+            : CameraLensDirection.front;
     await _initializeCameraForLens(next, fallbackToFirst: false);
   }
 
@@ -117,61 +104,72 @@ class CameraFaceDataSource implements FaceCameraDataSource {
       _availableCameras = await availableCameras();
     }
     if (_availableCameras.isEmpty) {
-      throw CameraException('face_camera_unavailable', 'No camera available.');
+      throw CameraException(
+        'face_camera_unavailable',
+        'No camera available.',
+      );
     }
 
     final CameraDescription selected = _availableCameras.firstWhere(
       (CameraDescription camera) => camera.lensDirection == lensDirection,
-      orElse: () => fallbackToFirst ? _availableCameras.first : _availableCameras.first,
+      orElse: () {
+        if (fallbackToFirst) {
+          return _availableCameras.first;
+        }
+        throw CameraException(
+          'face_camera_lens_unavailable',
+          'Requested camera lens is not available.',
+        );
+      },
     );
 
     final CameraController? previous = _controller;
-    if (previous != null && previous.value.isStreamingImages) {
-      await previous.stopImageStream();
+    if (previous?.value.isStreamingImages ?? false) {
+      await previous!.stopImageStream();
       _streaming = false;
     }
     await previous?.dispose();
 
-    debugPrint('[FACE_CAMERA] initializing_camera lens=${selected.lensDirection.name} name=${selected.name}');
     final CameraController controller = CameraController(
       selected,
       ResolutionPreset.medium,
       enableAudio: false,
-      imageFormatGroup: Platform.isAndroid ? ImageFormatGroup.nv21 : ImageFormatGroup.bgra8888,
+      imageFormatGroup:
+          Platform.isAndroid ? ImageFormatGroup.nv21 : ImageFormatGroup.bgra8888,
     );
-
     await controller.initialize();
+
     _controller = controller;
-    _controllerNotifier.value = controller;
     _activeLensDirection = selected.lensDirection;
-    debugPrint('[FACE_CAMERA] camera_initialized lens=${_activeLensDirection.name}');
+    _controllerNotifier.value = controller;
     await _startStreaming(controller);
   }
 
   Future<void> _startStreaming(CameraController controller) async {
-    if (_streaming) {
+    if (_streaming || !Platform.isAndroid) {
       return;
     }
     _streaming = true;
 
     await controller.startImageStream((CameraImage image) {
-      if (_busy || _previewController.isClosed) {
+      if (_convertingFrame || _previewController.isClosed) {
         return;
       }
-      _busy = true;
+      _convertingFrame = true;
       try {
+        final Uint8List nv21 = AndroidNv21Converter.convert(image);
         _previewController.add(
           FacePreviewFrame(
-            image: image,
-            previewSize: Size(
-              image.width.toDouble(),
-              image.height.toDouble(),
-            ),
-            rotation: _rotationFromController(controller.description.sensorOrientation),
+            nv21Bytes: nv21,
+            width: image.width,
+            height: image.height,
+            rotationDegrees: controller.description.sensorOrientation,
           ),
         );
+      } catch (error) {
+        debugPrint('[FACE_CAMERA] frame_conversion_failed=$error');
       } finally {
-        _busy = false;
+        _convertingFrame = false;
       }
     });
   }
@@ -180,54 +178,11 @@ class CameraFaceDataSource implements FaceCameraDataSource {
   Stream<FacePreviewFrame> previewFrames() => _previewController.stream;
 
   @override
-  Future<FaceFrame> captureStill() async {
-    final CameraController? controller = _controller;
-    if (controller == null) {
-      debugPrint('[FACE_ERROR][FACE_CAMERA] capture_requested_without_controller');
-      return const FaceFrame(bytes: <int>[]);
-    }
-
-    while (_capturing || controller.value.isTakingPicture) {
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-    }
-    _capturing = true;
-
-    try {
-      if (controller.value.isStreamingImages) {
-        await controller.stopImageStream();
-        _streaming = false;
-      }
-
-      final XFile image = await controller.takePicture();
-      final List<int> bytes = await image.readAsBytes();
-
-      await _startStreaming(controller);
-      await Future<void>.delayed(const Duration(milliseconds: 80));
-
-      return FaceFrame(
-        bytes: bytes,
-        width: controller.value.previewSize?.width.toInt(),
-        height: controller.value.previewSize?.height.toInt(),
-        rotationDegrees: controller.description.sensorOrientation,
-      );
-    } catch (error) {
-      debugPrint('[FACE_ERROR][FACE_CAMERA] capture_failed error=$error');
-      return const FaceFrame(bytes: <int>[]);
-    } finally {
-      if (!_streaming && controller.value.isInitialized) {
-        try {
-          await _startStreaming(controller);
-        } catch (error) {
-          debugPrint('[FACE_ERROR][FACE_CAMERA] stream_restart_failed error=$error');
-        }
-      }
-      _capturing = false;
-    }
-  }
-
-  @override
   Future<void> dispose() async {
-    debugPrint('[FACE_CAMERA] disposing_camera_resources');
+    if (_disposed) {
+      return;
+    }
+    _disposed = true;
     if (_streaming && _controller != null) {
       await _controller!.stopImageStream();
       _streaming = false;
@@ -236,21 +191,138 @@ class CameraFaceDataSource implements FaceCameraDataSource {
     _controller = null;
     _controllerNotifier.value = null;
     await _previewController.close();
-    debugPrint('[FACE_CAMERA] camera_resources_released');
+    _controllerNotifier.dispose();
+  }
+}
+
+class AndroidNv21Converter {
+  const AndroidNv21Converter._();
+
+  static Uint8List convert(CameraImage image) {
+    if (image.planes.isEmpty) {
+      throw StateError('Camera frame has no image planes.');
+    }
+
+    final int width = image.width;
+    final int height = image.height;
+    final int ySize = width * height;
+    final int chromaWidth = (width + 1) ~/ 2;
+    final int chromaHeight = (height + 1) ~/ 2;
+    final int expectedSize = ySize + chromaWidth * chromaHeight * 2;
+
+    if (image.planes.length == 1) {
+      final Plane plane = image.planes.first;
+      final Uint8List bytes = plane.bytes;
+      if (bytes.length < expectedSize) {
+        throw StateError(
+          'Invalid NV21 frame size: ${bytes.length}, expected $expectedSize.',
+        );
+      }
+      if (plane.bytesPerRow == width && bytes.length == expectedSize) {
+        return Uint8List.fromList(bytes);
+      }
+
+      final int rowStride = plane.bytesPerRow;
+      final int chromaOffset = rowStride * height;
+      if (bytes.length < chromaOffset + rowStride * chromaHeight) {
+        throw StateError('Invalid padded NV21 camera frame.');
+      }
+      final Uint8List output = Uint8List(expectedSize);
+      for (int row = 0; row < height; row++) {
+        output.setRange(
+          row * width,
+          (row + 1) * width,
+          bytes,
+          row * rowStride,
+        );
+      }
+      for (int row = 0; row < chromaHeight; row++) {
+        output.setRange(
+          ySize + row * width,
+          ySize + (row + 1) * width,
+          bytes,
+          chromaOffset + row * rowStride,
+        );
+      }
+      return output;
+    }
+
+    if (image.planes.length < 3) {
+      throw StateError(
+        'Unsupported Android camera plane count: ${image.planes.length}.',
+      );
+    }
+
+    final Uint8List output = Uint8List(expectedSize);
+    final Plane yPlane = image.planes[0];
+    final Plane uPlane = image.planes[1];
+    final Plane vPlane = image.planes[2];
+
+    _copyLumaPlane(
+      source: yPlane.bytes,
+      destination: output,
+      width: width,
+      height: height,
+      rowStride: yPlane.bytesPerRow,
+      pixelStride: yPlane.bytesPerPixel ?? 1,
+    );
+    _copyChromaPlanesAsNv21(
+      uPlane: uPlane,
+      vPlane: vPlane,
+      destination: output,
+      destinationOffset: ySize,
+      chromaWidth: chromaWidth,
+      chromaHeight: chromaHeight,
+    );
+    return output;
   }
 
-  InputImageRotation _rotationFromController(int orientation) {
-    return switch (orientation) {
-      90 => InputImageRotation.rotation90deg,
-      180 => InputImageRotation.rotation180deg,
-      270 => InputImageRotation.rotation270deg,
-      _ => InputImageRotation.rotation0deg,
-    };
+  static void _copyLumaPlane({
+    required Uint8List source,
+    required Uint8List destination,
+    required int width,
+    required int height,
+    required int rowStride,
+    required int pixelStride,
+  }) {
+    int destinationIndex = 0;
+    for (int row = 0; row < height; row++) {
+      final int rowStart = row * rowStride;
+      for (int column = 0; column < width; column++) {
+        destination[destinationIndex++] =
+            source[rowStart + column * pixelStride];
+      }
+    }
+  }
+
+  static void _copyChromaPlanesAsNv21({
+    required Plane uPlane,
+    required Plane vPlane,
+    required Uint8List destination,
+    required int destinationOffset,
+    required int chromaWidth,
+    required int chromaHeight,
+  }) {
+    final int uPixelStride = uPlane.bytesPerPixel ?? 1;
+    final int vPixelStride = vPlane.bytesPerPixel ?? 1;
+    int destinationIndex = destinationOffset;
+
+    for (int row = 0; row < chromaHeight; row++) {
+      final int uRowStart = row * uPlane.bytesPerRow;
+      final int vRowStart = row * vPlane.bytesPerRow;
+      for (int column = 0; column < chromaWidth; column++) {
+        destination[destinationIndex++] =
+            vPlane.bytes[vRowStart + column * vPixelStride];
+        destination[destinationIndex++] =
+            uPlane.bytes[uRowStart + column * uPixelStride];
+      }
+    }
   }
 }
 
 class MockFaceDataSource implements FaceCameraDataSource {
-  final ValueNotifier<CameraController?> _controller = ValueNotifier<CameraController?>(null);
+  final ValueNotifier<CameraController?> _controller =
+      ValueNotifier<CameraController?>(null);
 
   @override
   ValueListenable<CameraController?> get cameraListenable => _controller;
@@ -262,12 +334,9 @@ class MockFaceDataSource implements FaceCameraDataSource {
   Future<bool> canSwitchCamera() async => false;
 
   @override
-  Future<FaceFrame> captureStill() async {
-    return const FaceFrame(bytes: <int>[1, 2, 3, 4], width: 640, height: 480);
+  Future<void> dispose() async {
+    _controller.dispose();
   }
-
-  @override
-  Future<void> dispose() async {}
 
   @override
   Future<void> initializeFrontCamera() async {}
@@ -276,43 +345,6 @@ class MockFaceDataSource implements FaceCameraDataSource {
   Future<void> switchCamera() async {}
 
   @override
-  Stream<FacePreviewFrame> previewFrames() => const Stream<FacePreviewFrame>.empty();
-}
-
-InputImage? createInputImageFromPreviewFrame(FacePreviewFrame frame) {
-  final CameraImage image = frame.image;
-
-  if (Platform.isAndroid) {
-    if (image.planes.isEmpty) {
-      return null;
-    }
-
-    final Uint8List bytes = image.planes.first.bytes;
-    final InputImageMetadata metadata = InputImageMetadata(
-      size: Size(image.width.toDouble(), image.height.toDouble()),
-      rotation: frame.rotation,
-      format: InputImageFormat.nv21,
-      bytesPerRow: image.planes.first.bytesPerRow,
-    );
-
-    return InputImage.fromBytes(bytes: bytes, metadata: metadata);
-  }
-
-  if (Platform.isIOS) {
-    if (image.planes.isEmpty) {
-      return null;
-    }
-
-    final Uint8List bytes = image.planes.first.bytes;
-    final InputImageMetadata metadata = InputImageMetadata(
-      size: Size(image.width.toDouble(), image.height.toDouble()),
-      rotation: frame.rotation,
-      format: InputImageFormat.bgra8888,
-      bytesPerRow: image.planes.first.bytesPerRow,
-    );
-
-    return InputImage.fromBytes(bytes: bytes, metadata: metadata);
-  }
-
-  return null;
+  Stream<FacePreviewFrame> previewFrames() =>
+      const Stream<FacePreviewFrame>.empty();
 }

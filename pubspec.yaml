@@ -16,13 +16,10 @@ dependencies:
   get_it: ^7.7.0
   equatable: ^2.0.5
   speech_to_text: ^7.3.0
-  google_mlkit_face_detection: ^0.12.0
-  google_mlkit_face_mesh_detection: ^0.3.0
   camera: ^0.11.0+2
   sensors_plus: ^6.1.1
   permission_handler: ^11.3.1
   geolocator: ^13.0.2
-  image: ^4.2.0
   tflite_flutter: ^0.11.0
   shared_preferences: ^2.5.3
   audioplayers: ^6.1.0
@@ -41,4 +38,8 @@ flutter:
   assets:
     - assets/i18n/
     - assets/config/
-    - artifacts/
+    - models_mobile/face_landmarker.task
+    - models_mobile/stage1_asymmetry_best.tflite
+    - models_mobile/stage1_asymmetry_feature_schema.json
+    - models_mobile/stage2_central_best.tflite
+    - models_mobile/stage2_central_feature_schema.json

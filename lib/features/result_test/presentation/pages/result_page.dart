@@ -74,7 +74,12 @@ class ResultPage extends StatelessWidget {
                     value: l10n.t(state.assessment!.category),
                   ),
                   const SizedBox(height: 16),
-                  _ArmResultSection(armAssessment: payload.armAssessment, l10n: l10n),
+                  _ModuleResultsSection(
+                    faceAssessment: payload.faceAssessment,
+                    speechAssessment: payload.speechAssessment,
+                    armAssessment: payload.armAssessment,
+                    l10n: l10n,
+                  ),
                   const SizedBox(height: 16),
                   Text(
                     l10n.t('result_recommendation'),
@@ -101,9 +106,16 @@ class ResultPage extends StatelessWidget {
   }
 }
 
-class _ArmResultSection extends StatelessWidget {
-  const _ArmResultSection({required this.armAssessment, required this.l10n});
+class _ModuleResultsSection extends StatelessWidget {
+  const _ModuleResultsSection({
+    required this.faceAssessment,
+    required this.speechAssessment,
+    required this.armAssessment,
+    required this.l10n,
+  });
 
+  final FaceAssessment faceAssessment;
+  final SpeechAssessment speechAssessment;
   final ArmAssessment armAssessment;
   final AppLocalizations l10n;
 
@@ -115,10 +127,18 @@ class _ArmResultSection extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(l10n.t('result_arm_title'), style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
+            Text(l10n.t('result_modules_title'), style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
             _MetricRow(
-              label: l10n.t('result_arm_suspicion_percentage'),
+              label: l10n.t('result_face_percentage'),
+              value: '${faceAssessment.score.toStringAsFixed(0)}%',
+            ),
+            _MetricRow(
+              label: l10n.t('result_speech_percentage'),
+              value: '${speechAssessment.score.toStringAsFixed(0)}%',
+            ),
+            _MetricRow(
+              label: l10n.t('result_arm_percentage'),
               value: '${armAssessment.score.toStringAsFixed(0)}%',
             ),
           ],

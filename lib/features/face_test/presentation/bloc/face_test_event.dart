@@ -4,49 +4,28 @@ sealed class FaceTestEvent extends Equatable {
   const FaceTestEvent();
 
   @override
-  List<Object?> get props => <Object?>[];
+  List<Object?> get props => const <Object?>[];
 }
 
 class InitializeFaceTest extends FaceTestEvent {
   const InitializeFaceTest();
 }
 
-class FaceDetectedInPreviewChanged extends FaceTestEvent {
-  const FaceDetectedInPreviewChanged(this.status);
+class HybridFaceStateChanged extends FaceTestEvent {
+  const HybridFaceStateChanged(this.liveState);
 
-  final FaceDetectionStatus status;
-
-  @override
-  List<Object?> get props => <Object?>[status];
-}
-
-class FaceCaptureProgressChanged extends FaceTestEvent {
-  const FaceCaptureProgressChanged(this.progress);
-
-  final FaceCaptureProgress progress;
+  final HybridFaceLiveState liveState;
 
   @override
-  List<Object?> get props => <Object?>[progress];
-}
-
-class CaptureNeutralSeriesRequested extends FaceTestEvent {
-  const CaptureNeutralSeriesRequested();
-}
-
-class CaptureSmileSeriesRequested extends FaceTestEvent {
-  const CaptureSmileSeriesRequested();
-}
-
-class CaptureAngrySeriesRequested extends FaceTestEvent {
-  const CaptureAngrySeriesRequested();
-}
-
-class CaptureCurrentStepRequested extends FaceTestEvent {
-  const CaptureCurrentStepRequested();
+  List<Object?> get props => <Object?>[liveState];
 }
 
 class ToggleCameraRequested extends FaceTestEvent {
   const ToggleCameraRequested();
+}
+
+class RetryFaceMeasurement extends FaceTestEvent {
+  const RetryFaceMeasurement();
 }
 
 class ResetFaceTest extends FaceTestEvent {

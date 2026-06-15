@@ -2,7 +2,6 @@ class AppConfig {
   const AppConfig({
     required this.useMocks,
     required this.speech,
-    required this.face,
     required this.arm,
     required this.score,
   });
@@ -12,9 +11,6 @@ class AppConfig {
       useMocks: json['useMocks'] as bool? ?? true,
       speech: SpeechConfig.fromJson(
         json['speech'] as Map<String, dynamic>? ?? <String, dynamic>{},
-      ),
-      face: FaceConfig.fromJson(
-        json['face'] as Map<String, dynamic>? ?? <String, dynamic>{},
       ),
       arm: ArmConfig.fromJson(
         json['arm'] as Map<String, dynamic>? ?? <String, dynamic>{},
@@ -27,7 +23,6 @@ class AppConfig {
 
   final bool useMocks;
   final SpeechConfig speech;
-  final FaceConfig face;
   final ArmConfig arm;
   final ScoreConfig score;
 }
@@ -52,43 +47,6 @@ class SpeechConfig {
   final int expectedDurationSeconds;
   final double maxErrorRate;
   final String phraseLocalizationKey;
-}
-
-class FaceConfig {
-  const FaceConfig({
-    required this.classifierThreshold,
-    required this.minConfidence,
-    required this.modelAssetPath,
-    required this.featureSpecAssetPath,
-    required this.expectedLandmarkCount,
-    required this.expectedVectorLength,
-    required this.runInBackgroundIsolate,
-    required this.maxImageFailuresPerBlock,
-  });
-
-  factory FaceConfig.fromJson(Map<String, dynamic> json) => FaceConfig(
-        classifierThreshold:
-            (json['classifierThreshold'] as num? ?? 0.37).toDouble(),
-        minConfidence: (json['minConfidence'] as num? ?? 0.55).toDouble(),
-        modelAssetPath: json['modelAssetPath'] as String? ??
-            'artifacts/palsy_facemesh_mobile.tflite',
-        featureSpecAssetPath: json['featureSpecAssetPath'] as String? ??
-            'artifacts/feature_spec.json',
-        expectedLandmarkCount: json['expectedLandmarkCount'] as int? ?? 468,
-        expectedVectorLength: json['expectedVectorLength'] as int? ?? 1001,
-        runInBackgroundIsolate:
-            json['runInBackgroundIsolate'] as bool? ?? true,
-        maxImageFailuresPerBlock: json['maxImageFailuresPerBlock'] as int? ?? 4,
-      );
-
-  final double classifierThreshold;
-  final double minConfidence;
-  final String modelAssetPath;
-  final String featureSpecAssetPath;
-  final int expectedLandmarkCount;
-  final int expectedVectorLength;
-  final bool runInBackgroundIsolate;
-  final int maxImageFailuresPerBlock;
 }
 
 class ArmConfig {
