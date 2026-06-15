@@ -73,17 +73,26 @@ class HybridFaceAnalyzer {
     if (_initialized) {
       return;
     }
-    _stage1Columns = await _loadColumns('models_mobile/stage1_asymmetry_feature_schema.json');
-    _stage2Columns = await _loadColumns('models_mobile/stage2_central_feature_schema.json');
+    _stage1Columns = await _loadColumns(
+      'models_mobile/stage1_asymmetry_feature_schema.json',
+    );
+    _stage2Columns = await _loadColumns(
+      'models_mobile/stage2_central_feature_schema.json',
+    );
     if (_stage1Columns.length != 237 || _stage2Columns.length != 237) {
-      throw StateError('Los schemas faciales deben contener exactamente 237 features.');
+      throw StateError(
+        'Los schemas faciales deben contener exactamente 237 features.',
+      );
     }
     try {
-      final Interpreter stage1 =
-          await Interpreter.fromAsset('models_mobile/stage1_asymmetry_best.tflite');
+      final Interpreter stage1 = await Interpreter.fromAsset(
+        'models_mobile/stage1_asymmetry_best.tflite',
+      );
       if (stage1.getInputTensor(0).shape.last != 237) {
         stage1.close();
-        throw StateError('Stage 1 no acepta el vector esperado de 237 features.');
+        throw StateError(
+          'Stage 1 no acepta el vector esperado de 237 features.',
+        );
       }
       _stage1 = stage1;
       debugPrint('[FACE_HYBRID] stage1_tflite_loaded=true');
@@ -95,11 +104,14 @@ class HybridFaceAnalyzer {
       );
     }
     try {
-      final Interpreter stage2 =
-          await Interpreter.fromAsset('models_mobile/stage2_central_best.tflite');
+      final Interpreter stage2 = await Interpreter.fromAsset(
+        'models_mobile/stage2_central_best.tflite',
+      );
       if (stage2.getInputTensor(0).shape.last != 237) {
         stage2.close();
-        throw StateError('Stage 2 no acepta el vector esperado de 237 features.');
+        throw StateError(
+          'Stage 2 no acepta el vector esperado de 237 features.',
+        );
       }
       _stage2 = stage2;
       debugPrint('[FACE_HYBRID] stage2_tflite_loaded=true');
@@ -141,17 +153,20 @@ class HybridFaceAnalyzer {
     final double modelDroop = _stage1 == null
         ? geometricScore
         : _predict(_stage1!, _stage1Columns, features);
-    final double modelCentral =
-        _stage2 == null ? 0 : _predict(_stage2!, _stage2Columns, features);
+    final double modelCentral = _stage2 == null
+        ? 0.0
+        : _predict(_stage2!, _stage2Columns, features);
 
-    double droopFinal = _clip(geomWeight * geometricScore + (1 - geomWeight) * modelDroop);
+    double droopFinal = _clip(
+      geomWeight * geometricScore + (1 - geomWeight) * modelDroop,
+    );
     if (geometricScore < 0.25) {
       droopFinal = math.min(droopFinal, 0.38);
     } else if (geometricScore < 0.40) {
       droopFinal = math.min(droopFinal, 0.58);
     }
     final double centralFinal =
-        _stage2 != null && droopFinal >= centralGate ? modelCentral : 0;
+        _stage2 != null && droopFinal >= centralGate ? modelCentral : 0.0;
 
     final String side = geometry['mouth_vertical_diff']!.abs() < 0.045
         ? 'No claro'
