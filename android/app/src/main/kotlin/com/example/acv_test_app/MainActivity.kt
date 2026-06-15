@@ -12,6 +12,7 @@ class MainActivity: FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        FaceLandmarkerChannel(this, flutterEngine)
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, localSmsChannelName)
             .setMethodCallHandler { call, result ->

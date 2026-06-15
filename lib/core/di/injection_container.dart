@@ -18,15 +18,8 @@ import '../../features/arm_test/domain/repositories/arm_test_repository.dart';
 import '../../features/arm_test/domain/usecases/run_arm_test_usecase.dart';
 import '../../features/arm_test/presentation/bloc/arm_test_bloc.dart';
 import '../../features/face_test/data/datasources/face_capture_data_source.dart';
-import '../../features/face_test/data/datasources/face_landmark_data_source.dart';
-import '../../features/face_test/data/datasources/face_preview_context.dart';
-import '../../features/face_test/data/datasources/face_preview_face_detector_data_source.dart';
-import '../../features/face_test/data/datasources/facial_droop_model_data_source.dart';
-import '../../features/face_test/data/processors/face_feature_builder.dart';
-import '../../features/face_test/data/processors/face_preprocessor.dart';
-import '../../features/face_test/data/repositories/face_test_repository_impl.dart';
-import '../../features/face_test/domain/repositories/face_test_repository.dart';
-import '../../features/face_test/domain/usecases/face_test_usecases.dart';
+import '../../features/face_test/data/datasources/hybrid_face_service.dart';
+import '../../features/face_test/data/processors/hybrid_face_analyzer.dart';
 import '../../features/face_test/presentation/bloc/face_test_bloc.dart';
 import '../../features/result_test/domain/services/score_engine.dart';
 import '../../features/result_test/domain/usecases/calculate_final_assessment_usecase.dart';
@@ -86,51 +79,14 @@ Future<void> configureDependencies() async {
     ..registerLazySingleton<SpeakScoringService>(SpeakScoringService.new)
     ..registerLazySingleton<SpeakPromptFactory>(SpeakPromptFactory.new)
     ..registerFactory<SpeechTestBloc>(() => SpeechTestBloc(getIt(), getIt(), getIt(), getIt(), getIt()))
-    ..registerLazySingleton<FaceCameraDataSource>(
+    ..registerFactory<FaceCameraDataSource>(
       () => config.useMocks ? MockFaceDataSource() : CameraFaceDataSource(),
     )
-    ..registerLazySingleton<FacePreviewContext>(FacePreviewContext.new)
-    ..registerLazySingleton<FacePreviewFaceDetectorDataSource>(
-      () => config.useMocks
-          ? MockFacePreviewFaceDetectorDataSource()
-          : MlKitFacePreviewFaceDetectorDataSource(cameraDataSource: getIt(), previewContext: getIt()),
+    ..registerFactory<HybridFaceAnalyzer>(HybridFaceAnalyzer.new)
+    ..registerFactory<HybridFaceService>(
+      () => HybridFaceService(camera: getIt(), analyzer: getIt()),
     )
-    ..registerLazySingleton<FacePreprocessor>(FacePreprocessor.new)
-    ..registerLazySingleton<FaceFeatureBuilder>(FaceFeatureBuilder.new)
-    ..registerLazySingleton<FaceLandmarkDataSource>(
-      () => config.useMocks
-          ? MockFaceLandmarkDataSource(config.face)
-          : MlKitFaceLandmarkDataSource(config.face, getIt(), getIt(), getIt()),
-    )
-    ..registerLazySingleton<FacialDroopModelDataSource>(
-      () => config.useMocks ? MockFacialDroopModelDataSource() : TfliteFacialDroopModelDataSource(config.face),
-    )
-    ..registerLazySingleton<FaceTestRepository>(
-      () => FaceTestRepositoryImpl(
-        cameraDataSource: getIt(),
-        previewFaceDetectorDataSource: getIt(),
-        landmarkDataSource: getIt(),
-        modelDataSource: getIt(),
-        config: config.face,
-      ),
-    )
-    ..registerLazySingleton<StartFaceCameraUseCase>(() => StartFaceCameraUseCase(getIt()))
-    ..registerLazySingleton<DetectFaceInPreviewUseCase>(() => DetectFaceInPreviewUseCase(getIt()))
-    ..registerLazySingleton<CaptureFaceSeriesUseCase>(() => CaptureFaceSeriesUseCase(getIt()))
-    ..registerLazySingleton<WatchFaceCaptureProgressUseCase>(() => WatchFaceCaptureProgressUseCase(getIt()))
-    ..registerLazySingleton<BuildFinalFaceResultUseCase>(() => BuildFinalFaceResultUseCase(getIt()))
-    ..registerLazySingleton<DisposeFaceCameraUseCase>(() => DisposeFaceCameraUseCase(getIt()))
-    ..registerFactory<FaceTestBloc>(
-      () => FaceTestBloc(
-        startFaceCameraUseCase: getIt(),
-        detectFaceInPreviewUseCase: getIt(),
-        captureFaceSeriesUseCase: getIt(),
-        watchFaceCaptureProgressUseCase: getIt(),
-        buildFinalFaceResultUseCase: getIt(),
-        disposeFaceCameraUseCase: getIt(),
-        cameraDataSource: getIt(),
-      ),
-    )
+    ..registerFactory<FaceTestBloc>(() => FaceTestBloc(getIt()))
     ..registerLazySingleton<PhoneMotionDataSource>(
       () => config.useMocks
           ? MockPhoneMotionDataSource()

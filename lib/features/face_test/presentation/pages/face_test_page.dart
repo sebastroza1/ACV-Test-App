@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
-import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../speech_test/presentation/pages/speech_test_page.dart';
 import '../../domain/entities/face_assessment.dart';
@@ -13,7 +12,6 @@ import '../bloc/face_test_bloc.dart';
 
 class FaceTestPage extends StatefulWidget {
   const FaceTestPage({super.key});
-
   static const String routeName = '/face';
 
   @override
@@ -21,442 +19,296 @@ class FaceTestPage extends StatefulWidget {
 }
 
 class _FaceTestPageState extends State<FaceTestPage> {
-  String _lastToastKey = '';
-  bool _didNavigateToSpeak = false;
   bool _isHandlingBack = false;
 
   @override
   void initState() {
     super.initState();
-    _setImmersiveMode();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     getIt<FastTestSessionManager>().restartSession(reason: 'face_started');
     context.read<FaceTestBloc>().add(const InitializeFaceTest());
   }
 
   @override
   void dispose() {
-    _restoreSystemUi();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) async {
-        if (didPop || _isHandlingBack) return;
-        _isHandlingBack = true;
-        await _handleBackNavigation();
+        if (!didPop && !_isHandlingBack) await _handleBack();
       },
       child: Scaffold(
-        body: BlocListener<FaceTestBloc, FaceTestState>(
-        listenWhen: (FaceTestState previous, FaceTestState current) {
-          if (previous.currentStep != FaceStep.done && current.currentStep == FaceStep.done) {
-            return true;
-          }
-          if (current is FaceError) {
-            return true;
-          }
-          return current.captureProgress.message != previous.captureProgress.message;
-        },
-        listener: (BuildContext context, FaceTestState state) async {
-          if (!mounted) {
-            return;
-          }
-          if (state.currentStep == FaceStep.done && state.finalResult != null && !_didNavigateToSpeak) {
-            _didNavigateToSpeak = true;
-            await Future<void>.delayed(const Duration(seconds: 2));
-            if (!mounted) {
-              return;
-            }
-            _goToSpeak(context, state.finalResult!);
-            return;
-          }
-          if (state is FaceError) {
-            debugPrint('[FACE_ERROR][FACE_UI] visible_error=${state.message}');
-            _showFeedback(context, _localizedFaceError(l10n, state.message), isError: true);
-            return;
-          }
-
-          final String message = _progressMessage(context, state.captureProgress.message);
-          if (message.isEmpty || message == _lastToastKey) {
-            return;
-          }
-          _lastToastKey = message;
-          _showFeedback(context, message);
-        },
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: BlocBuilder<FaceTestBloc, FaceTestState>(
-              builder: (BuildContext context, FaceTestState state) {
-                final double bottomInset = MediaQuery.viewPaddingOf(context).bottom;
-                final double buttonBottomPadding = bottomInset + 12;
-                if (state is FaceLoading || state is FaceInitial) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                if (state is FaceError) {
-                  return Center(child: Text(_localizedFaceError(l10n, state.message)));
-                }
-
-                final CameraController? cameraController = state.cameraController;
-                final bool captureInProgress = state is FaceCapturingSeries;
-                final bool faceReady = state.detectionStatus.faceDetected && state.detectionStatus.withinGuide;
-                final bool canCapture = !captureInProgress && faceReady && state.currentStep != FaceStep.done;
-                final double avg = _averageScore(state.completedSeries) ?? 0;
-
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: <Widget>[
-                    Text(
-                      l10n.t('face_asymmetry_title').replaceFirst('{value}', avg.toStringAsFixed(1)),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _instructionByStep(l10n, state.currentStep),
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: <Widget>[
-                          if (cameraController != null && cameraController.value.isInitialized)
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: _CameraPreviewCrop(controller: cameraController),
-                            )
-                          else
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Colors.black26,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                          Container(
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.24),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          _FaceGuideOverlay(withinGuide: faceReady),
-                          Positioned(
-                            top: 12,
-                            left: 12,
-                            child: _TopOverlayButton(
-                              tooltip: l10n.t('face_switch_camera'),
-                              icon: state.activeLensDirection == CameraLensDirection.front
-                                  ? Icons.cameraswitch_rounded
-                                  : Icons.cameraswitch_outlined,
-                              onPressed: state.canFlipCamera && !captureInProgress
-                                  ? () => context.read<FaceTestBloc>().add(const ToggleCameraRequested())
-                                  : null,
-                            ),
-                          ),
-                          Positioned(
-                            top: 12,
-                            right: 12,
-                            child: _TopOverlayButton(
-                              tooltip: l10n.t('face_skip'),
-                              label: l10n.t('face_skip'),
-                              onPressed: () => _goToSpeak(context, state.finalResult),
-                            ),
-                          ),
-                          if (captureInProgress)
-                            Container(
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.45),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Center(
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: <Widget>[
-                                    const CircularProgressIndicator(),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      l10n.t('face_processing'),
-                                      style: const TextStyle(color: Colors.white),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      faceReady ? l10n.t('face_centered_ok') : l10n.t('face_out_guide'),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    Padding(
-                      padding: EdgeInsets.only(bottom: buttonBottomPadding),
-                      child: FilledButton(
-                        onPressed: canCapture
-                            ? () => context.read<FaceTestBloc>().add(const CaptureCurrentStepRequested())
-                            : null,
-                        child: Text(
-                          state.currentStep == FaceStep.done
-                              ? l10n.t('face_capture_done')
-                              : l10n.t('face_capture_expression'),
-                        ),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+        backgroundColor: const Color(0xFF07111F),
+        body: SafeArea(
+          child: BlocBuilder<FaceTestBloc, FaceTestState>(
+            builder: (BuildContext context, FaceTestState state) {
+              if (state is FaceInitial || state is FaceLoading) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (state is FaceError) {
+                return _ErrorView(message: state.message, onRetry: () {
+                  context.read<FaceTestBloc>().add(const InitializeFaceTest());
+                });
+              }
+              return _FaceContent(
+                state: state,
+                onSwitch: state.canFlipCamera
+                    ? () => context.read<FaceTestBloc>().add(const ToggleCameraRequested())
+                    : null,
+                onRetry: () => context.read<FaceTestBloc>().add(const RetryFaceMeasurement()),
+                onContinue: () => _goToSpeak(state.result),
+                onSkip: () => _goToSpeak(null),
+              );
+            },
           ),
         ),
-        ),
       ),
     );
   }
 
-  Future<void> _handleBackNavigation() async {
-    debugPrint('back_navigation_detected module=face');
-    debugPrint('module_reset_start module=face');
+  Future<void> _handleBack() async {
+    _isHandlingBack = true;
     getIt<FastTestSessionManager>().invalidateSession(module: 'face');
     await context.read<FaceTestBloc>().resetForExit();
-    if (!mounted) return;
-    debugPrint('module_reset_done module=face');
-    Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop();
   }
 
-  Future<void> _setImmersiveMode() async {
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-  }
-
-  Future<void> _restoreSystemUi() async {
-    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    SystemChrome.setSystemUIOverlayStyle(SystemUiOverlayStyle.light);
-  }
-
-  void _showFeedback(BuildContext context, String message, {bool isError = false}) {
-    if (message.trim().isEmpty) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
-      ),
-    );
-  }
-
-  String _localizedFaceError(AppLocalizations l10n, String raw) {
-    final String normalized = raw.toLowerCase();
-    if (normalized.contains('cambiar de cámara')) {
-      return l10n.t('face_error_switch_camera');
-    }
-    if (normalized.contains('iniciar la cámara')) {
-      return l10n.t('face_error_camera_init');
-    }
-    if (normalized.contains('modelo facial') ||
-        normalized.contains('feature_spec') ||
-        normalized.contains('pipeline')) {
-      return l10n.t('face_error_model_load');
-    }
-    if (normalized.contains('capturar imagen') ||
-        normalized.contains('capture')) {
-      return l10n.t('face_error_capture');
-    }
-    if (normalized.contains('rostros válidos') ||
-        normalized.contains('no face')) {
-      return l10n.t('face_error_no_face');
-    }
-    return l10n.t('face_error_generic');
-  }
-
-  String _progressMessage(BuildContext context, String raw) {
-    final AppLocalizations l10n = AppLocalizations.of(context);
-    if (raw.isEmpty) {
-      return '';
-    }
-    if (raw == 'capture_started') {
-      return l10n.t('face_feedback_capturing');
-    }
-    if (raw.startsWith('captured_')) {
-      final String index = raw.split('_').last;
-      return l10n.t('face_feedback_image_captured').replaceFirst('{index}', index);
-    }
-    if (raw.startsWith('analyzing_')) {
-      final String index = raw.split('_').last;
-      return l10n.t('face_feedback_analyzing').replaceFirst('{index}', index);
-    }
-    if (raw.startsWith('capture_failed')) {
-      return l10n.t('face_feedback_capture_failed');
-    }
-    if (raw.startsWith('no_face_')) {
-      final String index = raw.split('_').last;
-      return l10n.t('face_feedback_no_face').replaceFirst('{index}', index);
-    }
-    if (raw.startsWith('landmarks_failed_')) {
-      final String index = raw.split('_').last;
-      return l10n.t('face_feedback_landmarks_failed').replaceFirst('{index}', index);
-    }
-    if (raw.startsWith('inference_failed_') || raw.startsWith('analysis_failed_')) {
-      final String index = raw.split('_').last;
-      return l10n.t('face_feedback_analyze_failed').replaceFirst('{index}', index);
-    }
-    if (raw.startsWith('analyzed_10')) {
-      return l10n.t('face_feedback_analysis_done');
-    }
-    return '';
-  }
-
-  String _instructionByStep(AppLocalizations l10n, FaceStep step) {
-    return switch (step) {
-      FaceStep.neutral => l10n.t('face_instruction_neutral'),
-      FaceStep.smile => l10n.t('face_instruction_smile'),
-      FaceStep.angry => l10n.t('face_instruction_angry'),
-      FaceStep.done => l10n.t('face_instruction_done'),
-    };
-  }
-
-  double? _averageScore(Map<FaceGestureType, FaceSeriesAnalysis> series) {
-    if (series.isEmpty) {
-      return null;
-    }
-    final double sum = series.values.fold<double>(
-      0,
-      (double acc, FaceSeriesAnalysis item) => acc + item.averageDroopScore,
-    );
-    return (sum / series.length) * 100;
-  }
-
-  void _goToSpeak(BuildContext context, FaceTestResult? finalResult) {
-    final FaceAssessment faceAssessment = finalResult == null
+  void _goToSpeak(HybridFaceResult? result) {
+    final FaceAssessment assessment = result == null
         ? const FaceAssessment(
-            predictedLabel: 'inconclusive',
-            confidence: 0,
-            score: 0,
-            controlledFailure: true,
-          )
+            predictedLabel: 'inconclusive', confidence: 0, score: 0, controlledFailure: true)
         : FaceAssessment(
-            predictedLabel: finalResult.finalFaceLabel.name,
-            confidence: finalResult.globalAverageConfidence,
-            score: finalResult.globalAverageScore * 100,
-            controlledFailure: finalResult.finalFaceLabel == FacePredictionLabel.inconclusive,
-            result: finalResult,
+            predictedLabel: result.resultadoTexto,
+            confidence: result.caidaFinal,
+            score: result.caidaFinal * 100,
+            controlledFailure: result.resultadoTexto == 'REPETIR',
+            hybridResult: result,
           );
-
     Navigator.of(context).pushNamed(
       SpeechTestPage.routeName,
-      arguments: SpeechRoutePayload(
-        faceAssessment: faceAssessment,
+      arguments: SpeechRoutePayload(faceAssessment: assessment),
+    );
+  }
+}
+
+class _FaceContent extends StatelessWidget {
+  const _FaceContent({
+    required this.state,
+    required this.onSwitch,
+    required this.onRetry,
+    required this.onContinue,
+    required this.onSkip,
+  });
+
+  final FaceTestState state;
+  final VoidCallback? onSwitch;
+  final VoidCallback onRetry;
+  final VoidCallback onContinue;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final HybridFaceResult? result = state.result;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(children: <Widget>[
+            const Expanded(
+              child: Text('FACE híbrido', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+            ),
+            TextButton(onPressed: onSkip, child: const Text('Omitir')),
+          ]),
+          const Text(
+            'Mire de frente y mantenga el rostro relajado',
+            style: TextStyle(color: Color(0xFFB9C7D8), fontSize: 16),
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: result == null ? _CameraPanel(state: state, onSwitch: onSwitch) : _ResultPanel(result: result),
+          ),
+          const SizedBox(height: 14),
+          if (result == null) ...<Widget>[
+            LinearProgressIndicator(
+              value: state.validFrames / state.targetFrames,
+              minHeight: 8,
+              borderRadius: BorderRadius.circular(8),
+              color: state.isValid ? const Color(0xFF42E695) : const Color(0xFFFFC857),
+              backgroundColor: Colors.white12,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              state.validFrames == 0 ? state.hint : '${state.hint} · ${state.validFrames}/${state.targetFrames}',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: state.isValid ? const Color(0xFF65F2AD) : Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'La medición comienza automáticamente cuando la postura es válida.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Color(0xFF91A3B7), fontSize: 12),
+            ),
+          ] else ...<Widget>[
+            Row(children: <Widget>[
+              Expanded(child: OutlinedButton(onPressed: onRetry, child: const Text('Repetir medición'))),
+              const SizedBox(width: 12),
+              Expanded(child: FilledButton(onPressed: onContinue, child: const Text('Continuar test FAST'))),
+            ]),
+          ],
+        ],
       ),
     );
   }
 }
 
-class _TopOverlayButton extends StatelessWidget {
-  const _TopOverlayButton({
-    required this.tooltip,
-    this.icon,
-    this.label,
-    this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData? icon;
-  final String? label;
-  final VoidCallback? onPressed;
+class _CameraPanel extends StatelessWidget {
+  const _CameraPanel({required this.state, required this.onSwitch});
+  final FaceTestState state;
+  final VoidCallback? onSwitch;
 
   @override
   Widget build(BuildContext context) {
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.black.withValues(alpha: 0.4),
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onPressed,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            child: icon != null
-                ? Icon(icon, color: Colors.white)
-                : Text(
-                    label ?? '',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-                  ),
+    final CameraController? controller = state.cameraController;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Stack(fit: StackFit.expand, children: <Widget>[
+        if (controller != null && controller.value.isInitialized)
+          _CameraPreviewCrop(controller: controller)
+        else
+          const ColoredBox(color: Colors.black),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.12)),
+        CustomPaint(painter: _OvalPainter(valid: state.isValid)),
+        Positioned(
+          top: 12,
+          right: 12,
+          child: IconButton.filledTonal(
+            onPressed: onSwitch,
+            tooltip: 'Cambiar cámara',
+            icon: const Icon(Icons.cameraswitch_rounded),
           ),
         ),
+        Positioned(
+          left: 20,
+          right: 20,
+          bottom: 20,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(14)),
+            child: const Column(children: <Widget>[
+              Text('• Mire de frente', style: TextStyle(color: Colors.white)),
+              Text('• Mantenga el rostro relajado', style: TextStyle(color: Colors.white)),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _ResultPanel extends StatelessWidget {
+  const _ResultPanel({required this.result});
+  final HybridFaceResult result;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool alert = result.caidaFinal >= 0.45;
+    final Color color = alert ? const Color(0xFFFF6B6B) : const Color(0xFF42E695);
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: const Color(0xFF111F31),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: color.withValues(alpha: 0.7), width: 2),
+      ),
+      child: SingleChildScrollView(
+        child: Column(children: <Widget>[
+          Icon(alert ? Icons.warning_amber_rounded : Icons.check_circle_outline, color: color, size: 72),
+          const SizedBox(height: 16),
+          Text(result.resultadoTexto, textAlign: TextAlign.center,
+              style: TextStyle(color: color, fontSize: 27, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Text(result.mensajeResultado, textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontSize: 17)),
+          const SizedBox(height: 14),
+          const Text('No corresponde a diagnóstico médico. Se recomienda continuar el test FAST.',
+              textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB9C7D8))),
+          if (kDebugMode) ...<Widget>[
+            const Divider(height: 32, color: Colors.white24),
+            _metric('Geometría', result.scoreGeometrico),
+            _metric('Modelo caída', result.modeloCaida),
+            _metric('Caída final', result.caidaFinal),
+            _metric('Modelo central', result.modeloCentral),
+            _metric('Central final', result.centralFinal),
+            Text('Lado estimado: ${result.ladoEstimado}', style: const TextStyle(color: Colors.white70)),
+          ],
+        ]),
       ),
     );
   }
+
+  Widget _metric(String label, double value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 3),
+    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: <Widget>[
+      Text(label, style: const TextStyle(color: Colors.white70)),
+      Text('${(value * 100).toStringAsFixed(1)}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+    ]),
+  );
 }
 
 class _CameraPreviewCrop extends StatelessWidget {
   const _CameraPreviewCrop({required this.controller});
-
   final CameraController controller;
-
   @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (BuildContext context, BoxConstraints constraints) {
-        final Size previewSize = controller.value.previewSize ?? const Size(1, 1);
-        final double previewAspect = previewSize.height / previewSize.width;
-        final double widgetAspect = constraints.maxWidth / constraints.maxHeight;
-
-        final double scale = previewAspect / widgetAspect;
-        return Transform.scale(
-          scale: scale < 1 ? 1 / scale : scale,
-          child: Center(
-            child: CameraPreview(controller),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, BoxConstraints constraints) {
+    final Size preview = controller.value.previewSize ?? const Size(1, 1);
+    final double scale = (preview.height / preview.width) / (constraints.maxWidth / constraints.maxHeight);
+    return Transform.scale(scale: scale < 1 ? 1 / scale : scale, child: CameraPreview(controller));
+  });
 }
 
-class _FaceGuideOverlay extends StatelessWidget {
-  const _FaceGuideOverlay({required this.withinGuide});
-
-  final bool withinGuide;
-
-  @override
-  Widget build(BuildContext context) {
-    final Color color = withinGuide ? Colors.greenAccent : Colors.white70;
-    return IgnorePointer(
-      child: CustomPaint(
-        painter: _FaceGuidePainter(color),
-      ),
-    );
-  }
-}
-
-class _FaceGuidePainter extends CustomPainter {
-  const _FaceGuidePainter(this.color);
-
-  final Color color;
-
+class _OvalPainter extends CustomPainter {
+  const _OvalPainter({required this.valid});
+  final bool valid;
   @override
   void paint(Canvas canvas, Size size) {
-    final Paint stroke = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-
     final Rect oval = Rect.fromCenter(
-      center: Offset(size.width / 2, size.height / 2),
-      width: size.width * 0.58,
-      height: size.height * 0.72,
+      center: Offset(size.width * .50, size.height * .47),
+      width: size.width * .46,
+      height: size.height * .72,
     );
-    canvas.drawOval(oval, stroke);
+    final Path outside = Path()..addRect(Offset.zero & size)..addOval(oval)..fillType = PathFillType.evenOdd;
+    canvas.drawPath(outside, Paint()..color = Colors.black.withValues(alpha: .42));
+    canvas.drawOval(oval, Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 4
+      ..color = valid ? const Color(0xFF42E695) : Colors.white);
   }
-
   @override
-  bool shouldRepaint(covariant _FaceGuidePainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(covariant _OvalPainter oldDelegate) => oldDelegate.valid != valid;
+}
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.message, required this.onRetry});
+  final String message;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Center(child: Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+      const Icon(Icons.error_outline, color: Colors.redAccent, size: 56),
+      const SizedBox(height: 12),
+      Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white)),
+      const SizedBox(height: 16),
+      FilledButton(onPressed: onRetry, child: const Text('Reintentar')),
+    ]),
+  ));
 }
