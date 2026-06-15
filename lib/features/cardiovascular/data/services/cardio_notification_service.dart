@@ -240,7 +240,16 @@ class CardioNotificationService {
     final String? route = _routeForPayload(payload);
     if (route == null) return;
     _setPendingMessage(payload);
-    appNavigatorKey.currentState?.pushNamed(route);
+    final NavigatorState? navigator = appNavigatorKey.currentState;
+    if (navigator == null) return;
+    if (route == HomeScreen.routeName) {
+      navigator.pushNamedAndRemoveUntil(
+        HomeScreen.routeName,
+        (Route<dynamic> _) => false,
+      );
+      return;
+    }
+    navigator.pushNamed(route);
   }
 
   String? _routeForPayload(String? payload) => switch (payload) {

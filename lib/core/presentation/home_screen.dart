@@ -124,6 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: false,
         title: Text(l10n.t('home_title')),
         actions: <Widget>[
           IconButton(icon: const Icon(Icons.translate_rounded), tooltip: l10n.t('language_selector_title'), onPressed: () => _showLanguageSelector(context)),
