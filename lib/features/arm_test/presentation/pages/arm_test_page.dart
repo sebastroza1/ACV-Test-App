@@ -4,7 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
-import '../../../result_test/presentation/pages/result_page.dart';
+import '../../../../core/utils/fast_visual_preferences.dart';
+import '../../../speech_test/presentation/pages/speech_test_page.dart';
 import '../../domain/entities/arm_assessment.dart';
 import '../bloc/arm_test_bloc.dart';
 import '../models/arm_route_payload.dart';
@@ -21,6 +22,7 @@ class ArmTestPage extends StatefulWidget {
 
 class _ArmTestPageState extends State<ArmTestPage> {
   bool _isHandlingBack = false;
+  bool _resultHandled = false;
   @override
   void initState() {
     super.initState();
@@ -42,15 +44,9 @@ class _ArmTestPageState extends State<ArmTestPage> {
           appBar: AppBar(title: Text(AppLocalizations.of(context).t('arm_title'))),
           body: BlocConsumer<ArmTestBloc, ArmTestState>(
           listener: (BuildContext context, ArmTestState state) {
-            if (state.phase == ArmUiPhase.moduleResult && state.finalAssessment != null) {
-              Navigator.of(context).pushNamed(
-                ResultPage.routeName,
-                arguments: ResultRoutePayload(
-                  speechAssessment: widget.payload.speechAssessment,
-                  faceAssessment: widget.payload.faceAssessment,
-                  armAssessment: state.finalAssessment!,
-                ),
-              );
+            if (state.phase == ArmUiPhase.moduleResult && state.finalAssessment != null && !_resultHandled) {
+              _resultHandled = true;
+              _finishArm(state.finalAssessment!);
             }
           },
           builder: (BuildContext context, ArmTestState state) {
@@ -76,6 +72,27 @@ class _ArmTestPageState extends State<ArmTestPage> {
           ),
         ),
       ),
+    );
+  }
+
+
+  Future<void> _finishArm(ArmAssessment assessment) async {
+    if (!assessment.moduleSkipped) {
+      await getIt<FastVisualPreferences>().recordScore(FastModule.arm, assessment.score);
+    }
+    if (!mounted) return;
+    if (widget.payload.mode == FastFlowMode.standalone) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final face = widget.payload.faceAssessment;
+    if (face == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    Navigator.of(context).pushNamed(
+      SpeechTestPage.routeName,
+      arguments: SpeechRoutePayload(faceAssessment: face, armAssessment: assessment),
     );
   }
 

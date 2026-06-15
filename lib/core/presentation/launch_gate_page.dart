@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../features/cardiovascular/domain/repositories/cardio_repository.dart';
+import '../../features/cardiovascular/data/services/cardio_notification_service.dart';
 import '../../features/cardiovascular/presentation/pages/cardiovascular_pages.dart';
 import '../../features/user_profile/domain/entities/user_profile.dart';
 import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
@@ -33,6 +34,13 @@ class _LaunchGatePageState extends State<LaunchGatePage> {
         ProfileFormPage.routeName,
         arguments: const ProfileFormPageArgs(isMandatory: true),
       );
+      return;
+    }
+
+    final String? notificationRoute =
+        getIt<CardioNotificationService>().takePendingLaunchRoute();
+    if (notificationRoute != null) {
+      Navigator.of(context).pushReplacementNamed(notificationRoute);
       return;
     }
 

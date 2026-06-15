@@ -47,8 +47,11 @@ class AcvTestApp extends StatelessWidget {
             initialRoute: LaunchGatePage.routeName,
             onGenerateRoute: _buildRoute,
             theme: ThemeData(
-              colorScheme: ColorScheme.fromSeed(seedColor: Colors.redAccent),
+              colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1565C0)),
               useMaterial3: true,
+              scaffoldBackgroundColor: const Color(0xFFF7FAFE),
+              cardTheme: const CardThemeData(color: Colors.white),
+              appBarTheme: const AppBarTheme(backgroundColor: Colors.white, foregroundColor: Color(0xFF12304A)),
             ),
           );
         },
@@ -80,14 +83,15 @@ class AcvTestApp extends StatelessWidget {
           ),
         );
       case FaceTestPage.routeName:
+        final FaceRoutePayload payload = (settings.arguments as FaceRoutePayload?) ?? const FaceRoutePayload();
         return MaterialPageRoute<void>(
           builder: (_) => BlocProvider<FaceTestBloc>(
             create: (_) => getIt<FaceTestBloc>(),
-            child: const FaceTestPage(),
+            child: FaceTestPage(payload: payload),
           ),
         );
       case ArmTestPage.routeName:
-        final ArmRoutePayload payload = settings.arguments! as ArmRoutePayload;
+        final ArmRoutePayload payload = (settings.arguments as ArmRoutePayload?) ?? const ArmRoutePayload();
         return MaterialPageRoute<void>(
           builder: (_) => BlocProvider<ArmTestBloc>(
             create: (_) => getIt<ArmTestBloc>(),
