@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:tflite_flutter/tflite_flutter.dart';
 
@@ -77,10 +78,37 @@ class HybridFaceAnalyzer {
     if (_stage1Columns.length != 237 || _stage2Columns.length != 237) {
       throw StateError('Los schemas faciales deben contener exactamente 237 features.');
     }
-    _stage1 = await Interpreter.fromAsset('models_mobile/stage1_asymmetry_best.tflite');
-    _stage2 = await Interpreter.fromAsset('models_mobile/stage2_central_best.tflite');
-    if (_stage1!.getInputTensor(0).shape.last != 237 || _stage2!.getInputTensor(0).shape.last != 237) {
-      throw StateError('Los modelos faciales no aceptan el vector esperado de 237 features.');
+    try {
+      final Interpreter stage1 =
+          await Interpreter.fromAsset('models_mobile/stage1_asymmetry_best.tflite');
+      if (stage1.getInputTensor(0).shape.last != 237) {
+        stage1.close();
+        throw StateError('Stage 1 no acepta el vector esperado de 237 features.');
+      }
+      _stage1 = stage1;
+      debugPrint('[FACE_HYBRID] stage1_tflite_loaded=true');
+    } catch (error) {
+      _stage1 = null;
+      debugPrint(
+        '[FACE_HYBRID] stage1_tflite_unavailable '
+        'fallback=geometry_only error=$error',
+      );
+    }
+    try {
+      final Interpreter stage2 =
+          await Interpreter.fromAsset('models_mobile/stage2_central_best.tflite');
+      if (stage2.getInputTensor(0).shape.last != 237) {
+        stage2.close();
+        throw StateError('Stage 2 no acepta el vector esperado de 237 features.');
+      }
+      _stage2 = stage2;
+      debugPrint('[FACE_HYBRID] stage2_tflite_loaded=true');
+    } catch (error) {
+      _stage2 = null;
+      debugPrint(
+        '[FACE_HYBRID] stage2_tflite_unavailable '
+        'fallback=no_central_model error=$error',
+      );
     }
     _initialized = true;
   }
@@ -110,8 +138,11 @@ class HybridFaceAnalyzer {
     final Map<String, double> geometry = _geometry(normalized);
     final double geometricScore = _geometricScore(geometry);
     final Map<String, double> features = _modelFeatures(normalized);
-    final double modelDroop = _predict(_stage1!, _stage1Columns, features);
-    final double modelCentral = _predict(_stage2!, _stage2Columns, features);
+    final double modelDroop = _stage1 == null
+        ? geometricScore
+        : _predict(_stage1!, _stage1Columns, features);
+    final double modelCentral =
+        _stage2 == null ? 0 : _predict(_stage2!, _stage2Columns, features);
 
     double droopFinal = _clip(geomWeight * geometricScore + (1 - geomWeight) * modelDroop);
     if (geometricScore < 0.25) {
@@ -119,7 +150,8 @@ class HybridFaceAnalyzer {
     } else if (geometricScore < 0.40) {
       droopFinal = math.min(droopFinal, 0.58);
     }
-    final double centralFinal = droopFinal >= centralGate ? modelCentral : 0;
+    final double centralFinal =
+        _stage2 != null && droopFinal >= centralGate ? modelCentral : 0;
 
     final String side = geometry['mouth_vertical_diff']!.abs() < 0.045
         ? 'No claro'
