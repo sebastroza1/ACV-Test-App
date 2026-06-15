@@ -1,5 +1,4 @@
 import 'package:camera/camera.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -43,7 +42,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
         if (!didPop && !_isHandlingBack) await _handleBack();
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFF07111F),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: SafeArea(
           child: BlocBuilder<FaceTestBloc, FaceTestState>(
             builder: (BuildContext context, FaceTestState state) {
@@ -115,19 +114,22 @@ class _FaceContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final HybridFaceResult? result = state.result;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           Row(children: <Widget>[
             const Expanded(
-              child: Text('FACE híbrido', style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w700)),
+              child: Text(
+                'Evaluación facial',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
+              ),
             ),
             TextButton(onPressed: onSkip, child: const Text('Omitir')),
           ]),
           const Text(
-            'Mire de frente y mantenga el rostro relajado',
-            style: TextStyle(color: Color(0xFFB9C7D8), fontSize: 16),
+            'Coloca tu rostro dentro del óvalo, mira de frente y mantén el rostro relajado.',
+            style: TextStyle(color: Colors.black54, fontSize: 16),
           ),
           const SizedBox(height: 12),
           Expanded(
@@ -137,32 +139,44 @@ class _FaceContent extends StatelessWidget {
           if (result == null) ...<Widget>[
             LinearProgressIndicator(
               value: state.validFrames / state.targetFrames,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(8),
-              color: state.isValid ? const Color(0xFF42E695) : const Color(0xFFFFC857),
-              backgroundColor: Colors.white12,
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(6),
+              color: state.isValid ? Colors.green.shade600 : Theme.of(context).colorScheme.primary,
+              backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
             ),
             const SizedBox(height: 8),
             Text(
-              state.validFrames == 0 ? state.hint : '${state.hint} · ${state.validFrames}/${state.targetFrames}',
+              state.isValid
+                  ? state.validFrames == 0
+                      ? 'Mantén la posición unos segundos'
+                      : 'Capturando medición facial…'
+                  : state.faceDetected
+                      ? state.hint
+                      : 'Coloca tu rostro dentro del óvalo',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: state.isValid ? const Color(0xFF65F2AD) : Colors.white,
+                color: state.isValid ? Colors.green.shade800 : Theme.of(context).colorScheme.onSurface,
                 fontWeight: FontWeight.w600,
               ),
             ),
             const SizedBox(height: 6),
             const Text(
-              'La medición comienza automáticamente cuando la postura es válida.',
+              'La medición comienza automáticamente.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Color(0xFF91A3B7), fontSize: 12),
+              style: TextStyle(color: Colors.black54, fontSize: 12),
             ),
           ] else ...<Widget>[
-            Row(children: <Widget>[
-              Expanded(child: OutlinedButton(onPressed: onRetry, child: const Text('Repetir medición'))),
-              const SizedBox(width: 12),
-              Expanded(child: FilledButton(onPressed: onContinue, child: const Text('Continuar test FAST'))),
-            ]),
+            FilledButton.icon(
+              onPressed: onContinue,
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: const Text('Continuar test FAST'),
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Repetir medición'),
+            ),
           ],
         ],
       ),
@@ -179,7 +193,7 @@ class _CameraPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final CameraController? controller = state.cameraController;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(28),
       child: Stack(fit: StackFit.expand, children: <Widget>[
         if (controller != null && controller.value.isInitialized)
           _CameraPreviewCrop(controller: controller)
@@ -202,10 +216,14 @@ class _CameraPanel extends StatelessWidget {
           bottom: 20,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(16),
+            ),
             child: const Column(children: <Widget>[
-              Text('• Mire de frente', style: TextStyle(color: Colors.white)),
-              Text('• Mantenga el rostro relajado', style: TextStyle(color: Colors.white)),
+              Text('Mira de frente', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+              SizedBox(height: 3),
+              Text('Mantén el rostro relajado', style: TextStyle(color: Colors.white)),
             ]),
           ),
         ),
@@ -220,48 +238,96 @@ class _ResultPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool alert = result.caidaFinal >= 0.45;
-    final Color color = alert ? const Color(0xFFFF6B6B) : const Color(0xFF42E695);
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: const Color(0xFF111F31),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: color.withValues(alpha: 0.7), width: 2),
+    final _FaceResultCopy copy = _FaceResultCopy.from(result.resultadoTexto);
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: copy.color.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: copy.color.withValues(alpha: 0.35)),
       ),
       child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
         child: Column(children: <Widget>[
-          Icon(alert ? Icons.warning_amber_rounded : Icons.check_circle_outline, color: color, size: 72),
+          Icon(copy.icon, color: copy.color, size: 72),
           const SizedBox(height: 16),
-          Text(result.resultadoTexto, textAlign: TextAlign.center,
-              style: TextStyle(color: color, fontSize: 27, fontWeight: FontWeight.w800)),
+          Text(
+            copy.title,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: copy.color, fontSize: 27, fontWeight: FontWeight.w800),
+          ),
           const SizedBox(height: 10),
-          Text(result.mensajeResultado, textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontSize: 17)),
+          Text(
+            copy.message,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 14),
-          const Text('No corresponde a diagnóstico médico. Se recomienda continuar el test FAST.',
-              textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFB9C7D8))),
-          if (kDebugMode) ...<Widget>[
-            const Divider(height: 32, color: Colors.white24),
-            _metric('Geometría', result.scoreGeometrico),
-            _metric('Modelo caída', result.modeloCaida),
-            _metric('Caída final', result.caidaFinal),
-            _metric('Modelo central', result.modeloCentral),
-            _metric('Central final', result.centralFinal),
-            Text('Lado estimado: ${result.ladoEstimado}', style: const TextStyle(color: Colors.white70)),
-          ],
+          Text(
+            copy.secondary,
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.black54),
+          ),
         ]),
       ),
     );
   }
+}
 
-  Widget _metric(String label, double value) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 3),
-    child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: <Widget>[
-      Text(label, style: const TextStyle(color: Colors.white70)),
-      Text('${(value * 100).toStringAsFixed(1)}%', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-    ]),
-  );
+class _FaceResultCopy {
+  const _FaceResultCopy(this.title, this.message, this.secondary, this.color, this.icon);
+
+  final String title;
+  final String message;
+  final String secondary;
+  final Color color;
+  final IconData icon;
+
+  factory _FaceResultCopy.from(String result) => switch (result) {
+        'FACE NEGATIVO' => const _FaceResultCopy(
+            'FACE NEGATIVO',
+            'No se observaron signos faciales relevantes en esta medición.',
+            'Continúa con el resto del test FAST.',
+            Color(0xFF2E7D32),
+            Icons.check_circle_outline_rounded,
+          ),
+        'REPETIR' => const _FaceResultCopy(
+            'REPETIR MEDICIÓN',
+            'La medición facial no fue concluyente.',
+            'Vuelve a intentarlo mirando de frente y manteniendo el rostro relajado.',
+            Color(0xFFED6C02),
+            Icons.refresh_rounded,
+          ),
+        'FACE SOSPECHOSO' => const _FaceResultCopy(
+            'FACE SOSPECHOSO',
+            'Se observaron posibles signos de asimetría facial.',
+            'Continúa con el test FAST para evaluar otros signos.',
+            Color(0xFFED6C02),
+            Icons.info_outline_rounded,
+          ),
+        'FACE POSITIVO' => const _FaceResultCopy(
+            'FACE POSITIVO',
+            'Se observaron signos faciales compatibles con alerta FAST.',
+            'Esta aplicación no entrega un diagnóstico médico. Si los signos persisten o hay otros síntomas, busca ayuda de emergencia.',
+            Color(0xFFC62828),
+            Icons.warning_amber_rounded,
+          ),
+        'SOSPECHA ALTA' => const _FaceResultCopy(
+            'SOSPECHA ALTA',
+            'Se observaron signos faciales de alta sospecha.',
+            'Esto no confirma un ACV, pero puede ser una señal de alerta. Continúa el test FAST y considera buscar atención médica inmediata.',
+            Color(0xFFC62828),
+            Icons.warning_amber_rounded,
+          ),
+        _ => const _FaceResultCopy(
+            'REPETIR MEDICIÓN',
+            'La medición facial no fue concluyente.',
+            'Vuelve a intentarlo mirando de frente y manteniendo el rostro relajado.',
+            Color(0xFFED6C02),
+            Icons.refresh_rounded,
+          ),
+      };
 }
 
 class _CameraPreviewCrop extends StatelessWidget {
@@ -282,15 +348,15 @@ class _OvalPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final Rect oval = Rect.fromCenter(
       center: Offset(size.width * .50, size.height * .47),
-      width: size.width * .46,
-      height: size.height * .72,
+      width: size.width * .74,
+      height: size.height * .78,
     );
     final Path outside = Path()..addRect(Offset.zero & size)..addOval(oval)..fillType = PathFillType.evenOdd;
     canvas.drawPath(outside, Paint()..color = Colors.black.withValues(alpha: .42));
     canvas.drawOval(oval, Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 4
-      ..color = valid ? const Color(0xFF42E695) : Colors.white);
+      ..strokeWidth = 3.5
+      ..color = valid ? const Color(0xFF4CAF50) : Colors.white);
   }
   @override
   bool shouldRepaint(covariant _OvalPainter oldDelegate) => oldDelegate.valid != valid;
