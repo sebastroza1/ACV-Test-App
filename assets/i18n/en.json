@@ -444,5 +444,13 @@
   "notification_health_alert_channel": "Health alerts",
   "notification_health_alert_channel_description": "Important alerts for cardiovascular or FAST results.",
   "notification_fast_results_channel": "FAST results",
-  "notification_fast_results_channel_description": "Notifications for completed FAST tests."
+  "notification_fast_results_channel_description": "Notifications for completed FAST tests.",
+  "history_pressure_measurement": "Blood pressure measurement",
+  "history_fast_day": "Daily FAST",
+  "history_average": "Average",
+  "history_no_record": "No record",
+  "history_weekly_pressure_chart": "Weekly blood pressure chart",
+  "history_weekly_chart_insufficient": "There are not enough measurements yet to show the weekly chart",
+  "history_minimum": "minimum",
+  "history_maximum": "maximum"
 }

@@ -171,11 +171,12 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 20),
           FilledButton.icon(onPressed: _consented ? _startFastFlow : null, icon: const Icon(Icons.play_arrow_rounded), label: Text(l10n.t('home_start')), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54))),
           const SizedBox(height: 16),
-          Row(children: <Widget>[
-            Expanded(child: OutlinedButton.icon(onPressed: () => Navigator.of(context).pushNamed(ProfileFormPage.routeName, arguments: const ProfileFormPageArgs(isMandatory: false)), icon: const Icon(Icons.person_outline), label: Text(l10n.t('home_profile_edit')))),
-            const SizedBox(width: 10),
-            Expanded(child: OutlinedButton.icon(onPressed: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName), icon: const Icon(Icons.history), label: Text(l10n.t('home_pressure_history')))),
-          ]),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName),
+            icon: const Icon(Icons.history),
+            label: Text(l10n.t('home_pressure_history')),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
         ]),
       ),
     );

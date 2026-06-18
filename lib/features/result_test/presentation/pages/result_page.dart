@@ -6,6 +6,7 @@ import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
+import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
 import '../../../cardiovascular/data/services/cardio_notification_service.dart';
@@ -48,6 +49,10 @@ class ResultPage extends StatelessWidget {
             if (state.status != ResultTestStatus.success || state.assessment == null) {
               return;
             }
+            await getIt<FastVisualPreferences>().recordFinalResult(
+              finalScore: state.assessment!.finalScore,
+              category: state.assessment!.category,
+            );
             final CardioNotificationService notifications =
                 getIt<CardioNotificationService>();
             await notifications.showFastCompleted();

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum FastModule { face, arm, speech }
@@ -22,6 +24,54 @@ class FastDailyVisualState {
       };
 }
 
+class FastHistoryRecord {
+  const FastHistoryRecord({
+    required this.module,
+    required this.score,
+    required this.createdAt,
+  });
+
+  final FastModule module;
+  final double score;
+  final DateTime createdAt;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'module': module.name,
+        'score': score,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  static FastHistoryRecord fromJson(Map<String, dynamic> json) => FastHistoryRecord(
+        module: FastModule.values.byName(json['module'] as String? ?? 'face'),
+        score: (json['score'] as num? ?? 0).toDouble(),
+        createdAt: DateTime.parse(json['createdAt'] as String),
+      );
+}
+
+class FastFinalHistoryRecord {
+  const FastFinalHistoryRecord({
+    required this.finalScore,
+    required this.category,
+    required this.createdAt,
+  });
+
+  final double finalScore;
+  final String category;
+  final DateTime createdAt;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'finalScore': finalScore,
+        'category': category,
+        'createdAt': createdAt.toIso8601String(),
+      };
+
+  static FastFinalHistoryRecord fromJson(Map<String, dynamic> json) => FastFinalHistoryRecord(
+        finalScore: (json['finalScore'] as num? ?? 0).toDouble(),
+        category: json['category'] as String? ?? 'result_low',
+        createdAt: DateTime.parse(json['createdAt'] as String),
+      );
+}
+
 class FastVisualPreferences {
   FastVisualPreferences(this._preferences);
 
@@ -30,6 +80,8 @@ class FastVisualPreferences {
   static const String _consentKey = 'fast_consent_accepted';
   static const String _dateKey = 'fast_visual_state_date';
   static const String _prefix = 'fast_visual_status_';
+  static const String _historyKey = 'fast_history_v1';
+  static const String _finalHistoryKey = 'fast_final_history_v1';
 
   bool get hasConsent => _preferences.getBool(_consentKey) ?? false;
 
@@ -51,6 +103,62 @@ class FastVisualPreferences {
     if (next.index > current.index) {
       await _preferences.setInt('$_prefix${module.name}', next.index);
     }
+    await _appendHistory(FastHistoryRecord(
+      module: module,
+      score: score.clamp(0, 100).toDouble(),
+      createdAt: DateTime.now(),
+    ));
+  }
+
+  List<FastHistoryRecord> loadHistory() {
+    final List<String> raw = _preferences.getStringList(_historyKey) ?? <String>[];
+    return raw
+        .map((String item) => FastHistoryRecord.fromJson(jsonDecode(item) as Map<String, dynamic>))
+        .toList()
+      ..sort((FastHistoryRecord a, FastHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  List<FastFinalHistoryRecord> loadFinalHistory() {
+    final List<String> raw = _preferences.getStringList(_finalHistoryKey) ?? <String>[];
+    return raw
+        .map((String item) => FastFinalHistoryRecord.fromJson(jsonDecode(item) as Map<String, dynamic>))
+        .toList()
+      ..sort((FastFinalHistoryRecord a, FastFinalHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
+  }
+
+  Future<void> recordFinalResult({required double finalScore, required String category}) async {
+    final FastFinalHistoryRecord record = FastFinalHistoryRecord(
+      finalScore: finalScore.clamp(0, 100).toDouble(),
+      category: category,
+      createdAt: DateTime.now(),
+    );
+    final List<FastFinalHistoryRecord> history = loadFinalHistory();
+    if (history.any((FastFinalHistoryRecord item) =>
+        item.category == record.category &&
+        item.finalScore == record.finalScore &&
+        record.createdAt.difference(item.createdAt).abs() < const Duration(minutes: 1))) {
+      return;
+    }
+    history.add(record);
+    await _preferences.setStringList(
+      _finalHistoryKey,
+      history.map((FastFinalHistoryRecord item) => jsonEncode(item.toJson())).toList(),
+    );
+  }
+
+  Future<void> _appendHistory(FastHistoryRecord record) async {
+    final List<FastHistoryRecord> history = loadHistory();
+    if (history.any((FastHistoryRecord item) =>
+        item.module == record.module &&
+        item.score == record.score &&
+        record.createdAt.difference(item.createdAt).abs() < const Duration(minutes: 1))) {
+      return;
+    }
+    history.add(record);
+    await _preferences.setStringList(
+      _historyKey,
+      history.map((FastHistoryRecord item) => jsonEncode(item.toJson())).toList(),
+    );
   }
 
   FastVisualStatus statusForScore(double score) {
