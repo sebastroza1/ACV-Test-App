@@ -452,5 +452,14 @@
   "history_weekly_pressure_chart": "Weekly blood pressure chart",
   "history_weekly_chart_insufficient": "There are not enough measurements yet to show the weekly chart",
   "history_minimum": "minimum",
-  "history_maximum": "maximum"
+  "history_maximum": "maximum",
+  "home_record_pressure_pulse": "Record blood pressure and pulse",
+  "history_systolic": "Systolic",
+  "history_diastolic": "Diastolic",
+  "history_pulse": "Pulse",
+  "history_last_pressure": "Last blood pressure",
+  "history_last_pulse": "Last pulse",
+  "history_measurements_this_week": "Measurements this week",
+  "history_weekly_average": "Weekly average",
+  "history_no_weekly_chart_data": "There are not enough measurements yet to show the weekly chart"
 }
