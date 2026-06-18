@@ -5,12 +5,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
-import '../../../speech_test/presentation/pages/speech_test_page.dart';
+import '../../../../core/utils/fast_visual_preferences.dart';
+import '../../../arm_test/presentation/models/arm_route_payload.dart';
+import '../../../arm_test/presentation/pages/arm_test_page.dart';
 import '../../domain/entities/face_assessment.dart';
 import '../bloc/face_test_bloc.dart';
 
+class FaceRoutePayload {
+  const FaceRoutePayload({this.mode = FastFlowMode.complete});
+  final FastFlowMode mode;
+}
+
 class FaceTestPage extends StatefulWidget {
-  const FaceTestPage({super.key});
+  const FaceTestPage({required this.payload, super.key});
+  final FaceRoutePayload payload;
   static const String routeName = '/face';
 
   @override
@@ -60,8 +68,8 @@ class _FaceTestPageState extends State<FaceTestPage> {
                     ? () => context.read<FaceTestBloc>().add(const ToggleCameraRequested())
                     : null,
                 onRetry: () => context.read<FaceTestBloc>().add(const RetryFaceMeasurement()),
-                onContinue: () => _goToSpeak(state.result),
-                onSkip: () => _goToSpeak(null),
+                onContinue: () => _finishFace(state.result),
+                onSkip: () => _finishFace(null),
               );
             },
           ),
@@ -77,7 +85,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
     if (mounted) Navigator.of(context).pop();
   }
 
-  void _goToSpeak(HybridFaceResult? result) {
+  Future<void> _finishFace(HybridFaceResult? result) async {
     final FaceAssessment assessment = result == null
         ? const FaceAssessment(
             predictedLabel: 'inconclusive', confidence: 0, score: 0, controlledFailure: true)
@@ -88,9 +96,17 @@ class _FaceTestPageState extends State<FaceTestPage> {
             controlledFailure: result.resultadoTexto == 'REPETIR',
             hybridResult: result,
           );
+    if (result != null) {
+      await getIt<FastVisualPreferences>().recordScore(FastModule.face, assessment.score);
+    }
+    if (!mounted) return;
+    if (widget.payload.mode == FastFlowMode.standalone) {
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context).pushNamed(
-      SpeechTestPage.routeName,
-      arguments: SpeechRoutePayload(faceAssessment: assessment),
+      ArmTestPage.routeName,
+      arguments: ArmRoutePayload(faceAssessment: assessment),
     );
   }
 }

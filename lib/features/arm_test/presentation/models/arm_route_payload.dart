@@ -1,12 +1,12 @@
+import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
-import '../../../speech_test/domain/entities/speech_assessment.dart';
 
 class ArmRoutePayload {
   const ArmRoutePayload({
-    required this.speechAssessment,
-    required this.faceAssessment,
+    this.faceAssessment,
+    this.mode = FastFlowMode.complete,
   });
 
-  final SpeechAssessment speechAssessment;
-  final FaceAssessment faceAssessment;
+  final FaceAssessment? faceAssessment;
+  final FastFlowMode mode;
 }

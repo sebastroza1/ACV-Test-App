@@ -44,6 +44,7 @@ import '../locale/locale_cubit.dart';
 import '../utils/app_config.dart';
 import '../utils/config_loader.dart';
 import '../utils/fast_test_session_manager.dart';
+import '../utils/fast_visual_preferences.dart';
 
 final GetIt getIt = GetIt.instance;
 
@@ -56,6 +57,7 @@ Future<void> configureDependencies() async {
     ..registerSingleton<AppConfig>(config)
     ..registerSingleton<SharedPreferences>(sharedPreferences)
     ..registerSingleton<FastTestSessionManager>(FastTestSessionManager())
+    ..registerSingleton<FastVisualPreferences>(FastVisualPreferences(sharedPreferences))
     ..registerLazySingleton<LanguageRepository>(() => LanguageRepository(getIt()))
     ..registerSingleton<LocaleCubit>(LocaleCubit(getIt()))
     ..registerLazySingleton<UserProfileLocalDataSource>(() => UserProfileLocalDataSource(getIt()))

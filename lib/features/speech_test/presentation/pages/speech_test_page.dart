@@ -9,9 +9,10 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
+import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../../core/locale/locale_cubit.dart';
-import '../../../arm_test/presentation/models/arm_route_payload.dart';
-import '../../../arm_test/presentation/pages/arm_test_page.dart';
+import '../../../arm_test/domain/entities/arm_assessment.dart';
+import '../../../result_test/presentation/pages/result_page.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../domain/entities/speak_prompt.dart';
 import '../../domain/entities/speech_assessment.dart';
@@ -22,9 +23,11 @@ import '../widgets/speak_action_header.dart';
 import '../widgets/speak_record_button.dart';
 
 class SpeechRoutePayload {
-  const SpeechRoutePayload({this.faceAssessment});
+  const SpeechRoutePayload({this.faceAssessment, this.armAssessment, this.mode = FastFlowMode.complete});
 
   final FaceAssessment? faceAssessment;
+  final ArmAssessment? armAssessment;
+  final FastFlowMode mode;
 }
 
 class SpeechTestPage extends StatefulWidget {
@@ -88,14 +91,14 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
               if (state.status == SpeechUiStatus.idle) {
                 return _IntroView(
                   onStart: () => context.read<SpeechTestBloc>().add(const SpeechFlowStarted()),
-                  onSkip: () => _continueToArm(context, _emptyAssessment()),
+                  onSkip: () => _finishSpeech(context, _emptyAssessment(), recordVisualState: false),
                 );
               }
 
               if (state.status == SpeechUiStatus.completed && state.assessment != null) {
                 return _ResultView(
                   assessment: state.assessment!,
-                  onContinue: () => _continueToArm(context, state.assessment!),
+                  onContinue: () => _finishSpeech(context, state.assessment!),
                 );
               }
 
@@ -231,18 +234,27 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
         transcript: '',
       );
 
-  void _continueToArm(BuildContext context, SpeechAssessment assessment) {
+  Future<void> _finishSpeech(BuildContext context, SpeechAssessment assessment, {bool recordVisualState = true}) async {
+    if (recordVisualState) {
+      await getIt<FastVisualPreferences>().recordScore(FastModule.speech, assessment.score);
+    }
+    if (!mounted) return;
+    if (widget.payload.mode == FastFlowMode.standalone) {
+      Navigator.of(context).pop();
+      return;
+    }
+    final FaceAssessment? face = widget.payload.faceAssessment;
+    final ArmAssessment? arm = widget.payload.armAssessment;
+    if (face == null || arm == null) {
+      Navigator.of(context).pop();
+      return;
+    }
     Navigator.of(context).pushNamed(
-      ArmTestPage.routeName,
-      arguments: ArmRoutePayload(
+      ResultPage.routeName,
+      arguments: ResultRoutePayload(
         speechAssessment: assessment,
-        faceAssessment: widget.payload.faceAssessment ??
-            const FaceAssessment(
-              predictedLabel: 'inconclusive',
-              confidence: 0,
-              score: 0,
-              controlledFailure: true,
-            ),
+        faceAssessment: face,
+        armAssessment: arm,
       ),
     );
   }

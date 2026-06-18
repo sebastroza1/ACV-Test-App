@@ -171,6 +171,10 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
 
     await _repo.saveMeasurement(measurement);
     await _notificationService?.cancelAll();
+    if (measurement.cardiovascularStatus == CardiovascularStatus.suspicion ||
+        measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
+      await _notificationService?.showCardiovascularAnomaly();
+    }
     log('cardio_entry_saved');
     loadHistory();
     return measurement;

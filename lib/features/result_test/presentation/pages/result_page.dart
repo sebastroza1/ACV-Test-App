@@ -8,6 +8,7 @@ import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
+import '../../../cardiovascular/data/services/cardio_notification_service.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
 import '../bloc/result_test_bloc.dart';
@@ -38,15 +39,20 @@ class ResultPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
+      backgroundColor: const Color(0xFFF7FAFE),
       appBar: AppBar(title: Text(l10n.t('result_title'))),
       body: Padding(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
         child: BlocConsumer<ResultTestBloc, ResultTestState>(
           listener: (BuildContext context, ResultTestState state) async {
-            if (state.status != ResultTestStatus.success ||
-                state.assessment?.category != 'result_high') {
+            if (state.status != ResultTestStatus.success || state.assessment == null) {
               return;
             }
+            final CardioNotificationService notifications =
+                getIt<CardioNotificationService>();
+            await notifications.showFastCompleted();
+            if (state.assessment!.category != 'result_high') return;
+            await notifications.showFastHighResult();
             await AutomaticAlertLauncher.show(context, reason: l10n.t('alert_reason_high_fast'));
             if (context.mounted) {
               Navigator.of(context).pushNamedAndRemoveUntil(
@@ -65,13 +71,11 @@ class ResultPage extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  _MetricRow(
-                    label: l10n.t('result_score'),
-                    value: state.assessment!.finalScore.toStringAsFixed(0),
-                  ),
-                  _MetricRow(
-                    label: l10n.t('result_category'),
-                    value: l10n.t(state.assessment!.category),
+                  _OverallResultCard(
+                    probability: state.assessment!.finalScore,
+                    category: l10n.t(state.assessment!.category),
+                    categoryKey: state.assessment!.category,
+                    l10n: l10n,
                   ),
                   const SizedBox(height: 16),
                   _ModuleResultsSection(
@@ -106,6 +110,38 @@ class ResultPage extends StatelessWidget {
   }
 }
 
+class _OverallResultCard extends StatelessWidget {
+  const _OverallResultCard({required this.probability, required this.category, required this.categoryKey, required this.l10n});
+  final double probability;
+  final String category;
+  final String categoryKey;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = switch (categoryKey) {
+      'result_high' => const Color(0xFFD32F2F),
+      'result_medium' => const Color(0xFFE09F00),
+      _ => const Color(0xFF238636),
+    };
+    return Card(
+      elevation: 0,
+      color: color.withValues(alpha: 0.09),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: color.withValues(alpha: 0.4))),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Text(l10n.t('result_overall_probability'), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          Text('${probability.clamp(0, 100).toStringAsFixed(0)}%', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: color, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text('${l10n.t('result_overall_status')}: $category', style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 16)),
+        ]),
+      ),
+    );
+  }
+}
+
 class _ModuleResultsSection extends StatelessWidget {
   const _ModuleResultsSection({
     required this.faceAssessment,
@@ -131,21 +167,31 @@ class _ModuleResultsSection extends StatelessWidget {
             const SizedBox(height: 12),
             _MetricRow(
               label: l10n.t('result_face_percentage'),
-              value: '${faceAssessment.score.toStringAsFixed(0)}%',
-            ),
-            _MetricRow(
-              label: l10n.t('result_speech_percentage'),
-              value: '${speechAssessment.score.toStringAsFixed(0)}%',
+              value: _moduleValue(l10n, faceAssessment.score),
             ),
             _MetricRow(
               label: l10n.t('result_arm_percentage'),
-              value: '${armAssessment.score.toStringAsFixed(0)}%',
+              value: _moduleValue(l10n, armAssessment.score),
+            ),
+            _MetricRow(
+              label: l10n.t('result_speech_percentage'),
+              value: _moduleValue(l10n, speechAssessment.score),
             ),
           ],
         ),
       ),
     );
   }
+  String _moduleValue(AppLocalizations l10n, double score) {
+    final double value = score.clamp(0, 100).toDouble();
+    final String label = value >= 70
+        ? l10n.t('home_status_high')
+        : value >= 40
+            ? l10n.t('home_status_suspicion')
+            : l10n.t('home_status_healthy');
+    return '$label · ${value.toStringAsFixed(0)}%';
+  }
+
 }
 
 class _MetricRow extends StatelessWidget {
