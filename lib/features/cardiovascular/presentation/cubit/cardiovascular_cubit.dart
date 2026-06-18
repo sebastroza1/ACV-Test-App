@@ -8,14 +8,24 @@ import '../../domain/repositories/cardio_repository.dart';
 import '../../domain/services/cardio_rules_service.dart';
 
 class CardiovascularState {
-  CardiovascularState({this.history = const <CardioMeasurement>[], required this.settings});
+  CardiovascularState({
+    this.history = const <CardioMeasurement>[],
+    this.fastHistory = const <FastHistoryEntry>[],
+    required this.settings,
+  });
 
   final List<CardioMeasurement> history;
+  final List<FastHistoryEntry> fastHistory;
   final CardioSettings settings;
 
-  CardiovascularState copyWith({List<CardioMeasurement>? history, CardioSettings? settings}) =>
+  CardiovascularState copyWith({
+    List<CardioMeasurement>? history,
+    List<FastHistoryEntry>? fastHistory,
+    CardioSettings? settings,
+  }) =>
       CardiovascularState(
         history: history ?? this.history,
+        fastHistory: fastHistory ?? this.fastHistory,
         settings: settings ?? this.settings,
       );
 }
@@ -30,7 +40,12 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
   final CardioRulesService _rules;
   final CardioNotificationService? _notificationService;
 
-  void loadHistory() => emit(state.copyWith(history: _repo.loadHistory()));
+  void loadHistory() => emit(
+    state.copyWith(
+      history: _repo.loadHistory(),
+      fastHistory: _repo.loadFastHistory(),
+    ),
+  );
 
   bool hasMeasurementToday({DateTime? now}) {
     final DateTime reference = now ?? DateTime.now();

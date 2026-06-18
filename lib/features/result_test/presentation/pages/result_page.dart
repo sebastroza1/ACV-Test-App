@@ -8,6 +8,8 @@ import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
+import '../../../cardiovascular/domain/entities/cardio_models.dart';
+import '../../../cardiovascular/domain/repositories/cardio_repository.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
 import '../bloc/result_test_bloc.dart';
@@ -27,12 +29,19 @@ class ResultRoutePayload extends Equatable {
   List<Object?> get props => <Object?>[speechAssessment, faceAssessment, armAssessment];
 }
 
-class ResultPage extends StatelessWidget {
+class ResultPage extends StatefulWidget {
   const ResultPage({required this.payload, super.key});
 
   static const String routeName = '/result';
 
   final ResultRoutePayload payload;
+
+  @override
+  State<ResultPage> createState() => _ResultPageState();
+}
+
+class _ResultPageState extends State<ResultPage> {
+  bool _fastHistorySaved = false;
 
   @override
   Widget build(BuildContext context) {
@@ -43,10 +52,11 @@ class ResultPage extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         child: BlocConsumer<ResultTestBloc, ResultTestState>(
           listener: (BuildContext context, ResultTestState state) async {
-            if (state.status != ResultTestStatus.success ||
-                state.assessment?.category != 'result_high') {
+            if (state.status != ResultTestStatus.success || state.assessment == null) {
               return;
             }
+            await _saveFastHistory(state);
+            if (state.assessment?.category != 'result_high') return;
             await AutomaticAlertLauncher.show(context, reason: l10n.t('alert_reason_high_fast'));
             if (context.mounted) {
               Navigator.of(context).pushNamedAndRemoveUntil(
@@ -75,9 +85,9 @@ class ResultPage extends StatelessWidget {
                   ),
                   const SizedBox(height: 16),
                   _ModuleResultsSection(
-                    faceAssessment: payload.faceAssessment,
-                    speechAssessment: payload.speechAssessment,
-                    armAssessment: payload.armAssessment,
+                    faceAssessment: widget.payload.faceAssessment,
+                    speechAssessment: widget.payload.speechAssessment,
+                    armAssessment: widget.payload.armAssessment,
                     l10n: l10n,
                   ),
                   const SizedBox(height: 16),
@@ -101,6 +111,58 @@ class ResultPage extends StatelessWidget {
             );
           },
         ),
+      ),
+    );
+  }
+
+  Future<void> _saveFastHistory(ResultTestState state) async {
+    if (_fastHistorySaved || state.assessment == null) return;
+    _fastHistorySaved = true;
+    final DateTime now = DateTime.now();
+    final String batchId = now.microsecondsSinceEpoch.toString();
+    final CardioRepository repository = getIt<CardioRepository>();
+    await _saveFastModuleHistoryEntry(
+      repository: repository,
+      id: '${batchId}_face',
+      createdAt: now,
+      module: FastModuleType.face,
+      percentage: widget.payload.faceAssessment.score,
+      state: state,
+    );
+    await _saveFastModuleHistoryEntry(
+      repository: repository,
+      id: '${batchId}_speech',
+      createdAt: now,
+      module: FastModuleType.speech,
+      percentage: widget.payload.speechAssessment.score,
+      state: state,
+    );
+    await _saveFastModuleHistoryEntry(
+      repository: repository,
+      id: '${batchId}_arm',
+      createdAt: now,
+      module: FastModuleType.arm,
+      percentage: widget.payload.armAssessment.score,
+      state: state,
+    );
+  }
+
+  Future<void> _saveFastModuleHistoryEntry({
+    required CardioRepository repository,
+    required String id,
+    required DateTime createdAt,
+    required FastModuleType module,
+    required double percentage,
+    required ResultTestState state,
+  }) async {
+    await repository.saveFastHistoryEntry(
+      FastHistoryEntry(
+        id: id,
+        createdAt: createdAt,
+        module: module,
+        percentage: percentage,
+        finalScore: state.assessment!.finalScore,
+        category: state.assessment!.category,
       ),
     );
   }

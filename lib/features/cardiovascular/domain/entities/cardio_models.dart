@@ -106,6 +106,44 @@ class CardioMeasurement {
   );
 }
 
+enum FastModuleType { face, arm, speech }
+
+class FastHistoryEntry {
+  FastHistoryEntry({
+    required this.id,
+    required this.createdAt,
+    required this.module,
+    required this.percentage,
+    required this.finalScore,
+    required this.category,
+  });
+
+  final String id;
+  final DateTime createdAt;
+  final FastModuleType module;
+  final double percentage;
+  final double finalScore;
+  final String category;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'id': id,
+    'createdAt': createdAt.toIso8601String(),
+    'module': module.name,
+    'percentage': percentage,
+    'finalScore': finalScore,
+    'category': category,
+  };
+
+  static FastHistoryEntry fromJson(Map<String, dynamic> json) => FastHistoryEntry(
+    id: json['id'] as String,
+    createdAt: DateTime.parse(json['createdAt'] as String),
+    module: FastModuleType.values.byName(json['module'] as String),
+    percentage: (json['percentage'] as num).toDouble(),
+    finalScore: (json['finalScore'] as num).toDouble(),
+    category: json['category'] as String,
+  );
+}
+
 class CardioSettings {
   CardioSettings({
     required this.remindersEnabled,

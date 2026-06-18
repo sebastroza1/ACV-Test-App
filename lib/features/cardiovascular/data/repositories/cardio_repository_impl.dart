@@ -16,12 +16,21 @@ class CardioRepositoryImpl implements CardioRepository {
   List<CardioMeasurement> loadHistory() => _local.loadHistory()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
+  List<FastHistoryEntry> loadFastHistory() => _local.loadFastHistory()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+  @override
   CardioSettings loadSettings() => _local.loadSettings();
 
   @override
   Future<void> saveMeasurement(CardioMeasurement measurement) async {
     final List<CardioMeasurement> data = _local.loadHistory()..add(measurement);
     await _local.saveHistory(data);
+  }
+
+  @override
+  Future<void> saveFastHistoryEntry(FastHistoryEntry entry) async {
+    final List<FastHistoryEntry> data = _local.loadFastHistory()..add(entry);
+    await _local.saveFastHistory(data);
   }
 
   @override

@@ -465,17 +465,33 @@ class CardiovascularResultPage extends StatelessWidget {
   }
 }
 
-class CardiovascularHistoryPage extends StatelessWidget {
+class CardiovascularHistoryPage extends StatefulWidget {
   const CardiovascularHistoryPage({super.key});
   static const String routeName = '/cardio/history';
 
   @override
+  State<CardiovascularHistoryPage> createState() => _CardiovascularHistoryPageState();
+}
+
+class _CardiovascularHistoryPageState extends State<CardiovascularHistoryPage> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<CardiovascularCubit>().loadHistory();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
-    final List<CardioMeasurement> history = context.watch<CardiovascularCubit>().state.history;
+    final CardiovascularState state = context.watch<CardiovascularCubit>().state;
+    final List<CardioMeasurement> history = state.history;
+    final List<FastHistoryEntry> fastHistory = state.fastHistory;
+    final List<_HistoryDay> days = _buildHistoryDays(history, fastHistory);
     return Scaffold(
       appBar: AppBar(title: Text(l10n.t('cardio_history_title'))),
-      body: history.isEmpty
+      body: history.isEmpty && fastHistory.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
@@ -487,55 +503,322 @@ class CardiovascularHistoryPage extends StatelessWidget {
             )
           : ListView.separated(
               padding: const EdgeInsets.all(16),
-              itemCount: history.length,
+              itemCount: days.length + 1,
               separatorBuilder: (_, __) => const SizedBox(height: 12),
               itemBuilder: (BuildContext context, int index) {
-                final CardioMeasurement measurement = history[index];
-                final String bloodPressure = measurement.averageSystolic == null ||
-                        measurement.averageDiastolic == null
-                    ? l10n.t('common_not_recorded')
-                    : '${measurement.averageSystolic}/${measurement.averageDiastolic} mmHg';
-                final String heartRate = measurement.averageHeartRate == null
-                    ? l10n.t('common_not_recorded')
-                    : '${measurement.averageHeartRate} ${l10n.t('cardio_bpm_unit')}';
-                return Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Row(
-                          children: <Widget>[
-                            Icon(
-                              Icons.circle,
-                              size: 14,
-                              color: alertColor(measurement.alertLevel),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                measurementDateLabel(measurement.createdAt),
-                                style: Theme.of(context).textTheme.titleMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text('${l10n.t('cardio_blood_pressure')}: $bloodPressure'),
-                        Text('${l10n.t('cardio_heart_rate')}: $heartRate'),
-                        const SizedBox(height: 8),
-                        Text('${l10n.t('cardio_state')}: ${statusLabel(l10n, measurement.cardiovascularStatus)}'),
-                        Text('${l10n.t('cardio_alert_level')}: ${alertLabel(l10n, measurement.alertLevel)}'),
-                        Text('${l10n.t('cardio_source')}: ${sourceLabel(l10n, measurement.source)}'),
-                        Text('${l10n.t('cardio_quality')}: ${qualityFlagLabel(l10n, measurement.qualityFlag)}'),
-                      ],
-                    ),
-                  ),
-                );
+                if (index == 0) return _WeeklyPressureChart(measurements: history);
+                return _HistoryDayCard(day: days[index - 1], l10n: l10n);
               },
             ),
     );
   }
+}
+
+List<_HistoryDay> _buildHistoryDays(List<CardioMeasurement> measurements, List<FastHistoryEntry> fastEntries) {
+  final Map<DateTime, _HistoryDay> grouped = <DateTime, _HistoryDay>{};
+  DateTime key(DateTime date) => DateTime(date.year, date.month, date.day);
+  for (final CardioMeasurement measurement in measurements) {
+    grouped.putIfAbsent(key(measurement.createdAt), () => _HistoryDay(date: key(measurement.createdAt)))
+      .measurements
+      .add(measurement);
+  }
+  for (final FastHistoryEntry entry in fastEntries) {
+    grouped.putIfAbsent(key(entry.createdAt), () => _HistoryDay(date: key(entry.createdAt))).fastEntries.add(entry);
+  }
+  final List<_HistoryDay> days = grouped.values.toList()..sort((a, b) => b.date.compareTo(a.date));
+  for (final _HistoryDay day in days) {
+    day.measurements.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    day.fastEntries.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
+  return days;
+}
+
+class _HistoryDay {
+  _HistoryDay({required this.date});
+  final DateTime date;
+  final List<CardioMeasurement> measurements = <CardioMeasurement>[];
+  final List<FastHistoryEntry> fastEntries = <FastHistoryEntry>[];
+}
+
+class _HistoryDayCard extends StatelessWidget {
+  const _HistoryDayCard({required this.day, required this.l10n});
+  final _HistoryDay day;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(_dayLabel(l10n, day.date), style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 12),
+            ...day.measurements.map((CardioMeasurement measurement) => _PressureHistoryTile(measurement: measurement, l10n: l10n)),
+            const SizedBox(height: 8),
+            _FastDailySummary(entries: day.fastEntries, l10n: l10n),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PressureHistoryTile extends StatelessWidget {
+  const _PressureHistoryTile({required this.measurement, required this.l10n});
+  final CardioMeasurement measurement;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final _DayPartStyle style = _styleForHour(measurement.createdAt.hour);
+    final String bloodPressure = measurement.averageSystolic == null || measurement.averageDiastolic == null
+        ? l10n.t('common_not_recorded')
+        : '${measurement.averageSystolic}/${measurement.averageDiastolic} mmHg';
+    final String heartRate = measurement.averageHeartRate == null
+        ? l10n.t('common_not_recorded')
+        : '${measurement.averageHeartRate} ${l10n.t('cardio_bpm_unit')}';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: style.color, borderRadius: BorderRadius.circular(14)),
+      child: Row(
+        children: <Widget>[
+          Icon(style.icon, color: style.iconColor),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text('${_timeLabel(measurement.createdAt)} · ${l10n.t('cardio_blood_pressure')}: $bloodPressure'),
+                Text('${l10n.t('cardio_heart_rate')}: $heartRate'),
+                Text('${l10n.t('cardio_state')}: ${statusLabel(l10n, measurement.cardiovascularStatus)}'),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FastDailySummary extends StatelessWidget {
+  const _FastDailySummary({required this.entries, required this.l10n});
+  final List<FastHistoryEntry> entries;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final double average = entries.isEmpty ? 0 : entries.map((e) => e.finalScore).reduce((a, b) => a + b) / entries.length;
+    final Color color = entries.isEmpty ? Colors.grey.shade200 : _fastColor(average);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: color.withOpacity(0.16), borderRadius: BorderRadius.circular(14), border: Border.all(color: color)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(l10n.t('cardio_fast_day'), style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 8),
+          for (final FastModuleType module in FastModuleType.values) Text(_moduleSummary(l10n, module, entries)),
+        ],
+      ),
+    );
+  }
+}
+
+class _WeeklyPressureChart extends StatelessWidget {
+  const _WeeklyPressureChart({required this.measurements});
+  final List<CardioMeasurement> measurements;
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime now = DateTime.now();
+    final List<CardioMeasurement> week = measurements
+        .where((CardioMeasurement m) =>
+            m.averageSystolic != null &&
+            m.averageDiastolic != null &&
+            now.difference(m.createdAt).inDays < 7)
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Text(AppLocalizations.of(context).t('cardio_weekly_chart_title'), style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 12),
+          if (week.length < 2)
+            Text(AppLocalizations.of(context).t('cardio_weekly_chart_empty'))
+          else
+            Column(
+              children: <Widget>[
+                SizedBox(height: 150, width: double.infinity, child: CustomPaint(painter: _PressureChartPainter(week))),
+                const SizedBox(height: 8),
+                _PressureChartLegend(l10n: AppLocalizations.of(context)),
+              ],
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+
+class _PressureChartLegend extends StatelessWidget {
+  const _PressureChartLegend({required this.l10n});
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        _LegendDot(color: Colors.blue, label: l10n.t('cardio_systolic_short')),
+        const SizedBox(width: 16),
+        _LegendDot(color: Colors.deepPurple, label: l10n.t('cardio_diastolic_short')),
+      ],
+    );
+  }
+}
+
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Icon(Icons.circle, size: 10, color: color),
+        const SizedBox(width: 4),
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _PressureChartPainter extends CustomPainter {
+  _PressureChartPainter(this.measurements);
+  final List<CardioMeasurement> measurements;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint linePaint = Paint()
+      ..color = Colors.blue
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke;
+    final Paint pointPaint = Paint()..color = Colors.blueAccent;
+    final Paint diastolicLinePaint = Paint()
+      ..color = Colors.deepPurple
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke;
+    final Paint diastolicPointPaint = Paint()..color = Colors.deepPurpleAccent;
+    final List<int> systolicValues = measurements.map((CardioMeasurement e) => e.averageSystolic!).toList();
+    final List<int> diastolicValues = measurements.map((CardioMeasurement e) => e.averageDiastolic!).toList();
+    final List<int> values = <int>[...systolicValues, ...diastolicValues];
+    final int minValue = values.reduce((int a, int b) => a < b ? a : b) - 10;
+    final int maxValue = values.reduce((int a, int b) => a > b ? a : b) + 10;
+    Offset point(List<int> series, int index) {
+      final double x = measurements.length == 1 ? size.width / 2 : (size.width / (measurements.length - 1)) * index;
+      final double normalized = (series[index] - minValue) / (maxValue - minValue);
+      return Offset(x, size.height - (normalized * size.height));
+    }
+
+    void drawSeries(List<int> series, Paint seriesLinePaint, Paint seriesPointPaint) {
+      final Path path = Path()..moveTo(point(series, 0).dx, point(series, 0).dy);
+      for (int i = 1; i < measurements.length; i++) {
+        path.lineTo(point(series, i).dx, point(series, i).dy);
+      }
+      canvas.drawPath(path, seriesLinePaint);
+      for (int i = 0; i < measurements.length; i++) {
+        canvas.drawCircle(point(series, i), 4, seriesPointPaint);
+      }
+    }
+
+    drawSeries(systolicValues, linePaint, pointPaint);
+    drawSeries(diastolicValues, diastolicLinePaint, diastolicPointPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _PressureChartPainter oldDelegate) => oldDelegate.measurements != measurements;
+}
+
+class _DayPartStyle {
+  const _DayPartStyle({required this.icon, required this.color, required this.iconColor});
+  final IconData icon;
+  final Color color;
+  final Color iconColor;
+}
+
+_DayPartStyle _styleForHour(int hour) {
+  if (hour >= 6 && hour < 12) {
+    return _DayPartStyle(icon: Icons.wb_sunny_outlined, color: Colors.yellow.shade50, iconColor: Colors.orange);
+  }
+  if (hour >= 12 && hour < 19) {
+    return _DayPartStyle(icon: Icons.wb_twilight_outlined, color: Colors.orange.shade50, iconColor: Colors.deepOrange);
+  }
+  return _DayPartStyle(icon: Icons.nightlight_round, color: Colors.indigo.shade50, iconColor: Colors.indigo);
+}
+
+Color _fastColor(double score) {
+  if (score >= 70) return alertColor(AlertLevel.red);
+  if (score >= 40) return alertColor(AlertLevel.amber);
+  return alertColor(AlertLevel.green);
+}
+
+String _moduleSummary(AppLocalizations l10n, FastModuleType module, List<FastHistoryEntry> entries) {
+  final List<FastHistoryEntry> scoped = entries.where((FastHistoryEntry e) => e.module == module).toList();
+  final String label = switch (module) {
+    FastModuleType.face => 'Face',
+    FastModuleType.arm => 'Arm',
+    FastModuleType.speech => 'Speech',
+  };
+  if (scoped.isEmpty) return '$label: ${l10n.t('cardio_fast_no_record')}';
+  final double min = scoped.map((FastHistoryEntry e) => e.percentage).reduce((double a, double b) => a < b ? a : b);
+  final double max = scoped.map((FastHistoryEntry e) => e.percentage).reduce((double a, double b) => a > b ? a : b);
+  return l10n.t('cardio_fast_min_max').replaceAll('{module}', label).replaceAll('{min}', min.toStringAsFixed(0)).replaceAll('{max}', max.toStringAsFixed(0));
+}
+
+String _timeLabel(DateTime value) => '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+String _dayLabel(AppLocalizations l10n, DateTime date) {
+  final bool isEnglish = l10n.locale.languageCode == 'en';
+  const List<String> spanishWeekdays = <String>['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
+  const List<String> englishWeekdays = <String>['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const List<String> spanishMonths = <String>[
+    'enero',
+    'febrero',
+    'marzo',
+    'abril',
+    'mayo',
+    'junio',
+    'julio',
+    'agosto',
+    'septiembre',
+    'octubre',
+    'noviembre',
+    'diciembre',
+  ];
+  const List<String> englishMonths = <String>[
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
+  ];
+  final String weekday = (isEnglish ? englishWeekdays : spanishWeekdays)[date.weekday - 1];
+  final String month = (isEnglish ? englishMonths : spanishMonths)[date.month - 1];
+  return isEnglish ? '$weekday, $month ${date.day}' : '$weekday ${date.day} de $month';
 }
 
 class CardiovascularSettingsPage extends StatelessWidget {

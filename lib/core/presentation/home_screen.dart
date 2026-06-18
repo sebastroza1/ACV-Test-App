@@ -127,15 +127,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.account_circle_outlined),
-              title: Text(l10n.t('home_profile_edit')),
-              onTap: () => Navigator.of(context).pushNamed(
-                ProfileFormPage.routeName,
-                arguments: const ProfileFormPageArgs(isMandatory: false),
-              ),
-            ),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.history),
               title: Text(l10n.t('home_pressure_history')),
               onTap: () => Navigator.of(context).pushNamed(CardiovascularHistoryPage.routeName),

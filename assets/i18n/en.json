@@ -426,5 +426,12 @@
   "face_error_camera_init": "Unable to start the facial camera.",
   "face_error_model_load": "Unable to load the facial analysis model.",
   "face_error_capture": "Image capture failed. Center your face and try again.",
-  "face_error_no_face": "No valid face was detected during capture."
+  "face_error_no_face": "No valid face was detected during capture.",
+  "cardio_weekly_chart_title": "Weekly systolic and diastolic pressure chart",
+  "cardio_weekly_chart_empty": "There are not enough measurements yet to show the weekly chart",
+  "cardio_fast_day": "Daily FAST",
+  "cardio_fast_no_record": "No record",
+  "cardio_fast_min_max": "{module}: min {min}% / max {max}%",
+  "cardio_systolic_short": "Systolic",
+  "cardio_diastolic_short": "Diastolic"
 }

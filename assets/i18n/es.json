@@ -426,5 +426,12 @@
   "face_error_camera_init": "No fue posible iniciar la cámara facial.",
   "face_error_model_load": "No fue posible cargar el modelo de análisis facial.",
   "face_error_capture": "Error al capturar la imagen. Reintenta enfocando el rostro.",
-  "face_error_no_face": "No se detectaron rostros válidos durante la captura."
+  "face_error_no_face": "No se detectaron rostros válidos durante la captura.",
+  "cardio_weekly_chart_title": "Gráfico semanal de presión sistólica y diastólica",
+  "cardio_weekly_chart_empty": "Aún no hay suficientes mediciones para mostrar el gráfico semanal",
+  "cardio_fast_day": "FAST del día",
+  "cardio_fast_no_record": "Sin registro",
+  "cardio_fast_min_max": "{module}: mínimo {min}% / máximo {max}%",
+  "cardio_systolic_short": "Sistólica",
+  "cardio_diastolic_short": "Diastólica"
 }
