@@ -444,5 +444,22 @@
   "notification_health_alert_channel": "Alertas de salud",
   "notification_health_alert_channel_description": "Alertas importantes por resultados cardiovasculares o FAST.",
   "notification_fast_results_channel": "Resultados FAST",
-  "notification_fast_results_channel_description": "Notificaciones de pruebas FAST completadas."
+  "notification_fast_results_channel_description": "Notificaciones de pruebas FAST completadas.",
+  "history_pressure_measurement": "Medición de presión",
+  "history_fast_day": "FAST del día",
+  "history_average": "Promedio",
+  "history_no_record": "Sin registro",
+  "history_weekly_pressure_chart": "Gráfico semanal de presión",
+  "history_weekly_chart_insufficient": "Aún no hay suficientes mediciones para mostrar el gráfico semanal",
+  "history_minimum": "mínimo",
+  "history_maximum": "máximo",
+  "home_record_pressure_pulse": "Registrar presión y pulso",
+  "history_systolic": "Sistólica",
+  "history_diastolic": "Diastólica",
+  "history_pulse": "Pulso",
+  "history_last_pressure": "Última presión",
+  "history_last_pulse": "Último pulso",
+  "history_measurements_this_week": "Mediciones esta semana",
+  "history_weekly_average": "Promedio semanal",
+  "history_no_weekly_chart_data": "Aún no hay suficientes mediciones para mostrar el gráfico semanal"
 }
