@@ -67,6 +67,12 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
   }
 
   Future<void> _readHeartRate() async {
+    if (_permissionsGranted != true) {
+      setState(() {
+        _data = _data.copyWith(statusMessage: 'Primero debes autorizar Huawei Health.');
+      });
+      return;
+    }
     await _runAction(() async {
       final int? heartRate = await _healthService.getLatestHeartRate();
       setState(() {
@@ -185,11 +191,19 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
             if (_data.lastUpdated != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Última actualización: ${_formatDate(_data.lastUpdated)}')),
           ]),
           _SectionCard(title: 'Diagnóstico Huawei', icon: Icons.bug_report_outlined, children: <Widget>[
-            _DataRow('Package name', _healthService.packageName ?? 'No inicializado'),
+            _DataRow('Package name usado por la app', _healthService.packageName ?? 'com.sebastroza.tesis'),
             _DataRow('Huawei Health', _healthAvailable ? 'Disponible' : 'No disponible'),
             _DataRow('Permisos', _permissionsLabel),
             _DataRow('Último intento de autorización', _formatDate(_healthService.lastPermissionAttemptAt)),
             _DataRow('Último error completo', _healthService.lastError ?? 'Sin errores registrados'),
+            if (_hasHuaweiPlatformMinusOne)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'PlatformException(-1) / Activity Result is not successful suele indicar que Huawei no completó el flujo de autorización. Revisa HMS Core, Huawei ID, Health Kit, SHA-256 debug y agconnect-services.json.',
+                  style: TextStyle(color: Colors.red, fontWeight: FontWeight.w700),
+                ),
+              ),
             if (_hasHuaweiError102)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
@@ -199,7 +213,20 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
                 ),
               ),
           ]),
-          _SectionCard(title: 'Checklist para conectar', icon: Icons.checklist_rounded, children: const <Widget>[
+          _SectionCard(title: 'Qué revisar ahora', icon: Icons.manage_search_rounded, children: const <Widget>[
+            _ChecklistItem('Confirmar SHA-256 debug en AppGallery Connect.'),
+            _ChecklistItem('Confirmar Health Kit activado en AppGallery Connect.'),
+            _ChecklistItem('Confirmar Huawei ID iniciado en Huawei Health.'),
+            _ChecklistItem('Confirmar HMS Core instalado/actualizado desde AppGallery.'),
+            _ChecklistItem('Confirmar que agconnect-services.json corresponde a com.sebastroza.tesis.'),
+            _ChecklistItem('Ejecutar adb uninstall com.sebastroza.tesis antes de reinstalar.'),
+            _ChecklistItem('Probar idealmente en un celular Huawei si Samsung sigue bloqueando HMS Core.'),
+          ]),
+          _SectionCard(title: 'Checklist manual para conectar', icon: Icons.checklist_rounded, children: const <Widget>[
+            Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Estos puntos deben verificarse manualmente; la app no puede confirmar todos automáticamente.'),
+            ),
             _ChecklistItem('Huawei Health instalado.'),
             _ChecklistItem('HMS Core instalado y actualizado.'),
             _ChecklistItem('Huawei ID iniciado en Huawei Health.'),
@@ -225,6 +252,10 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
   }
 
   bool get _hasHuaweiError102 => (_healthService.lastError ?? '').contains('102');
+  bool get _hasHuaweiPlatformMinusOne {
+    final String error = (_healthService.lastError ?? '').toLowerCase();
+    return error.contains('platformexception(-1') || error.contains('activity result is not successful');
+  }
 
   String get _permissionsLabel => switch (_permissionsGranted) { true => 'Otorgados', false => 'Pendientes / rechazados', null => 'Pendientes' };
   Color get _permissionsColor => switch (_permissionsGranted) { true => Colors.green, false => Colors.red, null => Colors.amber };

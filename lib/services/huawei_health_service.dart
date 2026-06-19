@@ -224,6 +224,22 @@ class HuaweiHealthService {
   }
 
   String _describeHuaweiError(Object error) {
+    final String technicalError = _technicalHuaweiError(error);
+    final String normalized = technicalError.toLowerCase();
+    final bool needsConfigurationHelp = normalized.contains('platformexception(-1') ||
+        normalized.contains('activity result is not successful') ||
+        normalized.contains('hms core') ||
+        normalized.contains('102') ||
+        normalized.contains('update') ||
+        normalized.contains('actualizar') ||
+        normalized.contains('no se puede actualizar');
+
+    if (!needsConfigurationHelp) return technicalError;
+
+    return 'Huawei Health no pudo completar la autorización. En Samsung esto suele ocurrir cuando HMS Core no logra actualizarse, cuando falta SHA-256 debug en AppGallery Connect, cuando Health Kit no está activado para la app o cuando agconnect-services.json no corresponde al package com.sebastroza.tesis. Error técnico original: $technicalError';
+  }
+
+  String _technicalHuaweiError(Object error) {
     final StringBuffer buffer = StringBuffer()
       ..write('Huawei Health error completo: ')
       ..write(error.runtimeType)
