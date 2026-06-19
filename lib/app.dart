@@ -22,6 +22,7 @@ import 'features/speech_test/presentation/bloc/speech_test_bloc.dart';
 import 'features/speech_test/presentation/pages/speech_test_page.dart';
 import 'features/user_profile/presentation/cubit/user_profile_cubit.dart';
 import 'features/user_profile/presentation/pages/profile_form_page.dart';
+import 'screens/smartwatch_test_screen.dart';
 
 class AcvTestApp extends StatelessWidget {
   const AcvTestApp({super.key});
@@ -65,6 +66,8 @@ class AcvTestApp extends StatelessWidget {
         return MaterialPageRoute<void>(builder: (_) => const LaunchGatePage());
       case HomeScreen.routeName:
         return MaterialPageRoute<void>(builder: (_) => const HomeScreen());
+      case SmartwatchTestScreen.routeName:
+        return MaterialPageRoute<void>(builder: (_) => const SmartwatchTestScreen());
       case ProfileFormPage.routeName:
         final ProfileFormPageArgs args =
             (settings.arguments as ProfileFormPageArgs?) ?? const ProfileFormPageArgs(isMandatory: false);

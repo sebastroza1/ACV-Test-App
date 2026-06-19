@@ -8,6 +8,7 @@ import '../../features/cardiovascular/data/services/cardio_notification_service.
 import '../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../features/speech_test/presentation/pages/speech_test_page.dart';
 import '../../features/user_profile/domain/entities/user_profile.dart';
+import '../../screens/smartwatch_test_screen.dart';
 import '../../features/user_profile/domain/repositories/user_profile_repository.dart';
 import '../../features/user_profile/presentation/pages/profile_form_page.dart';
 import '../di/injection_container.dart';
@@ -171,6 +172,13 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 20),
           FilledButton.icon(onPressed: _consented ? _startFastFlow : null, icon: const Icon(Icons.play_arrow_rounded), label: Text(l10n.t('home_start')), style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(54))),
           const SizedBox(height: 16),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).pushNamed(SmartwatchTestScreen.routeName),
+            icon: const Icon(Icons.watch_outlined),
+            label: const Text('Test Smartwatch'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+          ),
+          const SizedBox(height: 10),
           FilledButton.icon(
             onPressed: () => Navigator.of(context).pushNamed(BloodPressureEntryPage.routeName),
             icon: const Icon(Icons.monitor_heart_outlined),
