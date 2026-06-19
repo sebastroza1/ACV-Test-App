@@ -221,13 +221,16 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
               ),
           ]),
           _SectionCard(title: 'Qué revisar ahora', icon: Icons.manage_search_rounded, children: const <Widget>[
-            _ChecklistItem('Confirmar SHA-256 debug en AppGallery Connect.'),
+            _ChecklistItem('Para flutter run se usa SHA-256 debug.'),
+            _ChecklistItem(r'El SHA-256 debug debe salir de .\gradlew signingReport.'),
+            _ChecklistItem('El SHA-256 debe estar agregado en AppGallery Connect.'),
             _ChecklistItem('Confirmar Health Kit activado en AppGallery Connect.'),
             _ChecklistItem('Confirmar Huawei ID iniciado en Huawei Health.'),
             _ChecklistItem('Confirmar HMS Core instalado/actualizado desde AppGallery.'),
-            _ChecklistItem('Confirmar que agconnect-services.json corresponde a com.sebastroza.tesis.'),
-            _ChecklistItem('Ejecutar adb uninstall com.sebastroza.tesis antes de reinstalar.'),
-            _ChecklistItem('Probar idealmente en un celular Huawei si Samsung sigue bloqueando HMS Core.'),
+            _ChecklistItem('Después de agregar SHA-256 hay que descargar nuevamente agconnect-services.json.'),
+            _ChecklistItem('El JSON debe quedar en android/app/agconnect-services.json.'),
+            _ChecklistItem('Desinstalar la app antes de probar nuevamente.'),
+            _ChecklistItem('Si Samsung sigue con HMS Core Error 102, probar en un celular Huawei.'),
           ]),
           _SectionCard(title: 'Checklist manual para conectar', icon: Icons.checklist_rounded, children: const <Widget>[
             Padding(
