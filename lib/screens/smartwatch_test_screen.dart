@@ -46,7 +46,7 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
         _data = _data.copyWith(
           statusMessage: available
               ? 'Huawei Health disponible. Solicita permisos para leer datos sincronizados.'
-              : 'Huawei Health no instalado, HMS no disponible o puente nativo aún no configurado.',
+              : 'Huawei Health no instalado, HMS no disponible o no inicializado correctamente.',
         );
       });
     });
@@ -60,7 +60,7 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
         _data = _data.copyWith(
           statusMessage: granted
               ? 'Permisos Huawei Health otorgados.'
-              : 'Permisos pendientes o rechazados. No se leerán datos de salud sin autorización.',
+              : 'Permisos pendientes. Si aparece error 102, revisa SHA-256 debug, Health Kit y agconnect-services.json.',
         );
       });
     });
@@ -74,7 +74,7 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
           heartRateBpm: heartRate,
           lastUpdated: DateTime.now(),
           statusMessage: heartRate == null
-              ? 'No hay datos de pulso disponibles. Verifica que el reloj esté sincronizado con Huawei Health.'
+              ? 'No hay datos de pulso disponibles. Verifica que Huawei Health muestre un pulso reciente y que el reloj esté sincronizado.'
               : 'Último pulso disponible leído desde Huawei Health.',
         );
       });
@@ -184,9 +184,35 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
             Text(_data.statusMessage ?? 'Sin mensajes.'),
             if (_data.lastUpdated != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Última actualización: ${_formatDate(_data.lastUpdated)}')),
           ]),
+          _SectionCard(title: 'Diagnóstico Huawei', icon: Icons.bug_report_outlined, children: <Widget>[
+            _DataRow('Package name', _healthService.packageName ?? 'No inicializado'),
+            _DataRow('Huawei Health', _healthAvailable ? 'Disponible' : 'No disponible'),
+            _DataRow('Permisos', _permissionsLabel),
+            _DataRow('Último intento de autorización', _formatDate(_healthService.lastPermissionAttemptAt)),
+            _DataRow('Último error completo', _healthService.lastError ?? 'Sin errores registrados'),
+            if (_hasHuaweiError102)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  'El error 102 suele indicar un problema de autorización/configuración Huawei. Verifica SHA-256 debug en AppGallery Connect, Health Kit activado, Huawei ID iniciado, HMS Core actualizado y que agconnect-services.json corresponda a com.sebastroza.tesis.',
+                  style: TextStyle(color: Colors.red, fontWeight: FontWeight.w700),
+                ),
+              ),
+          ]),
+          _SectionCard(title: 'Checklist para conectar', icon: Icons.checklist_rounded, children: const <Widget>[
+            _ChecklistItem('Huawei Health instalado.'),
+            _ChecklistItem('HMS Core instalado y actualizado.'),
+            _ChecklistItem('Huawei ID iniciado en Huawei Health.'),
+            _ChecklistItem('Health Service Kit activado en Gestión de privacidad.'),
+            _ChecklistItem('Reloj visible en Gestión de origen de datos.'),
+            _ChecklistItem('AppGallery Connect con package com.sebastroza.tesis.'),
+            _ChecklistItem('SHA-256 debug agregado en AppGallery Connect.'),
+            _ChecklistItem('agconnect-services.json actualizado en android/app.'),
+          ]),
           const SizedBox(height: 8),
           Wrap(spacing: 10, runSpacing: 10, children: <Widget>[
             FilledButton.icon(onPressed: _loading ? null : _requestPermissions, icon: const Icon(Icons.verified_user_outlined), label: const Text('Pedir permisos Huawei Health')),
+            OutlinedButton.icon(onPressed: _loading ? null : _requestPermissions, icon: const Icon(Icons.replay_rounded), label: const Text('Reintentar autorización')),
             FilledButton.icon(onPressed: _loading ? null : _readHeartRate, icon: const Icon(Icons.favorite_outline), label: const Text('Leer último pulso')),
             FilledButton.icon(onPressed: _loading ? null : _refreshAll, icon: const Icon(Icons.refresh), label: const Text('Actualizar datos')),
             FilledButton.icon(onPressed: _readingMovement ? null : _startMovement, icon: const Icon(Icons.play_arrow), label: const Text('Iniciar lectura de movimiento')),
@@ -197,6 +223,8 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
       ),
     );
   }
+
+  bool get _hasHuaweiError102 => (_healthService.lastError ?? '').contains('102');
 
   String get _permissionsLabel => switch (_permissionsGranted) { true => 'Otorgados', false => 'Pendientes / rechazados', null => 'Pendientes' };
   Color get _permissionsColor => switch (_permissionsGranted) { true => Colors.green, false => Colors.red, null => Colors.amber };
@@ -235,6 +263,21 @@ class _SectionCard extends StatelessWidget {
             ...children,
           ]),
         ),
+      );
+}
+
+class _ChecklistItem extends StatelessWidget {
+  const _ChecklistItem(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Icon(Icons.check_circle_outline, color: Colors.green, size: 18),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text)),
+        ]),
       );
 }
 

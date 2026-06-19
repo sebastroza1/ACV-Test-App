@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:huawei_health/huawei_health.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -8,6 +9,11 @@ class HuaweiHealthService {
   String? _packageName;
   bool _initialized = false;
   String? _lastError;
+  DateTime? _lastPermissionAttemptAt;
+
+  String? get lastError => _lastError;
+  DateTime? get lastPermissionAttemptAt => _lastPermissionAttemptAt;
+  String? get packageName => _packageName;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -23,23 +29,27 @@ class HuaweiHealthService {
       _lastError = null;
       return _dataController != null && (_packageName?.isNotEmpty ?? false);
     } catch (error) {
-      _lastError = _friendlyHuaweiError(error);
+      _lastError = _describeHuaweiError(error);
       return false;
     }
   }
 
   Future<bool> requestPermissions() async {
+    _lastPermissionAttemptAt = DateTime.now();
     await _ensureInitialized();
     try {
       final AuthHuaweiId? account = await HealthAuth.signIn(_readScopes);
       if (account == null) {
-        _lastError = 'Permisos pendientes o rechazados por el usuario.';
+        _lastError = 'Huawei no devolvió autorización. Revisa Huawei Health, HMS Core, Huawei ID, Health Kit, SHA-256 debug en AppGallery Connect y agconnect-services.json.';
         return false;
       }
       _lastError = null;
       return true;
+    } on PlatformException catch (error) {
+      _lastError = _describeHuaweiError(error);
+      return false;
     } catch (error) {
-      _lastError = _friendlyHuaweiError(error);
+      _lastError = _describeHuaweiError(error);
       return false;
     }
   }
@@ -89,7 +99,7 @@ class HuaweiHealthService {
       _lastError = null;
       return total == 0 ? null : total;
     } catch (error) {
-      _lastError = _friendlyHuaweiError(error);
+      _lastError = _describeHuaweiError(error);
       return null;
     }
   }
@@ -161,7 +171,7 @@ class HuaweiHealthService {
       _lastError = null;
       return latestData[dataType] ?? (latestData.isEmpty ? null : latestData.values.first);
     } catch (error) {
-      _lastError = _friendlyHuaweiError(error);
+      _lastError = _describeHuaweiError(error);
       return null;
     }
   }
@@ -213,15 +223,22 @@ class HuaweiHealthService {
     return 'Datos actualizados desde Huawei Health.';
   }
 
-  String _friendlyHuaweiError(Object error) {
-    final String message = error.toString();
-    if (message.contains('HMS') || message.contains('HiHealth') || message.contains('Huawei')) {
-      return 'Huawei Mobile Services o Huawei Health no está disponible en este dispositivo.';
+  String _describeHuaweiError(Object error) {
+    final StringBuffer buffer = StringBuffer()
+      ..write('Huawei Health error completo: ')
+      ..write(error.runtimeType)
+      ..write(' | ')
+      ..write(error.toString());
+    if (error is PlatformException) {
+      buffer
+        ..write(' | code=')
+        ..write(error.code)
+        ..write(' | message=')
+        ..write(error.message)
+        ..write(' | details=')
+        ..write(error.details);
     }
-    if (message.toLowerCase().contains('permission') || message.toLowerCase().contains('auth')) {
-      return 'Permisos Huawei Health pendientes o rechazados.';
-    }
-    return 'No hay datos sincronizados, el reloj no está conectado o el dato no está soportado por el dispositivo.';
+    return buffer.toString();
   }
 
   static const List<Scope> _readScopes = <Scope>[
