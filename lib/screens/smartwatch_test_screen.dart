@@ -196,6 +196,13 @@ class _SmartwatchTestScreenState extends State<SmartwatchTestScreen> {
             _DataRow('Permisos', _permissionsLabel),
             _DataRow('Último intento de autorización', _formatDate(_healthService.lastPermissionAttemptAt)),
             _DataRow('Último error completo', _healthService.lastError ?? 'Sin errores registrados'),
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text(
+                'No se encontró hmsrootcas.bks; la integración actual usa plugin Flutter/Gradle, por lo que no se aplica la solución antigua de SDK Eclipse.',
+                style: TextStyle(color: Colors.amber, fontWeight: FontWeight.w700),
+              ),
+            ),
             if (_hasHuaweiPlatformMinusOne)
               const Padding(
                 padding: EdgeInsets.only(top: 8),
