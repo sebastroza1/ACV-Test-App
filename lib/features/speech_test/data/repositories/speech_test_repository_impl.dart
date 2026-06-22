@@ -36,12 +36,6 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
         localeTag: localeTag,
       );
 
-      if (recognition.transcript.trim().isEmpty) {
-        return const Failure<SpeakAttempt>(
-          AppError(message: 'No speech captured', code: 'speech_empty'),
-        );
-      }
-
       return Success<SpeakAttempt>(
         SpeakAttempt(
           promptId: prompt.id,
@@ -62,6 +56,7 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
           articulationRateWpm: sample.articulationRateWpm,
           qualityStatus: sample.qualityStatus,
           qualityFlags: sample.qualityFlags,
+          noiseFloorDbfs: sample.noiseFloorDbfs,
           rmsEnergy: sample.rmsEnergy,
           speechDurationMs: sample.speechDurationMs,
           totalDurationMs: sample.totalDurationMs,

@@ -23,6 +23,9 @@ class SpeechAssessment extends Equatable {
     this.pauseRatio = 0,
     this.wordsAccuracy = 0,
     this.normalizedEditSimilarity = 0,
+    this.speechRiskPercent = 0,
+    this.accuracyPercent = 0,
+    this.noiseFloorDbfs = -120,
     this.recognitionConfidence,
     this.qualityStatus = "quality_unknown",
     this.qualityFlags = const <String>[],
@@ -48,10 +51,21 @@ class SpeechAssessment extends Equatable {
   final double pauseRatio;
   final double wordsAccuracy;
   final double normalizedEditSimilarity;
+  final double speechRiskPercent;
+  final double accuracyPercent;
+  final double noiseFloorDbfs;
   final double? recognitionConfidence;
   final String qualityStatus;
   final List<String> qualityFlags;
   final String localeTag;
+
+  bool get hasValidClinicalSpeechResult {
+    return qualityStatus != 'noisy' &&
+        qualityStatus != 'invalid' &&
+        !qualityFlags.contains('speech_too_noisy') &&
+        !qualityFlags.contains('speech_too_short') &&
+        !qualityFlags.contains('speech_clipping_detected');
+  }
 
   @override
   List<Object?> get props => <Object?>[
@@ -74,6 +88,9 @@ class SpeechAssessment extends Equatable {
         pauseRatio,
         wordsAccuracy,
         normalizedEditSimilarity,
+        speechRiskPercent,
+        accuracyPercent,
+        noiseFloorDbfs,
         recognitionConfidence,
         qualityStatus,
         qualityFlags,

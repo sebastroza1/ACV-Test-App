@@ -19,6 +19,7 @@ class SpeakAttempt extends Equatable {
     required this.speechRate,
     required this.qualityStatus,
     required this.qualityFlags,
+    required this.noiseFloorDbfs,
     required this.rmsEnergy,
     required this.speechDurationMs,
     required this.totalDurationMs,
@@ -45,6 +46,7 @@ class SpeakAttempt extends Equatable {
   final double? articulationRateWpm;
   final String qualityStatus;
   final List<String> qualityFlags;
+  final double noiseFloorDbfs;
   final double rmsEnergy;
   final int speechDurationMs;
   final int totalDurationMs;
@@ -71,6 +73,7 @@ class SpeakAttempt extends Equatable {
         articulationRateWpm,
         qualityStatus,
         qualityFlags,
+        noiseFloorDbfs,
         rmsEnergy,
         speechDurationMs,
         totalDurationMs,

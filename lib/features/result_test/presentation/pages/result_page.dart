@@ -127,6 +127,7 @@ class _OverallResultCard extends StatelessWidget {
     final Color color = switch (categoryKey) {
       'result_high' => const Color(0xFFD32F2F),
       'result_medium' => const Color(0xFFE09F00),
+      'result_speech_invalid' => const Color(0xFF6B7280),
       _ => const Color(0xFF238636),
     };
     return Card(

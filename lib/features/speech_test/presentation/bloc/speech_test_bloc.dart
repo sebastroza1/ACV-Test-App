@@ -335,7 +335,7 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     final double wpm = attempts.isEmpty
         ? 0
         : attempts.fold<double>(0, (double p, SpeakAttempt e) => p + e.speechRateWpm) / attempts.length;
-    final double phraseErrorRate = 1 - (100 - result.score.phraseRepetitionScore) / 100;
+    final double phraseErrorRate = 1 - (result.score.phraseRepetitionScore / 100);
 
     return SpeechAssessment(
       wordsPerMinute: wpm,
@@ -357,6 +357,9 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       pauseRatio: result.model.pauseRatio,
       wordsAccuracy: result.model.wordsAccuracy,
       normalizedEditSimilarity: result.model.normalizedEditSimilarity,
+      speechRiskPercent: result.model.speechRiskPercent,
+      accuracyPercent: result.model.accuracyPercent,
+      noiseFloorDbfs: result.model.noiseFloorDbfs,
       recognitionConfidence: result.model.recognitionConfidence,
       qualityStatus: result.model.qualityStatus.name,
       qualityFlags: result.model.qualityFlags,

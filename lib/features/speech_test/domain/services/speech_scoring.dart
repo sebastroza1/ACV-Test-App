@@ -84,12 +84,15 @@ class SpeechScoring {
     final double stabilityScore = (1 - silenceRatio).clamp(0, 1).toDouble();
     final double speechQuality = ((energyScore * 0.5) + (stabilityScore * 0.3) + (confidence.clamp(0, 1) * 0.2)).clamp(0, 1).toDouble();
 
-    final double finalScore = (100 * ((0.4 * phraseScore) + (0.4 * personalScore) + (0.2 * fluencyScore))).clamp(0, 100).toDouble();
-    final SpeakFinalBand finalBand = _bandWithClinicalGuard(
-      score: finalScore,
-      phraseScore: phraseScore,
-      personalScore: personalScore,
-    );
+    final double speechAccuracyPercent = (100 * ((0.4 * phraseScore) + (0.4 * personalScore) + (0.2 * fluencyScore))).clamp(0, 100).toDouble();
+    final bool invalidAudio = _hasInvalidAudio(qualityFlags);
+    final bool noSpeechDetected = qualityFlags.contains('no_speech_detected') || scopedEvaluations.every((SpeakEvaluation e) => !e.hasResponse);
+    final double speechRiskPercent = invalidAudio
+        ? 0
+        : noSpeechDetected
+            ? 100
+            : (100 - speechAccuracyPercent).clamp(0, 100).toDouble();
+    final SpeakFinalBand finalBand = invalidAudio ? SpeakFinalBand.invalid : _band(speechRiskPercent);
     final String summaryKey = _summary(finalBand, qualityFlags);
 
     _logFluencyDebug(
@@ -124,7 +127,10 @@ class SpeechScoring {
       normalizedEditSimilarity: editSimilarity,
       recognitionConfidence: scopedAttempts.isEmpty ? null : confidence,
       finalBand: finalBand,
-      finalScore: finalScore,
+      accuracyPercent: speechAccuracyPercent,
+      speechRiskPercent: speechRiskPercent,
+      noiseFloorDbfs: _avgOrZero(scopedAttempts.map((SpeakAttempt e) => e.noiseFloorDbfs)),
+      finalScore: speechRiskPercent,
       summaryKey: summaryKey,
       localeTag: localeTag,
       speechRate: speechRateWpm,
@@ -154,38 +160,28 @@ class SpeechScoring {
   }
 
   SpeakQualityStatus _qualityStatus(List<String> flags) {
+    if (flags.contains('speech_too_noisy')) return SpeakQualityStatus.noisy;
+    if (flags.contains('speech_too_short') || flags.contains('speech_clipping_detected')) return SpeakQualityStatus.invalid;
+    if (flags.contains('no_speech_detected')) return SpeakQualityStatus.noSpeechDetected;
     if (flags.isEmpty) return SpeakQualityStatus.ok;
-    if (flags.contains('speech_empty') || flags.contains('speech_too_short')) {
-      return SpeakQualityStatus.failed;
-    }
-    if (flags.contains('speech_too_noisy') || flags.contains('speech_low_volume') || flags.contains('speech_clipping_detected')) {
-      return SpeakQualityStatus.degraded;
-    }
     return SpeakQualityStatus.unknown;
   }
 
-  SpeakFinalBand _band(double score) {
-    if (score >= 75) return SpeakFinalBand.low;
-    if (score >= 50) return SpeakFinalBand.mild;
-    if (score >= 25) return SpeakFinalBand.moderate;
+  bool _hasInvalidAudio(List<String> flags) {
+    return flags.contains('speech_too_noisy') || flags.contains('speech_too_short') || flags.contains('speech_clipping_detected');
+  }
+
+  SpeakFinalBand _band(double riskPercent) {
+    if (riskPercent <= 25) return SpeakFinalBand.low;
+    if (riskPercent <= 50) return SpeakFinalBand.mild;
+    if (riskPercent <= 75) return SpeakFinalBand.moderate;
     return SpeakFinalBand.marked;
   }
 
-  SpeakFinalBand _bandWithClinicalGuard({
-    required double score,
-    required double phraseScore,
-    required double personalScore,
-  }) {
-    final SpeakFinalBand baseBand = _band(score);
-    if (phraseScore >= 0.9 && personalScore >= 0.9 && baseBand == SpeakFinalBand.marked) {
-      return SpeakFinalBand.moderate;
-    }
-    return baseBand;
-  }
-
   String _summary(SpeakFinalBand band, List<String> qualityFlags) {
-    if (qualityFlags.contains('speech_empty')) return 'speak_summary_quality_retry';
+    if (_hasInvalidAudio(qualityFlags)) return 'speak_summary_quality_retry';
     return switch (band) {
+      SpeakFinalBand.invalid => 'speak_summary_quality_retry',
       SpeakFinalBand.low => 'speak_summary_low',
       SpeakFinalBand.mild => 'speak_summary_mild',
       SpeakFinalBand.moderate => 'speak_summary_moderate',
@@ -247,7 +243,7 @@ class SpeechScoring {
     required double speechRateWpm,
     required List<String> qualityFlags,
   }) {
-    if (qualityFlags.contains('speech_empty') || qualityFlags.contains('speech_too_short')) {
+    if (qualityFlags.contains('no_speech_detected') || qualityFlags.contains('speech_too_short')) {
       return true;
     }
     return pauseRatio > 0.7 || meanPauseMs > 2200 || adjustedOnsetLatencyMs > 9000 || speechRateWpm < 35;

@@ -23,6 +23,7 @@ class RecorderAudioSample {
     required this.articulationRateWpm,
     required this.qualityStatus,
     required this.qualityFlags,
+    required this.noiseFloorDbfs,
     required this.rmsEnergy,
     required this.speechDurationMs,
     required this.totalDurationMs,
@@ -44,6 +45,7 @@ class RecorderAudioSample {
   final double? articulationRateWpm;
   final String qualityStatus;
   final List<String> qualityFlags;
+  final double noiseFloorDbfs;
   final double rmsEnergy;
   final int speechDurationMs;
   final int totalDurationMs;
@@ -118,7 +120,8 @@ class MockSpeechRecorderService implements SpeechRecorderService {
       speechRate: 0,
       articulationRateWpm: null,
       qualityStatus: 'quality_failed',
-      qualityFlags: const <String>['speech_empty'],
+      qualityFlags: const <String>['no_speech_detected'],
+      noiseFloorDbfs: -120,
       rmsEnergy: 0,
       speechDurationMs: 0,
       totalDurationMs: end.difference(start).inMilliseconds,
@@ -306,6 +309,7 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
       articulationRateWpm: null,
       qualityStatus: quality.status,
       qualityFlags: quality.flags,
+      noiseFloorDbfs: quality.noiseFloorDbfs,
       rmsEnergy: features.rmsEnergy,
       speechDurationMs: features.speechDurationMs,
       totalDurationMs: features.totalDurationMs,

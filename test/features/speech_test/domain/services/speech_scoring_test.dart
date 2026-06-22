@@ -30,7 +30,7 @@ void main() {
       ),
     ];
 
-    test('marks failed quality when response is empty/too short', () {
+    test('marks no speech as high risk when audio is otherwise valid', () {
       final SpeakResultModel result = scoring.build(
         evaluations: const <SpeakEvaluation>[
           SpeakEvaluation(
@@ -44,14 +44,15 @@ void main() {
             hasResponse: false,
           ),
         ],
-        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_empty', 'speech_too_short'])],
+        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['no_speech_detected'])],
         prompts: prompts,
         localeTag: 'es-CL',
       );
 
-      expect(result.qualityStatus, SpeakQualityStatus.failed);
-      expect(result.summaryKey, 'speak_summary_quality_retry');
-      expect(result.qualityFlags, contains('speech_empty'));
+      expect(result.qualityStatus, SpeakQualityStatus.noSpeechDetected);
+      expect(result.speechRiskPercent, 100);
+      expect(result.finalBand, SpeakFinalBand.marked);
+      expect(result.qualityFlags, contains('no_speech_detected'));
     });
 
     test('keeps moderate-to-low penalties for partial but valid speech', () {
@@ -74,8 +75,108 @@ void main() {
       );
 
       expect(result.qualityStatus, SpeakQualityStatus.ok);
-      expect(result.finalScore, greaterThan(40));
+      expect(result.accuracyPercent, greaterThan(70));
+      expect(result.speechRiskPercent, lessThan(30));
       expect(result.wordsAccuracy, closeTo(0.78, 0.001));
+    });
+
+
+
+    test('correct phrase has high accuracy, low risk, and low band', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0.96,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 0.95,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt()],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.accuracyPercent, greaterThan(90));
+      expect(result.speechRiskPercent, lessThan(10));
+      expect(result.finalBand, SpeakFinalBand.low);
+    });
+
+    test('incorrect phrase has low accuracy and high risk', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0.05,
+            responseMatched: false,
+            fluencyPenalty: 0.2,
+            intelligibilityPenalty: 0.1,
+            flags: <String>['low_phrase_accuracy'],
+            wordsAccuracy: 0,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(speechRateWpm: 95)],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.accuracyPercent, lessThan(50));
+      expect(result.speechRiskPercent, greaterThan(50));
+      expect(<SpeakFinalBand>[SpeakFinalBand.moderate, SpeakFinalBand.marked], contains(result.finalBand));
+    });
+
+    test('does not invert high accuracy into high risk', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0.9,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 0.9,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt()],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.accuracyPercent, greaterThan(85));
+      expect(result.speechRiskPercent, closeTo(100 - result.accuracyPercent, 0.001));
+      expect(result.speechRiskPercent, lessThan(15));
+    });
+
+    test('noisy or clipped audio requests retry without clinical risk scoring', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0.1,
+            responseMatched: false,
+            fluencyPenalty: 1,
+            intelligibilityPenalty: 1,
+            flags: <String>['low_phrase_accuracy'],
+            wordsAccuracy: 0.1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_too_noisy'])],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.noisy);
+      expect(result.summaryKey, 'speak_summary_quality_retry');
+      expect(result.speechRiskPercent, 0);
+      expect(result.finalBand, SpeakFinalBand.invalid);
     });
 
     test('does not allow fluency alone to push strong phrase/personal performance into marked band', () {
@@ -127,7 +228,8 @@ void main() {
       expect(result.phraseScore, closeTo(1, 0.001));
       expect(result.personalScore, closeTo(1, 0.001));
       expect(result.fluencyScore, closeTo(0.6, 0.2));
-      expect(result.finalScore, greaterThan(85));
+      expect(result.accuracyPercent, greaterThan(85));
+      expect(result.speechRiskPercent, lessThan(15));
       expect(result.finalBand, isNot(SpeakFinalBand.marked));
     });
   });
@@ -171,12 +273,13 @@ SpeakAttempt _attempt({
     speechRateWpm: speechRateWpm,
     speechRate: speechRateWpm / 60,
     articulationRateWpm: null,
-    qualityStatus: qualityFlags.isEmpty ? 'quality_ok' : 'quality_failed',
+    qualityStatus: qualityFlags.isEmpty ? 'quality_ok' : 'quality_invalid',
     qualityFlags: qualityFlags,
     rmsEnergy: 0.18,
     speechDurationMs: 2600,
     totalDurationMs: end.difference(start).inMilliseconds,
     silenceRatio: silenceRatio,
+    noiseFloorDbfs: -60,
     recognitionConfidence: 0.86,
   );
 }

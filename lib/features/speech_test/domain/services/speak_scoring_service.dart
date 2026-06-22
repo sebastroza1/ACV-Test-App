@@ -30,6 +30,7 @@ class SpeakScoringService {
     final double intelligibilityScore = (model.qualityScore * 100).clamp(0, 100).toDouble();
 
     final String riskLabel = switch (model.finalBand) {
+      SpeakFinalBand.invalid => 'speak_risk_invalid',
       SpeakFinalBand.marked => 'speak_risk_marked',
       SpeakFinalBand.moderate => 'speak_risk_moderate',
       SpeakFinalBand.mild => 'speak_risk_mild',

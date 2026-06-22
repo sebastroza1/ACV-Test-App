@@ -566,6 +566,14 @@ class _ResultView extends StatelessWidget {
   }
 
   _ResultBandPresentation _bandPresentation(BuildContext context, AppLocalizations l10n, String riskKey) {
+    if (riskKey == 'speak_risk_invalid') {
+      return _ResultBandPresentation(
+        color: Theme.of(context).colorScheme.outline,
+        icon: Icons.replay_circle_filled_rounded,
+        title: l10n.t('speak_risk_invalid'),
+        subtitle: l10n.t('speak_audio_invalid_retry'),
+      );
+    }
     if (riskKey == 'speak_risk_marked') {
       return _ResultBandPresentation(
         color: Theme.of(context).colorScheme.error,

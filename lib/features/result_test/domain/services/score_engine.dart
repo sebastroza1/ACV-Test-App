@@ -8,6 +8,18 @@ class ScoreEngine {
   final ScoreConfig _config;
 
   FinalAssessment calculate(FastTestInput input) {
+    if (!input.speech.hasValidClinicalSpeechResult) {
+      final double scoreWithoutSpeech = ((input.face.score * _config.faceWeight) +
+              (input.arm.score * _config.armWeight))
+          .clamp(0, 100)
+          .toDouble();
+      return FinalAssessment(
+        finalScore: scoreWithoutSpeech,
+        category: 'result_speech_invalid',
+        recommendationKey: 'recommendation_speech_invalid',
+      );
+    }
+
     final double score = ((input.speech.score * _config.speechWeight) +
             (input.face.score * _config.faceWeight) +
             (input.arm.score * _config.armWeight))

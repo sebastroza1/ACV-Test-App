@@ -1,8 +1,8 @@
 import 'package:equatable/equatable.dart';
 
-enum SpeakQualityStatus { ok, degraded, failed, unknown }
+enum SpeakQualityStatus { ok, noisy, invalid, noSpeechDetected, unknown }
 
-enum SpeakFinalBand { low, mild, moderate, marked }
+enum SpeakFinalBand { invalid, low, mild, moderate, marked }
 
 class SpeakResultModel extends Equatable {
   const SpeakResultModel({
@@ -18,6 +18,9 @@ class SpeakResultModel extends Equatable {
     required this.normalizedEditSimilarity,
     required this.recognitionConfidence,
     required this.finalBand,
+    required this.accuracyPercent,
+    required this.speechRiskPercent,
+    required this.noiseFloorDbfs,
     required this.finalScore,
     required this.summaryKey,
     required this.localeTag,
@@ -41,6 +44,9 @@ class SpeakResultModel extends Equatable {
   final double normalizedEditSimilarity;
   final double? recognitionConfidence;
   final SpeakFinalBand finalBand;
+  final double accuracyPercent;
+  final double speechRiskPercent;
+  final double noiseFloorDbfs;
   final double finalScore;
   final String summaryKey;
   final String localeTag;
@@ -65,6 +71,9 @@ class SpeakResultModel extends Equatable {
         normalizedEditSimilarity,
         recognitionConfidence,
         finalBand,
+        accuracyPercent,
+        speechRiskPercent,
+        noiseFloorDbfs,
         finalScore,
         summaryKey,
         localeTag,
