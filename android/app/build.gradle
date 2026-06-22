@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.sebastroza.tesis"
+    namespace "com.sebastroza.tesis"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -20,7 +20,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.sebastroza.tesis"
+        applicationId "com.sebastroza.tesis"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
