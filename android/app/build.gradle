@@ -28,6 +28,15 @@ android {
         multiDexEnabled true
     }
 
+    sourceSets {
+        main {
+            // Flutter v2 embedding generates plugin registration outside the
+            // app source set. Keep stale local v1 registrants from being
+            // compiled if they were left under android/app/src/main/java/.
+            java.srcDirs = ["src/main/kotlin"]
+        }
+    }
+
     buildTypes {
         release {
             signingConfig = signingConfigs.debug

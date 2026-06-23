@@ -11,6 +11,7 @@ build/
 .gradle/
 **/.gradle/
 local.properties
+android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
 
 # IDE/system
 .idea/
