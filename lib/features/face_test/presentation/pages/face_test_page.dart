@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../arm_test/presentation/models/arm_route_payload.dart';
@@ -91,7 +92,15 @@ class _FaceTestPageState extends State<FaceTestPage> {
     }
     getIt<FastTestSessionManager>().invalidateSession(module: 'face');
     await context.read<FaceTestBloc>().resetForExit();
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (widget.payload.mode == FastFlowMode.complete) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        HomeScreen.routeName,
+        (Route<dynamic> route) => false,
+      );
+      return;
+    }
+    Navigator.of(context).pop();
   }
 
   Future<bool> _confirmExitFastFlow() async {

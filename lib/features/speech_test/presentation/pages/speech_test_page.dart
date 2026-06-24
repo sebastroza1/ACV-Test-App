@@ -9,6 +9,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../../core/locale/locale_cubit.dart';
@@ -178,6 +179,13 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
     _lastHandledSuccessPromptId = null;
     if (!mounted) return;
     debugPrint('module_reset_done module=speech');
+    if (widget.payload.mode == FastFlowMode.complete) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        HomeScreen.routeName,
+        (Route<dynamic> route) => false,
+      );
+      return;
+    }
     Navigator.of(context).pop();
   }
 

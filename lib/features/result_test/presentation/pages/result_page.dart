@@ -1,18 +1,14 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/presentation/home_screen.dart';
-import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
 import '../../../cardiovascular/data/services/cardio_notification_service.dart';
 import '../../../face_test/domain/entities/face_assessment.dart';
 import '../../../speech_test/domain/entities/speech_assessment.dart';
-import '../bloc/result_test_bloc.dart';
 
 class ResultRoutePayload extends Equatable {
   const ResultRoutePayload({
@@ -50,6 +46,28 @@ class _ResultPageState extends State<ResultPage> {
   bool _saved = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _saveFastResultOnce());
+  }
+
+  Future<void> _saveFastResultOnce() async {
+    if (_saved) return;
+    _saved = true;
+    await getIt<FastVisualPreferences>().recordCompleteFastResult(
+      moduleRecords: _moduleRecordsFor(),
+      finalScore: _overallVisualScore(),
+      category: _overallCategoryKey(),
+    );
+    final CardioNotificationService notifications = getIt<CardioNotificationService>();
+    await notifications.showFastCompleted();
+    if (_overallCategoryKey() != 'result_high' || !mounted) return;
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    await notifications.showFastHighResult();
+    await AutomaticAlertLauncher.show(context, reason: l10n.t('alert_reason_high_fast'));
+  }
+
+  @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     return Scaffold(
@@ -57,76 +75,43 @@ class _ResultPageState extends State<ResultPage> {
       appBar: AppBar(title: Text(l10n.t('result_title'))),
       body: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
-        child: BlocConsumer<ResultTestBloc, ResultTestState>(
-          listener: (BuildContext context, ResultTestState state) async {
-            if (state.status != ResultTestStatus.success || state.assessment == null) {
-              return;
-            }
-            if (_saved) return;
-            _saved = true;
-            await getIt<FastVisualPreferences>().recordCompleteFastResult(
-              moduleRecords: _moduleRecordsFor(),
-              finalScore: _overallVisualScore(),
-              category: _overallCategoryKey(),
-            );
-            final CardioNotificationService notifications =
-                getIt<CardioNotificationService>();
-            await notifications.showFastCompleted();
-            if (_overallCategoryKey() != 'result_high') return;
-            await notifications.showFastHighResult();
-            await AutomaticAlertLauncher.show(context, reason: l10n.t('alert_reason_high_fast'));
-            if (context.mounted) {
-              Navigator.of(context).pushNamedAndRemoveUntil(
-                HomeScreen.routeName,
-                (Route<dynamic> route) => false,
-              );
-            }
-          },
-          builder: (BuildContext context, ResultTestState state) {
-            final bool invalidated = getIt<FastTestSessionManager>().isInvalidated;
-            if (invalidated) return Center(child: Text(l10n.t('result_session_restarted')));
-            if (state.status == ResultTestStatus.loading || state.assessment == null) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            return SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  _OverallResultCard(
-                    category: _overallCategoryLabel(l10n),
-                    status: _overallVisualStatus(),
-                    l10n: l10n,
-                  ),
-                  const SizedBox(height: 16),
-                  _ModuleResultsSection(
-                    faceAssessment: widget.payload.faceAssessment,
-                    speechAssessment: widget.payload.speechAssessment,
-                    armAssessment: widget.payload.armAssessment,
-                    faceSkipped: widget.payload.faceSkipped,
-                    armSkipped: widget.payload.armSkipped,
-                    speechSkipped: widget.payload.speechSkipped,
-                    l10n: l10n,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.t('result_recommendation'),
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(l10n.t(_recommendationKey())),
-                  const SizedBox(height: 24),
-                  FilledButton.icon(
-                    onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
-                      HomeScreen.routeName,
-                      (Route<dynamic> route) => false,
-                    ),
-                    icon: const Icon(Icons.home_outlined),
-                    label: Text(l10n.t('common_back_home')),
-                  ),
-                ],
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _OverallResultCard(
+                category: _overallCategoryLabel(l10n),
+                status: _overallVisualStatus(),
+                l10n: l10n,
               ),
-            );
-          },
+              const SizedBox(height: 16),
+              _ModuleResultsSection(
+                faceAssessment: widget.payload.faceAssessment,
+                speechAssessment: widget.payload.speechAssessment,
+                armAssessment: widget.payload.armAssessment,
+                faceSkipped: widget.payload.faceSkipped,
+                armSkipped: widget.payload.armSkipped,
+                speechSkipped: _isSpeechSkippedOrNoData,
+                l10n: l10n,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                l10n.t('result_recommendation'),
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              Text(l10n.t(_recommendationKey())),
+              const SizedBox(height: 24),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
+                  HomeScreen.routeName,
+                  (Route<dynamic> route) => false,
+                ),
+                icon: const Icon(Icons.home_outlined),
+                label: Text(l10n.t('common_back_home')),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -156,13 +141,13 @@ class _ResultPageState extends State<ResultPage> {
       ),
       FastModule.speech: FastHistoryRecord(
         module: FastModule.speech,
-        score: widget.payload.speechSkipped ? 0 : widget.payload.speechAssessment.fastRiskScore,
+        score: _isSpeechSkippedOrNoData ? 0 : widget.payload.speechAssessment.fastRiskScore,
         createdAt: DateTime.now(),
-        visualStatus: widget.payload.speechSkipped ? FastVisualStatus.none : _visualStatusForSpeech(widget.payload.speechAssessment),
-        internalScore: widget.payload.speechSkipped ? null : widget.payload.speechAssessment.score,
-        riskScore: widget.payload.speechSkipped ? 0 : widget.payload.speechAssessment.fastRiskScore,
-        qualityStatus: widget.payload.speechSkipped ? 'skipped' : widget.payload.speechAssessment.qualityStatus,
-        skipped: widget.payload.speechSkipped,
+        visualStatus: _isSpeechSkippedOrNoData ? FastVisualStatus.none : _visualStatusForSpeech(widget.payload.speechAssessment),
+        internalScore: _isSpeechSkippedOrNoData ? null : widget.payload.speechAssessment.score,
+        riskScore: _isSpeechSkippedOrNoData ? 0 : widget.payload.speechAssessment.fastRiskScore,
+        qualityStatus: _isSpeechSkippedOrNoData ? 'skipped' : widget.payload.speechAssessment.qualityStatus,
+        skipped: _isSpeechSkippedOrNoData,
       ),
     };
   }
@@ -174,15 +159,15 @@ class _ResultPageState extends State<ResultPage> {
     }
     return getIt<FastVisualPreferences>().statusForScore(assessment.fastRiskScore);
   }
-  bool _hasCompletedModule() => !widget.payload.faceSkipped ||
-      !widget.payload.armSkipped ||
-      (!widget.payload.speechSkipped && widget.payload.speechAssessment.hasValidAudio);
+  bool get _isSpeechSkippedOrNoData => widget.payload.speechSkipped || !widget.payload.speechAssessment.hasValidAudio;
+
+  bool _hasCompletedModule() => !widget.payload.faceSkipped || !widget.payload.armSkipped || !_isSpeechSkippedOrNoData;
 
   double _overallVisualScore() {
     final List<double> scores = <double>[
       if (!widget.payload.faceSkipped) widget.payload.faceAssessment.score,
       if (!widget.payload.armSkipped) widget.payload.armAssessment.score,
-      if (!widget.payload.speechSkipped && widget.payload.speechAssessment.hasValidAudio) widget.payload.speechAssessment.fastRiskScore,
+      if (!_isSpeechSkippedOrNoData) widget.payload.speechAssessment.fastRiskScore,
     ];
     if (scores.isEmpty) return 0;
     return scores.reduce((double a, double b) => a > b ? a : b).clamp(0, 100).toDouble();
