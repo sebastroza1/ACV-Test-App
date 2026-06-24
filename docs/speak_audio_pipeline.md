@@ -72,3 +72,9 @@ Jitter, shimmer and formants are not central FAST score inputs in this mobile MV
 ## Privacy
 
 The app should not upload audio. By default it should store only aggregate metrics, flags, transcript if already captured by the current flow, the internal quality score, and FAST risk only for valid Speech results.
+
+## Fluency calibration notes
+
+A 200 ms threshold is used to segment candidate pauses, not to clinically penalize every short pause. Clear but naturally paced speech can be valid. The fluency score should weigh articulation rate and sustained/long pauses more than total speech rate, because short prompts make words-per-minute unstable.
+
+`quality_failed` means the audio cannot be scored and the user should retry. `quality_degraded` means the audio has a warning (for example mild low volume or moderate noise) but can still be scored with caution. Fluency is not equivalent to speaking quickly; slow, clear speech with correct answers and no long pauses should not be treated as a severe Speech finding.

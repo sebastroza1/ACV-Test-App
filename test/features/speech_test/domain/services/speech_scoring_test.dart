@@ -258,6 +258,91 @@ void main() {
       expect(result.speechFlags, contains('fluency_observation'));
     });
 
+    test('keeps paused but clear speech in observation range without alert', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+          SpeakEvaluation(
+            promptId: 'question_first_name',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[
+          _attempt(promptId: 'phrase_1', onsetLatencyMs: 2500, pauseRatio: 0.28, speechRateWpm: 62, articulationRateWpm: 105, meanPauseMs: 450, maxPauseMs: 900),
+          _attempt(promptId: 'question_first_name', onsetLatencyMs: 2500, pauseRatio: 0.25, speechRateWpm: 58, articulationRateWpm: 110, meanPauseMs: 430, maxPauseMs: 850),
+        ],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.ok);
+      expect(result.fluencyScore, greaterThanOrEqualTo(0.6));
+      expect(result.finalBand, isNot(SpeakFinalBand.marked));
+      expect(result.speechFlags, isNot(contains('long_pause_detected')));
+      expect(result.speechFlags, isNot(contains('fluency_alert')));
+    });
+
+    test('natural pauses under 1000ms do not trigger long pause or fluency alert', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(onsetLatencyMs: 1800, pauseRatio: 0.18, speechRateWpm: 72, articulationRateWpm: 105, meanPauseMs: 450, maxPauseMs: 600)],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.fluencyScore * 100, greaterThan(60));
+      expect(result.speechFlags, isNot(contains('long_pause_detected')));
+      expect(result.speechFlags, isNot(contains('fluency_alert')));
+    });
+
+    test('real long pause triggers long_pause_detected', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(onsetLatencyMs: 1800, pauseRatio: 0.3, speechRateWpm: 70, articulationRateWpm: 110, meanPauseMs: 650, maxPauseMs: 1200)],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.speechFlags, contains('long_pause_detected'));
+    });
+
     test('invalid audio assessment does not produce FAST risk', () {
       const SpeechAssessment assessment = SpeechAssessment(
         wordsPerMinute: 0,
@@ -296,6 +381,9 @@ SpeakAttempt _attempt({
   double pauseRatio = 0.1,
   double speechRateWpm = 95,
   double meanPauseMs = 300,
+  int? maxPauseMs,
+  double? articulationRateWpm,
+  String transcript = 'mi voz es clara hoy',
   double silenceRatio = 0.35,
   List<String> qualityFlags = const <String>[],
 }) {
@@ -304,7 +392,7 @@ SpeakAttempt _attempt({
   return SpeakAttempt(
     promptId: promptId,
     audioPath: null,
-    transcript: 'mi voz es clara hoy',
+    transcript: transcript,
     startedAt: start,
     endedAt: end,
     latencyMs: onsetLatencyMs,
@@ -313,11 +401,11 @@ SpeakAttempt _attempt({
     onsetLatencyMs: onsetLatencyMs,
     pauseCount: 1,
     meanPauseMs: meanPauseMs,
-    maxPauseMs: meanPauseMs.round(),
+    maxPauseMs: maxPauseMs ?? meanPauseMs.round(),
     pauseRatio: pauseRatio,
     speechRateWpm: speechRateWpm,
     speechRate: speechRateWpm / 60,
-    articulationRateWpm: null,
+    articulationRateWpm: articulationRateWpm,
     qualityStatus: qualityFlags.isEmpty ? 'quality_ok' : 'quality_failed',
     qualityFlags: qualityFlags,
     rmsEnergy: 0.18,

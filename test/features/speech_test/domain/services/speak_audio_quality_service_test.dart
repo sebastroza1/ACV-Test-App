@@ -55,6 +55,18 @@ void main() {
     expect(result.flags, contains('speech_clipping_detected'));
   });
 
+  test('treats mildly low volume as degraded but still scoreable', () {
+    final result = service.analyzeLevels(
+      rawLevels: <double>[...List<double>.filled(25, 0.0001), ...List<double>.filled(100, 0.007)],
+      totalDurationMs: 2500,
+      wordCount: 4,
+      hasTranscript: true,
+    );
+
+    expect(result.status.name, 'degraded');
+    expect(result.flags, contains('speech_low_volume'));
+  });
+
   test('computes conservative metrics for clean speech without quality flags', () {
     final result = service.analyzeLevels(
       rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(100, 0.25)],

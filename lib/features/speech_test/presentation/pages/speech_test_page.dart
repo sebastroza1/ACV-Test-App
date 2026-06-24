@@ -332,7 +332,8 @@ class _IntroView extends StatelessWidget {
           width: double.infinity,
           child: OutlinedButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
         ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -567,19 +568,27 @@ class _ResultView extends StatelessWidget {
     final _ResultBandPresentation band = _bandPresentation(context, l10n, assessment.speakRiskLabel);
     final bool isInconclusive = speechResultPrimaryActionKey(assessment) == 'speak_result_retry_button';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
         Text(l10n.t('speak_result_title'), style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
         _ResultBandCard(band: band),
         const SizedBox(height: 14),
-        Text('${l10n.t('speak_result_score')}: ${assessment.score.toStringAsFixed(0)}', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          '${l10n.t('speak_result_score')}: ${isInconclusive ? l10n.t('speak_result_score_unavailable') : assessment.score.toStringAsFixed(0)}',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 8),
         Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(l10n.t(assessment.speakSummaryKey), style: Theme.of(context).textTheme.bodyLarge),
-        if (assessment.flags.contains('fluency_observation') || assessment.fluencyScore <= 79) ...<Widget>[
+        if (assessment.qualityStatus == 'degraded') ...<Widget>[
+          const SizedBox(height: 8),
+          Text(l10n.t('speak_quality_degraded_note'), style: Theme.of(context).textTheme.bodyMedium),
+        ],
+        if (!isInconclusive && (assessment.flags.contains('fluency_observation') || assessment.fluencyScore <= 79)) ...<Widget>[
           const SizedBox(height: 8),
           Text(l10n.t('speak_fluency_observation_note'), style: Theme.of(context).textTheme.bodyMedium),
         ],
@@ -591,23 +600,33 @@ class _ResultView extends StatelessWidget {
         const SizedBox(height: 16),
         Text(l10n.t('speak_result_subscores_title'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
+        Opacity(
+          opacity: isInconclusive ? 0.55 : 1,
+          child: Container(
+            width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.8)),
           ),
-          child: Column(
-            children: <Widget>[
-              _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
-              _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
-              _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0), isLast: true),
-            ],
+            child: Column(
+              children: <Widget>[
+                _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
+                _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
+                _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0), isLast: true),
+              ],
+            ),
           ),
         ),
-        const Spacer(),
+        if (kDebugMode) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            'debug quality=${assessment.qualityStatus} flags=${assessment.qualityFlags.join(',')} onset=${assessment.onsetLatencyMs}ms pauses=${assessment.pauseCount} meanPause=${assessment.meanPauseMs.toStringAsFixed(0)} maxPause=${assessment.maxPauseMs} pauseRatio=${assessment.pauseRatio.toStringAsFixed(2)} speechRate=${assessment.wordsPerMinute.toStringAsFixed(0)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 24),
         SizedBox(
           width: double.infinity,
           child: FilledButton.tonal(
@@ -615,7 +634,8 @@ class _ResultView extends StatelessWidget {
             child: Text(l10n.t(speechResultPrimaryActionKey(assessment))),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 

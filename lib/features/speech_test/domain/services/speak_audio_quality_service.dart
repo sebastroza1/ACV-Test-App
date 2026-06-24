@@ -67,7 +67,7 @@ class SpeakAudioQualityService {
     );
 
     final List<String> flags = _flags(metrics: metrics, hasTranscript: hasTranscript);
-    final SpeakQualityStatus status = flags.isEmpty ? SpeakQualityStatus.ok : SpeakQualityStatus.failed;
+    final SpeakQualityStatus status = _statusFor(flags: flags, metrics: metrics);
     return SpeakAudioQuality(status: status, flags: flags..sort(), metrics: metrics);
   }
 
@@ -77,10 +77,20 @@ class SpeakAudioQualityService {
     if (!hasTranscript || metrics.voicedDurationMs <= 0) flags.add('speech_empty');
     if (metrics.voicedDurationMs < 800 && metrics.totalDurationMs > 0) flags.add('speech_too_short');
     if (metrics.noiseFloorDbfs > -28 && separationDb < 10) flags.add('speech_too_noisy');
-    if (metrics.averageLevelDbfs < -38 || separationDb < 6) flags.add('speech_low_volume');
+    if (metrics.averageLevelDbfs < -42 || separationDb < 5) flags.add('speech_low_volume');
     if (metrics.clippingRatio > 0.01) flags.add('speech_clipping_detected');
     if (metrics.totalDurationMs <= 0) flags.add('speech_unstable_capture');
     return flags;
+  }
+
+  SpeakQualityStatus _statusFor({required List<String> flags, required SpeakAudioMetrics metrics}) {
+    if (flags.isEmpty) return SpeakQualityStatus.ok;
+    final double separationDb = metrics.averageLevelDbfs - metrics.noiseFloorDbfs;
+    if (flags.contains('speech_empty') || flags.contains('speech_unstable_capture')) return SpeakQualityStatus.failed;
+    if (flags.contains('speech_too_short') && metrics.voicedDurationMs < 400) return SpeakQualityStatus.failed;
+    if (flags.contains('speech_clipping_detected') && metrics.clippingRatio > 0.05) return SpeakQualityStatus.failed;
+    if (flags.contains('speech_too_noisy') && metrics.noiseFloorDbfs > -22 && separationDb < 3) return SpeakQualityStatus.failed;
+    return SpeakQualityStatus.degraded;
   }
 
   double _estimateNoiseFloor(List<double> dbfs) {
