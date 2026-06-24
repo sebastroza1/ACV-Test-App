@@ -48,14 +48,14 @@ class SpeechAssessment extends Equatable {
   }
 
   bool get hasValidAudio {
-    const Set<String> invalidAudioFlags = <String>{
+    if (qualityStatus == 'failed' || speakRiskLabel == 'speak_risk_inconclusive') {
+      return false;
+    }
+    const Set<String> blockingAudioFlags = <String>{
       'speech_empty',
-      'speech_too_short',
-      'speech_too_noisy',
-      'speech_low_volume',
-      'speech_clipping_detected',
+      'speech_unstable_capture',
     };
-    return !qualityFlags.any(invalidAudioFlags.contains);
+    return !qualityFlags.any(blockingAudioFlags.contains);
   }
 
   final String speakRiskLabel;

@@ -17,16 +17,29 @@ void main() {
     expect(result.flags, contains('speech_unstable_capture'));
   });
 
-  test('flags too short voiced duration under 800ms', () {
+  test('treats short voiced duration with transcript as degraded but scoreable', () {
     final result = service.analyzeLevels(
-      rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(20, 0.2)],
-      totalDurationMs: 900,
+      rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(30, 0.2)],
+      totalDurationMs: 1100,
+      wordCount: 1,
+      hasTranscript: true,
+    );
+
+    expect(result.status.name, 'degraded');
+    expect(result.metrics.voicedDurationMs, inInclusiveRange(400, 800));
+    expect(result.flags, contains('speech_too_short'));
+  });
+
+  test('fails extremely short voiced duration even with transcript', () {
+    final result = service.analyzeLevels(
+      rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(10, 0.2)],
+      totalDurationMs: 700,
       wordCount: 1,
       hasTranscript: true,
     );
 
     expect(result.status.name, 'failed');
-    expect(result.metrics.voicedDurationMs, lessThan(800));
+    expect(result.metrics.voicedDurationMs, lessThan(400));
     expect(result.flags, contains('speech_too_short'));
   });
 
@@ -42,7 +55,7 @@ void main() {
     expect(result.flags, contains('speech_too_noisy'));
   });
 
-  test('flags clipping above one percent', () {
+  test('treats mild consecutive clipping as degraded', () {
     final result = service.analyzeLevels(
       rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(80, 0.22), 1, 1],
       totalDurationMs: 2140,
@@ -50,9 +63,71 @@ void main() {
       hasTranscript: true,
     );
 
-    expect(result.status.name, 'failed');
+    expect(result.status.name, 'degraded');
     expect(result.metrics.clippingRatio, greaterThan(0.01));
     expect(result.flags, contains('speech_clipping_detected'));
+  });
+
+  test('fails severe consecutive clipping above five percent', () {
+    final result = service.analyzeLevels(
+      rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(60, 0.22), ...List<double>.filled(10, 1)],
+      totalDurationMs: 1900,
+      wordCount: 3,
+      hasTranscript: true,
+    );
+
+    expect(result.status.name, 'failed');
+    expect(result.metrics.clippingRatio, greaterThan(0.05));
+    expect(result.flags, contains('speech_clipping_detected'));
+  });
+
+  test('does not count initial or trailing silence as internal pause', () {
+    final result = service.analyzeLevels(
+      rawLevels: <double>[
+        ...List<double>.filled(25, 0.01),
+        ...List<double>.filled(60, 0.25),
+        ...List<double>.filled(50, 0.01),
+      ],
+      totalDurationMs: 2700,
+      wordCount: 4,
+      hasTranscript: true,
+    );
+
+    expect(result.metrics.onsetLatencyMs, closeTo(500, 40));
+    expect(result.metrics.pauseCount, 0);
+    expect(result.metrics.pauseRatio, 0);
+    expect(result.metrics.maxPauseMs, 0);
+  });
+
+  test('counts only real internal pauses inside speech window', () {
+    final result = service.analyzeLevels(
+      rawLevels: <double>[
+        ...List<double>.filled(25, 0.01),
+        ...List<double>.filled(30, 0.25),
+        ...List<double>.filled(15, 0.01),
+        ...List<double>.filled(30, 0.25),
+        ...List<double>.filled(50, 0.01),
+      ],
+      totalDurationMs: 3000,
+      wordCount: 6,
+      hasTranscript: true,
+    );
+
+    expect(result.metrics.pauseCount, 1);
+    expect(result.metrics.meanPauseMs, closeTo(300, 40));
+    expect(result.metrics.maxPauseMs, closeTo(300, 40));
+  });
+
+  test('clamps impossible speech and articulation rates', () {
+    final result = service.analyzeLevels(
+      rawLevels: <double>[...List<double>.filled(25, 0.01), ...List<double>.filled(30, 0.25)],
+      totalDurationMs: 1100,
+      wordCount: 200,
+      hasTranscript: true,
+    );
+
+    expect(result.metrics.speechRateWpm, lessThanOrEqualTo(250));
+    expect(result.metrics.articulationRateWpm, lessThanOrEqualTo(300));
   });
 
   test('treats mildly low volume as degraded but still scoreable', () {

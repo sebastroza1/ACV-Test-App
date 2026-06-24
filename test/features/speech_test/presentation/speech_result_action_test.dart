@@ -27,6 +27,22 @@ void main() {
     expect(speechResultPrimaryActionKey(assessment), 'speak_result_retry_button');
   });
 
+  test('uses continue as primary action for degraded but valid Speech result', () {
+    const SpeechAssessment assessment = SpeechAssessment(
+      wordsPerMinute: 90,
+      pauseCount: 1,
+      errorRate: 0,
+      score: 86,
+      transcript: 'respuesta clara',
+      qualityStatus: 'degraded',
+      qualityFlags: <String>['speech_low_volume'],
+    );
+
+    expect(assessment.hasValidAudio, isTrue);
+    expect(speechResultPrimaryActionKey(assessment), 'module_continue');
+    expect(assessment.fastRiskScore, 14);
+  });
+
   test('does not record visual FAST state for inconclusive Speech result', () {
     const SpeechAssessment assessment = SpeechAssessment(
       wordsPerMinute: 0,

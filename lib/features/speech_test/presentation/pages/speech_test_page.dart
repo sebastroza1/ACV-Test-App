@@ -24,10 +24,14 @@ import '../widgets/speak_action_header.dart';
 import '../widgets/speak_record_button.dart';
 
 @visibleForTesting
+bool isInconclusiveSpeechResult(SpeechAssessment assessment) {
+  return assessment.qualityStatus == 'failed' ||
+      assessment.speakRiskLabel == 'speak_risk_inconclusive' ||
+      !assessment.hasValidAudio;
+}
+
 String speechResultPrimaryActionKey(SpeechAssessment assessment) {
-  final bool isInconclusive =
-      assessment.speakRiskLabel == 'speak_risk_inconclusive' || !assessment.hasValidAudio;
-  return isInconclusive ? 'speak_result_retry_button' : 'module_continue';
+  return isInconclusiveSpeechResult(assessment) ? 'speak_result_retry_button' : 'module_continue';
 }
 
 @visibleForTesting
@@ -565,7 +569,7 @@ class _ResultView extends StatelessWidget {
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final _ResultBandPresentation band = _bandPresentation(context, l10n, assessment.speakRiskLabel);
-    final bool isInconclusive = speechResultPrimaryActionKey(assessment) == 'speak_result_retry_button';
+    final bool isInconclusive = isInconclusiveSpeechResult(assessment);
 
     return SingleChildScrollView(
       child: Column(

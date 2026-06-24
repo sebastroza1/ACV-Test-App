@@ -36,28 +36,34 @@ class SpeakAudioQualityService {
     final List<bool> speechFrames = _speechFrames(dbfs, noiseFloorDbfs);
     final List<bool> mergedFrames = _mergeShortGaps(speechFrames);
 
+    final int firstSpeechFrame = mergedFrames.indexWhere((bool e) => e);
+    final int lastSpeechFrame = mergedFrames.lastIndexWhere((bool e) => e);
     final int voicedFrames = mergedFrames.where((bool e) => e).length;
     final int voicedDurationMs = voicedFrames * frameMs;
-    final int onsetLatencyMs = _onsetLatencyMs(mergedFrames, inferredTotalMs);
-    final List<int> pauseDurationsMs = _pauseDurations(mergedFrames);
+    final int speechWindowDurationMs = firstSpeechFrame < 0 || lastSpeechFrame < 0 ? 0 : (lastSpeechFrame - firstSpeechFrame + 1) * frameMs;
+    final int onsetLatencyMs = firstSpeechFrame < 0 ? inferredTotalMs : firstSpeechFrame * frameMs;
+    final List<int> pauseDurationsMs = firstSpeechFrame < 0 ? const <int>[] : _pauseDurations(mergedFrames.sublist(firstSpeechFrame, lastSpeechFrame + 1));
     final List<int> validPauses = pauseDurationsMs.where((int e) => e >= pauseThresholdMs).toList();
     final int totalPauseMs = validPauses.fold<int>(0, (int previous, int value) => previous + value);
     final double averageLevel = levels.isEmpty ? 0 : levels.reduce((double a, double b) => a + b) / levels.length;
     final double averageLevelDbfs = _levelToDbfs(averageLevel);
-    final double clippingRatio = levels.isEmpty ? 0 : levels.where((double e) => e >= 0.99).length / levels.length;
-    final double speechRateWpm = inferredTotalMs <= 0 ? 0 : wordCount / (inferredTotalMs / 60000);
-    final double articulationRateWpm = voicedDurationMs <= 0 ? 0 : wordCount / (voicedDurationMs / 60000);
+    final double clippingRatio = _clippingRatio(levels);
+    final double speechRateWpm = _ratePerMinute(wordCount: wordCount, durationMs: speechWindowDurationMs, maxWpm: 250);
+    final double articulationRateWpm = _ratePerMinute(wordCount: wordCount, durationMs: voicedDurationMs, maxWpm: 300);
 
     final SpeakAudioMetrics metrics = SpeakAudioMetrics(
       frameMs: frameMs,
       totalDurationMs: inferredTotalMs,
       voicedDurationMs: voicedDurationMs,
+      firstSpeechFrame: firstSpeechFrame,
+      lastSpeechFrame: lastSpeechFrame,
+      speechWindowDurationMs: speechWindowDurationMs,
       onsetLatencyMs: onsetLatencyMs,
       pauseCount: validPauses.length,
       longPauseCount: validPauses.where((int e) => e > longPauseThresholdMs).length,
       meanPauseMs: validPauses.isEmpty ? 0 : totalPauseMs / validPauses.length,
       maxPauseMs: validPauses.isEmpty ? 0 : validPauses.reduce(max),
-      pauseRatio: inferredTotalMs <= 0 ? 0 : (totalPauseMs / inferredTotalMs).clamp(0, 1).toDouble(),
+      pauseRatio: speechWindowDurationMs <= 0 ? 0 : (totalPauseMs / speechWindowDurationMs).clamp(0, 1).toDouble(),
       averageLevel: averageLevel,
       averageLevelDbfs: averageLevelDbfs,
       noiseFloorDbfs: noiseFloorDbfs,
@@ -143,12 +149,6 @@ class SpeakAudioQualityService {
     return merged;
   }
 
-  int _onsetLatencyMs(List<bool> speechFrames, int fallbackMs) {
-    final int index = speechFrames.indexWhere((bool e) => e);
-    if (index < 0) return fallbackMs;
-    return index * frameMs;
-  }
-
   List<int> _pauseDurations(List<bool> speechFrames) {
     final List<int> pauses = <int>[];
     bool seenSpeech = false;
@@ -165,6 +165,27 @@ class SpeakAudioQualityService {
       }
     }
     return pauses;
+  }
+
+  double _ratePerMinute({required int wordCount, required int durationMs, required double maxWpm}) {
+    if (durationMs < 500 || wordCount <= 0) return 0;
+    return (wordCount / (durationMs / 60000)).clamp(0, maxWpm).toDouble();
+  }
+
+  double _clippingRatio(List<double> levels) {
+    if (levels.isEmpty) return 0;
+    int clippedFrames = 0;
+    int run = 0;
+    for (final double level in levels) {
+      if (level >= 0.99) {
+        run++;
+      } else {
+        if (run >= 2) clippedFrames += run;
+        run = 0;
+      }
+    }
+    if (run >= 2) clippedFrames += run;
+    return clippedFrames / levels.length;
   }
 
   double _levelToDbfs(double level) {

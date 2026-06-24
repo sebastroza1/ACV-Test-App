@@ -80,7 +80,7 @@ void main() {
       expect(result.summaryKey, 'speak_summary_quality_retry');
     });
 
-    test('treats noisy or clipped audio as inconclusive quality failure', () {
+    test('treats severe clipped audio status as inconclusive quality failure', () {
       final SpeakResultModel result = scoring.build(
         evaluations: const <SpeakEvaluation>[
           SpeakEvaluation(
@@ -94,7 +94,7 @@ void main() {
             hasResponse: true,
           ),
         ],
-        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_clipping_detected'])],
+        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_clipping_detected'], qualityStatus: 'quality_failed')],
         prompts: prompts,
         localeTag: 'es-CL',
       );
@@ -102,6 +102,31 @@ void main() {
       expect(result.qualityStatus, SpeakQualityStatus.failed);
       expect(result.summaryKey, 'speak_summary_quality_retry');
       expect(result.finalBand, SpeakFinalBand.low);
+    });
+
+
+    test('allows degraded clipped audio to remain scoreable when transcript is valid', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_clipping_detected'], qualityStatus: 'quality_degraded')],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.degraded);
+      expect(result.summaryKey, isNot('speak_summary_quality_retry'));
+      expect(result.finalBand, isNot(SpeakFinalBand.marked));
     });
 
     test('keeps moderate-to-low penalties for partial but valid speech', () {
@@ -321,6 +346,45 @@ void main() {
       expect(result.speechFlags, isNot(contains('fluency_alert')));
     });
 
+
+    test('keeps fast clear speech with moderate onset scoreable and non-alert', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+          SpeakEvaluation(
+            promptId: 'question_first_name',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[
+          _attempt(promptId: 'phrase_1', onsetLatencyMs: 2164, pauseRatio: 0.08, speechRateWpm: 180, articulationRateWpm: 170, meanPauseMs: 0, maxPauseMs: 0),
+          _attempt(promptId: 'question_first_name', onsetLatencyMs: 2164, pauseRatio: 0.08, speechRateWpm: 170, articulationRateWpm: 165, meanPauseMs: 0, maxPauseMs: 0),
+        ],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, isNot(SpeakQualityStatus.failed));
+      expect(result.fluencyScore, greaterThanOrEqualTo(0.6));
+      expect(result.finalBand, isNot(SpeakFinalBand.marked));
+      expect(result.speechFlags, isNot(contains('fluency_alert')));
+    });
+
     test('real long pause triggers long_pause_detected', () {
       final SpeakResultModel result = scoring.build(
         evaluations: const <SpeakEvaluation>[
@@ -386,6 +450,7 @@ SpeakAttempt _attempt({
   String transcript = 'mi voz es clara hoy',
   double silenceRatio = 0.35,
   List<String> qualityFlags = const <String>[],
+  String qualityStatus = 'quality_ok',
 }) {
   final DateTime start = DateTime(2026, 1, 1, 10, 0, 0);
   final DateTime end = DateTime(2026, 1, 1, 10, 0, 4);
@@ -406,7 +471,7 @@ SpeakAttempt _attempt({
     speechRateWpm: speechRateWpm,
     speechRate: speechRateWpm / 60,
     articulationRateWpm: articulationRateWpm,
-    qualityStatus: qualityFlags.isEmpty ? 'quality_ok' : 'quality_failed',
+    qualityStatus: qualityStatus,
     qualityFlags: qualityFlags,
     rmsEnergy: 0.18,
     speechDurationMs: 2600,

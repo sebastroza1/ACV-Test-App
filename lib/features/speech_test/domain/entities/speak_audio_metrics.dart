@@ -5,6 +5,9 @@ class SpeakAudioMetrics extends Equatable {
     required this.frameMs,
     required this.totalDurationMs,
     required this.voicedDurationMs,
+    required this.firstSpeechFrame,
+    required this.lastSpeechFrame,
+    required this.speechWindowDurationMs,
     required this.onsetLatencyMs,
     required this.pauseCount,
     required this.longPauseCount,
@@ -22,6 +25,9 @@ class SpeakAudioMetrics extends Equatable {
   final int frameMs;
   final int totalDurationMs;
   final int voicedDurationMs;
+  final int firstSpeechFrame;
+  final int lastSpeechFrame;
+  final int speechWindowDurationMs;
   final int onsetLatencyMs;
   final int pauseCount;
   final int longPauseCount;
@@ -40,6 +46,9 @@ class SpeakAudioMetrics extends Equatable {
         frameMs,
         totalDurationMs,
         voicedDurationMs,
+        firstSpeechFrame,
+        lastSpeechFrame,
+        speechWindowDurationMs,
         onsetLatencyMs,
         pauseCount,
         longPauseCount,
