@@ -279,6 +279,16 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
         FastModule.speech,
         assessment.fastRiskScore,
         visualStatus: _visualStatusForSpeech(assessment),
+        internalScore: assessment.score,
+        riskScore: assessment.fastRiskScore,
+        qualityStatus: assessment.qualityStatus,
+        metadataJson: <String, dynamic>{
+          'wordsPerMinute': assessment.wordsPerMinute,
+          'pauseCount': assessment.pauseCount,
+          'errorRate': assessment.errorRate,
+          'qualityStatus': assessment.qualityStatus,
+          'speakRiskLabel': assessment.speakRiskLabel,
+        },
       );
     }
     if (!mounted) return;

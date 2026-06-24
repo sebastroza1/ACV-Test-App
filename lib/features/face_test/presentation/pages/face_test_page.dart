@@ -97,7 +97,18 @@ class _FaceTestPageState extends State<FaceTestPage> {
             hybridResult: result,
           );
     if (result != null) {
-      await getIt<FastVisualPreferences>().recordScore(FastModule.face, assessment.score);
+      await getIt<FastVisualPreferences>().recordScore(
+        FastModule.face,
+        assessment.score,
+        internalScore: assessment.score,
+        riskScore: assessment.score,
+        qualityStatus: assessment.controlledFailure ? 'repeat' : 'completed',
+        metadataJson: <String, dynamic>{
+          'confidence': assessment.confidence,
+          'controlledFailure': assessment.controlledFailure,
+          'caidaFinal': result.caidaFinal,
+        },
+      );
     }
     if (!mounted) return;
     if (widget.payload.mode == FastFlowMode.standalone) {

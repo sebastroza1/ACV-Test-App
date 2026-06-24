@@ -78,7 +78,29 @@ class _ArmTestPageState extends State<ArmTestPage> {
 
   Future<void> _finishArm(ArmAssessment assessment) async {
     if (!assessment.moduleSkipped) {
-      await getIt<FastVisualPreferences>().recordScore(FastModule.arm, assessment.score);
+      await getIt<FastVisualPreferences>().recordScore(
+        FastModule.arm,
+        assessment.score,
+        internalScore: assessment.score,
+        riskScore: assessment.score, // ArmScoreCalculator returns suspicion/risk, not normality.
+        qualityStatus: assessment.moduleSkipped ? 'skipped' : 'completed',
+        skipped: assessment.moduleSkipped,
+        metadataJson: <String, dynamic>{
+          'symmetry': assessment.symmetry,
+          'startDelayMs': assessment.startDelayMs,
+          'stability': assessment.stability,
+          'leftSummary': assessment.left == null ? null : <String, dynamic>{
+            'driftMax': assessment.left!.driftMax,
+            'pronationMax': assessment.left!.pronationMax,
+            'stdDev': assessment.left!.stdDev,
+          },
+          'rightSummary': assessment.right == null ? null : <String, dynamic>{
+            'driftMax': assessment.right!.driftMax,
+            'pronationMax': assessment.right!.pronationMax,
+            'stdDev': assessment.right!.stdDev,
+          },
+        },
+      );
     }
     if (!mounted) return;
     if (widget.payload.mode == FastFlowMode.standalone) {

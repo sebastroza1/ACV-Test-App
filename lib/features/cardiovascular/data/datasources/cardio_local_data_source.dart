@@ -10,9 +10,15 @@ class CardioLocalDataSource {
   static const String _historyKey = 'cardio_history_v1';
   static const String _settingsKey = 'cardio_settings_v1';
 
-  List<CardioMeasurement> loadHistory() {
+  List<CardioMeasurement> loadHistory({int? limit, DateTime? since}) {
     final List<String> raw = _prefs.getStringList(_historyKey) ?? <String>[];
-    return raw.map((e) => CardioMeasurement.fromJson(jsonDecode(e) as Map<String, dynamic>)).toList();
+    final List<CardioMeasurement> records = raw
+        .map((String e) => CardioMeasurement.fromJson(jsonDecode(e) as Map<String, dynamic>))
+        .where((CardioMeasurement record) => since == null || !record.createdAt.isBefore(since))
+        .toList()
+      ..sort((CardioMeasurement a, CardioMeasurement b) => a.createdAt.compareTo(b.createdAt));
+    if (limit == null || records.length <= limit) return records;
+    return records.sublist(records.length - limit);
   }
 
   Future<void> saveHistory(List<CardioMeasurement> items) async {
