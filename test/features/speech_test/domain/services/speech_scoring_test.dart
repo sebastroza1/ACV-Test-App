@@ -181,6 +181,30 @@ void main() {
       expect(result.finalBand, isNot(SpeakFinalBand.marked));
     });
 
+    test('applies onset latency thresholds for moderate and high delay', () {
+      SpeakResultModel resultFor(int onsetLatencyMs) => scoring.build(
+            evaluations: const <SpeakEvaluation>[
+              SpeakEvaluation(
+                promptId: 'phrase_1',
+                transcriptSimilarity: 1,
+                responseMatched: true,
+                fluencyPenalty: 0,
+                intelligibilityPenalty: 0,
+                flags: <String>[],
+                wordsAccuracy: 1,
+                hasResponse: true,
+              ),
+            ],
+            attempts: <SpeakAttempt>[_attempt(onsetLatencyMs: onsetLatencyMs, speechRateWpm: 95)],
+            prompts: prompts,
+            localeTag: 'es-CL',
+          );
+
+      expect(resultFor(1800).speechFlags, isNot(contains('delayed_response_moderate')));
+      expect(resultFor(3000).speechFlags, contains('delayed_response_moderate'));
+      expect(resultFor(6000).speechFlags, contains('delayed_response_high'));
+    });
+
     test('uses quality score separately from FAST risk and flags fluency observations', () {
       final SpeakResultModel result = scoring.build(
         evaluations: const <SpeakEvaluation>[

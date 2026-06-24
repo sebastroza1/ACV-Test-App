@@ -1,0 +1,164 @@
+import 'dart:math';
+
+import '../entities/speak_audio_metrics.dart';
+import '../entities/speak_audio_quality.dart';
+import '../entities/speak_result_model.dart';
+
+class SpeakAudioQualityService {
+  const SpeakAudioQualityService({
+    this.frameMs = 20,
+    this.noiseCalibrationMs = 500,
+    this.speechMarginDb = 6,
+    this.minSpeechRunMs = 60,
+    this.mergeGapMs = 150,
+    this.pauseThresholdMs = 200,
+    this.longPauseThresholdMs = 1000,
+  });
+
+  final int frameMs;
+  final int noiseCalibrationMs;
+  final double speechMarginDb;
+  final int minSpeechRunMs;
+  final int mergeGapMs;
+  final int pauseThresholdMs;
+  final int longPauseThresholdMs;
+
+  SpeakAudioQuality analyzeLevels({
+    required List<double> rawLevels,
+    required int totalDurationMs,
+    required int wordCount,
+    required bool hasTranscript,
+  }) {
+    final List<double> levels = rawLevels.map((double e) => e.clamp(0, 1).toDouble()).toList();
+    final int inferredTotalMs = totalDurationMs > 0 ? totalDurationMs : levels.length * frameMs;
+    final List<double> dbfs = levels.map(_levelToDbfs).toList();
+    final double noiseFloorDbfs = _estimateNoiseFloor(dbfs);
+    final List<bool> speechFrames = _speechFrames(dbfs, noiseFloorDbfs);
+    final List<bool> mergedFrames = _mergeShortGaps(speechFrames);
+
+    final int voicedFrames = mergedFrames.where((bool e) => e).length;
+    final int voicedDurationMs = voicedFrames * frameMs;
+    final int onsetLatencyMs = _onsetLatencyMs(mergedFrames, inferredTotalMs);
+    final List<int> pauseDurationsMs = _pauseDurations(mergedFrames);
+    final List<int> validPauses = pauseDurationsMs.where((int e) => e >= pauseThresholdMs).toList();
+    final int totalPauseMs = validPauses.fold<int>(0, (int previous, int value) => previous + value);
+    final double rms = levels.isEmpty ? 0 : levels.reduce((double a, double b) => a + b) / levels.length;
+    final double rmsDbfs = _levelToDbfs(rms);
+    final double clippingRatio = levels.isEmpty ? 0 : levels.where((double e) => e >= 0.99).length / levels.length;
+    final double speechRateWpm = inferredTotalMs <= 0 ? 0 : wordCount / (inferredTotalMs / 60000);
+    final double articulationRateWpm = voicedDurationMs <= 0 ? 0 : wordCount / (voicedDurationMs / 60000);
+
+    final SpeakAudioMetrics metrics = SpeakAudioMetrics(
+      frameMs: frameMs,
+      totalDurationMs: inferredTotalMs,
+      voicedDurationMs: voicedDurationMs,
+      onsetLatencyMs: onsetLatencyMs,
+      pauseCount: validPauses.length,
+      longPauseCount: validPauses.where((int e) => e > longPauseThresholdMs).length,
+      meanPauseMs: validPauses.isEmpty ? 0 : totalPauseMs / validPauses.length,
+      maxPauseMs: validPauses.isEmpty ? 0 : validPauses.reduce(max),
+      pauseRatio: inferredTotalMs <= 0 ? 0 : (totalPauseMs / inferredTotalMs).clamp(0, 1).toDouble(),
+      rms: rms,
+      rmsDbfs: rmsDbfs,
+      noiseFloorDbfs: noiseFloorDbfs,
+      clippingRatio: clippingRatio,
+      speechRateWpm: speechRateWpm,
+      articulationRateWpm: articulationRateWpm,
+    );
+
+    final List<String> flags = _flags(metrics: metrics, hasTranscript: hasTranscript);
+    final SpeakQualityStatus status = flags.isEmpty ? SpeakQualityStatus.ok : SpeakQualityStatus.failed;
+    return SpeakAudioQuality(status: status, flags: flags..sort(), metrics: metrics);
+  }
+
+  List<String> _flags({required SpeakAudioMetrics metrics, required bool hasTranscript}) {
+    final List<String> flags = <String>[];
+    final double separationDb = metrics.rmsDbfs - metrics.noiseFloorDbfs;
+    if (!hasTranscript || metrics.voicedDurationMs <= 0) flags.add('speech_empty');
+    if (metrics.voicedDurationMs < 800 && metrics.totalDurationMs > 0) flags.add('speech_too_short');
+    if (metrics.noiseFloorDbfs > -28 && separationDb < 10) flags.add('speech_too_noisy');
+    if (metrics.rmsDbfs < -38 || separationDb < 6) flags.add('speech_low_volume');
+    if (metrics.clippingRatio > 0.01) flags.add('speech_clipping_detected');
+    if (metrics.totalDurationMs <= 0) flags.add('speech_unstable_capture');
+    return flags;
+  }
+
+  double _estimateNoiseFloor(List<double> dbfs) {
+    if (dbfs.isEmpty) return -80;
+    final int calibrationFrames = max(1, noiseCalibrationMs ~/ frameMs).clamp(1, dbfs.length).toInt();
+    final List<double> calibration = dbfs.take(calibrationFrames).toList()..sort();
+    final int calibrationIndex = (calibration.length * 0.3).floor().clamp(0, calibration.length - 1).toInt();
+    double floor = calibration[calibrationIndex];
+    for (final double frame in dbfs.skip(calibrationFrames)) {
+      if (frame < floor + 3) {
+        floor = (floor * 0.95) + (frame * 0.05);
+      }
+    }
+    return floor.clamp(-80, 0).toDouble();
+  }
+
+  List<bool> _speechFrames(List<double> dbfs, double noiseFloorDbfs) {
+    final List<bool> frames = <bool>[];
+    int run = 0;
+    final int minRunFrames = max(1, minSpeechRunMs ~/ frameMs);
+    for (final double frame in dbfs) {
+      final bool active = frame >= noiseFloorDbfs + speechMarginDb;
+      run = active ? run + 1 : 0;
+      frames.add(run >= minRunFrames);
+    }
+    return frames;
+  }
+
+  List<bool> _mergeShortGaps(List<bool> speechFrames) {
+    final List<bool> merged = <bool>[...speechFrames];
+    final int mergeFrames = max(1, mergeGapMs ~/ frameMs);
+    int index = 0;
+    while (index < merged.length) {
+      if (merged[index]) {
+        index++;
+        continue;
+      }
+      final int start = index;
+      while (index < merged.length && !merged[index]) {
+        index++;
+      }
+      final int end = index;
+      final bool surroundedBySpeech = start > 0 && end < merged.length && merged[start - 1] && merged[end];
+      if (surroundedBySpeech && end - start <= mergeFrames) {
+        for (int i = start; i < end; i++) {
+          merged[i] = true;
+        }
+      }
+    }
+    return merged;
+  }
+
+  int _onsetLatencyMs(List<bool> speechFrames, int fallbackMs) {
+    final int index = speechFrames.indexWhere((bool e) => e);
+    if (index < 0) return fallbackMs;
+    return index * frameMs;
+  }
+
+  List<int> _pauseDurations(List<bool> speechFrames) {
+    final List<int> pauses = <int>[];
+    bool seenSpeech = false;
+    int silenceFrames = 0;
+    for (final bool frame in speechFrames) {
+      if (frame) {
+        if (seenSpeech && silenceFrames > 0) {
+          pauses.add(silenceFrames * frameMs);
+        }
+        seenSpeech = true;
+        silenceFrames = 0;
+      } else if (seenSpeech) {
+        silenceFrames++;
+      }
+    }
+    return pauses;
+  }
+
+  double _levelToDbfs(double level) {
+    final double safe = max(level, 0.0001);
+    return (20 * log(safe) / ln10).clamp(-80, 0).toDouble();
+  }
+}

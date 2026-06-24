@@ -579,6 +579,10 @@ class _ResultView extends StatelessWidget {
         Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(l10n.t(assessment.speakSummaryKey), style: Theme.of(context).textTheme.bodyLarge),
+        if (assessment.flags.contains('fluency_observation') || assessment.fluencyScore <= 79) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(l10n.t('speak_fluency_observation_note'), style: Theme.of(context).textTheme.bodyMedium),
+        ],
         const SizedBox(height: 8),
         Text(
           l10n.t('speak_result_disclaimer'),

@@ -199,6 +199,7 @@
   "speak_result_score": "SPEAK score",
   "speak_result_level": "Finding level",
   "speak_result_disclaimer": "This result should be interpreted together with the other FAST modules.",
+  "speak_fluency_observation_note": "Mild fluency signals were observed, such as prolonged pauses or delayed response.",
   "speak_result_subscores_title": "Subscore breakdown",
   "speak_result_band_low_title": "No relevant signals",
   "speak_result_band_low_subtitle": "No relevant difficulties were observed in verbal responses.",

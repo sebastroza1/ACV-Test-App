@@ -199,6 +199,7 @@
   "speak_result_score": "Puntaje SPEAK",
   "speak_result_level": "Nivel de hallazgo",
   "speak_result_disclaimer": "Este resultado debe interpretarse junto a los demás módulos del test FAST.",
+  "speak_fluency_observation_note": "Se observaron señales leves en la fluidez, como pausas prolongadas o respuesta tardía.",
   "speak_result_subscores_title": "Desglose de subtotales",
   "speak_result_band_low_title": "Sin señales relevantes",
   "speak_result_band_low_subtitle": "No se observaron dificultades relevantes en la respuesta verbal.",
