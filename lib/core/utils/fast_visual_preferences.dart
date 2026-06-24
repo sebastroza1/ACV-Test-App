@@ -156,6 +156,43 @@ class FastVisualPreferences {
     ));
   }
 
+
+  Future<void> recordCompleteFastResult({
+    required Map<FastModule, FastHistoryRecord> moduleRecords,
+    required double finalScore,
+    required String category,
+  }) async {
+    _resetIfNewDay();
+    final DateTime now = DateTime.now();
+    final List<FastHistoryRecord> history = loadHistory();
+    for (final FastHistoryRecord source in moduleRecords.values) {
+      final FastVisualStatus next = source.visualStatus ?? statusForScore(source.score);
+      if (!source.skipped) {
+        final FastVisualStatus current = _read(source.module);
+        if (next.index > current.index) {
+          await _preferences.setInt('$_prefix${source.module.name}', next.index);
+        }
+      }
+      history.add(FastHistoryRecord(
+        module: source.module,
+        score: source.score.clamp(0, 100).toDouble(),
+        createdAt: now,
+        visualStatus: next,
+        sessionId: source.sessionId,
+        internalScore: source.internalScore?.clamp(0, 100).toDouble(),
+        riskScore: (source.riskScore ?? source.score).clamp(0, 100).toDouble(),
+        qualityStatus: source.qualityStatus,
+        skipped: source.skipped,
+        metadataJson: source.metadataJson,
+      ));
+    }
+    await _preferences.setStringList(
+      _historyKey,
+      history.map((FastHistoryRecord item) => jsonEncode(item.toJson())).toList(),
+    );
+    await recordFinalResult(finalScore: finalScore, category: category);
+  }
+
   List<FastHistoryRecord> loadHistory({int? limit, DateTime? since}) {
     final List<String> raw = _preferences.getStringList(_historyKey) ?? <String>[];
     final List<FastHistoryRecord> records = raw

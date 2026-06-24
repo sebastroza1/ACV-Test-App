@@ -19,22 +19,35 @@ class ResultRoutePayload extends Equatable {
     required this.speechAssessment,
     required this.faceAssessment,
     required this.armAssessment,
+    this.faceSkipped = false,
+    this.armSkipped = false,
+    this.speechSkipped = false,
   });
 
   final SpeechAssessment speechAssessment;
   final FaceAssessment faceAssessment;
   final ArmAssessment armAssessment;
+  final bool faceSkipped;
+  final bool armSkipped;
+  final bool speechSkipped;
 
   @override
-  List<Object?> get props => <Object?>[speechAssessment, faceAssessment, armAssessment];
+  List<Object?> get props => <Object?>[speechAssessment, faceAssessment, armAssessment, faceSkipped, armSkipped, speechSkipped];
 }
 
-class ResultPage extends StatelessWidget {
+class ResultPage extends StatefulWidget {
   const ResultPage({required this.payload, super.key});
 
   static const String routeName = '/result';
 
   final ResultRoutePayload payload;
+
+  @override
+  State<ResultPage> createState() => _ResultPageState();
+}
+
+class _ResultPageState extends State<ResultPage> {
+  bool _saved = false;
 
   @override
   Widget build(BuildContext context) {
@@ -49,14 +62,17 @@ class ResultPage extends StatelessWidget {
             if (state.status != ResultTestStatus.success || state.assessment == null) {
               return;
             }
-            await getIt<FastVisualPreferences>().recordFinalResult(
-              finalScore: state.assessment!.finalScore,
-              category: state.assessment!.category,
+            if (_saved) return;
+            _saved = true;
+            await getIt<FastVisualPreferences>().recordCompleteFastResult(
+              moduleRecords: _moduleRecordsFor(),
+              finalScore: _overallVisualScore(),
+              category: _overallCategoryKey(),
             );
             final CardioNotificationService notifications =
                 getIt<CardioNotificationService>();
             await notifications.showFastCompleted();
-            if (state.assessment!.category != 'result_high') return;
+            if (_overallCategoryKey() != 'result_high') return;
             await notifications.showFastHighResult();
             await AutomaticAlertLauncher.show(context, reason: l10n.t('alert_reason_high_fast'));
             if (context.mounted) {
@@ -77,16 +93,18 @@ class ResultPage extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   _OverallResultCard(
-                    probability: state.assessment!.finalScore,
-                    category: l10n.t(state.assessment!.category),
-                    categoryKey: state.assessment!.category,
+                    category: _overallCategoryLabel(l10n),
+                    status: _overallVisualStatus(),
                     l10n: l10n,
                   ),
                   const SizedBox(height: 16),
                   _ModuleResultsSection(
-                    faceAssessment: payload.faceAssessment,
-                    speechAssessment: payload.speechAssessment,
-                    armAssessment: payload.armAssessment,
+                    faceAssessment: widget.payload.faceAssessment,
+                    speechAssessment: widget.payload.speechAssessment,
+                    armAssessment: widget.payload.armAssessment,
+                    faceSkipped: widget.payload.faceSkipped,
+                    armSkipped: widget.payload.armSkipped,
+                    speechSkipped: widget.payload.speechSkipped,
                     l10n: l10n,
                   ),
                   const SizedBox(height: 16),
@@ -95,7 +113,7 @@ class ResultPage extends StatelessWidget {
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 8),
-                  Text(l10n.t(state.assessment!.recommendationKey)),
+                  Text(l10n.t(_recommendationKey())),
                   const SizedBox(height: 24),
                   FilledButton.icon(
                     onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
@@ -113,21 +131,100 @@ class ResultPage extends StatelessWidget {
       ),
     );
   }
+
+  Map<FastModule, FastHistoryRecord> _moduleRecordsFor() {
+    return <FastModule, FastHistoryRecord>{
+      FastModule.face: FastHistoryRecord(
+        module: FastModule.face,
+        score: widget.payload.faceSkipped ? 0 : widget.payload.faceAssessment.score,
+        createdAt: DateTime.now(),
+        visualStatus: widget.payload.faceSkipped ? FastVisualStatus.none : getIt<FastVisualPreferences>().statusForScore(widget.payload.faceAssessment.score),
+        internalScore: widget.payload.faceSkipped ? null : widget.payload.faceAssessment.score,
+        riskScore: widget.payload.faceSkipped ? 0 : widget.payload.faceAssessment.score,
+        qualityStatus: widget.payload.faceSkipped ? 'skipped' : 'completed',
+        skipped: widget.payload.faceSkipped,
+      ),
+      FastModule.arm: FastHistoryRecord(
+        module: FastModule.arm,
+        score: widget.payload.armSkipped ? 0 : widget.payload.armAssessment.score,
+        createdAt: DateTime.now(),
+        visualStatus: widget.payload.armSkipped ? FastVisualStatus.none : getIt<FastVisualPreferences>().statusForScore(widget.payload.armAssessment.score),
+        internalScore: widget.payload.armSkipped ? null : widget.payload.armAssessment.score,
+        riskScore: widget.payload.armSkipped ? 0 : widget.payload.armAssessment.score,
+        qualityStatus: widget.payload.armSkipped ? 'skipped' : 'completed',
+        skipped: widget.payload.armSkipped,
+      ),
+      FastModule.speech: FastHistoryRecord(
+        module: FastModule.speech,
+        score: widget.payload.speechSkipped ? 0 : widget.payload.speechAssessment.fastRiskScore,
+        createdAt: DateTime.now(),
+        visualStatus: widget.payload.speechSkipped ? FastVisualStatus.none : _visualStatusForSpeech(widget.payload.speechAssessment),
+        internalScore: widget.payload.speechSkipped ? null : widget.payload.speechAssessment.score,
+        riskScore: widget.payload.speechSkipped ? 0 : widget.payload.speechAssessment.fastRiskScore,
+        qualityStatus: widget.payload.speechSkipped ? 'skipped' : widget.payload.speechAssessment.qualityStatus,
+        skipped: widget.payload.speechSkipped,
+      ),
+    };
+  }
+
+  FastVisualStatus _visualStatusForSpeech(SpeechAssessment assessment) {
+    if (assessment.speakRiskLabel == 'speak_risk_marked') return FastVisualStatus.highRisk;
+    if (assessment.speakRiskLabel == 'speak_risk_moderate' || assessment.speakRiskLabel == 'speak_risk_mild') {
+      return FastVisualStatus.suspicion;
+    }
+    return getIt<FastVisualPreferences>().statusForScore(assessment.fastRiskScore);
+  }
+  bool _hasCompletedModule() => !widget.payload.faceSkipped ||
+      !widget.payload.armSkipped ||
+      (!widget.payload.speechSkipped && widget.payload.speechAssessment.hasValidAudio);
+
+  double _overallVisualScore() {
+    final List<double> scores = <double>[
+      if (!widget.payload.faceSkipped) widget.payload.faceAssessment.score,
+      if (!widget.payload.armSkipped) widget.payload.armAssessment.score,
+      if (!widget.payload.speechSkipped && widget.payload.speechAssessment.hasValidAudio) widget.payload.speechAssessment.fastRiskScore,
+    ];
+    if (scores.isEmpty) return 0;
+    return scores.reduce((double a, double b) => a > b ? a : b).clamp(0, 100).toDouble();
+  }
+
+  String _overallCategoryKey() {
+    final double score = _overallVisualScore();
+    if (score >= 70) return 'result_high';
+    if (score >= 40) return 'result_medium';
+    return 'result_low';
+  }
+
+  FastVisualStatus _overallVisualStatus() {
+    if (!_hasCompletedModule()) return FastVisualStatus.none;
+    return getIt<FastVisualPreferences>().statusForScore(_overallVisualScore());
+  }
+
+  String _overallCategoryLabel(AppLocalizations l10n) {
+    if (!_hasCompletedModule()) return l10n.t('home_status_pending');
+    return l10n.t(_overallCategoryKey());
+  }
+
+  String _recommendationKey() => switch (_overallCategoryKey()) {
+        'result_high' => 'recommendation_high',
+        'result_medium' => 'recommendation_medium',
+        _ => 'recommendation_low',
+      };
 }
 
 class _OverallResultCard extends StatelessWidget {
-  const _OverallResultCard({required this.probability, required this.category, required this.categoryKey, required this.l10n});
-  final double probability;
+  const _OverallResultCard({required this.category, required this.status, required this.l10n});
   final String category;
-  final String categoryKey;
+  final FastVisualStatus status;
   final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
-    final Color color = switch (categoryKey) {
-      'result_high' => const Color(0xFFD32F2F),
-      'result_medium' => const Color(0xFFE09F00),
-      _ => const Color(0xFF238636),
+    final Color color = switch (status) {
+      FastVisualStatus.none => Colors.grey,
+      FastVisualStatus.healthy => const Color(0xFF238636),
+      FastVisualStatus.suspicion => const Color(0xFFE09F00),
+      FastVisualStatus.highRisk => const Color(0xFFD32F2F),
     };
     return Card(
       elevation: 0,
@@ -136,9 +233,7 @@ class _OverallResultCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          Text(l10n.t('result_overall_probability'), style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          Text('${probability.clamp(0, 100).toStringAsFixed(0)}%', style: Theme.of(context).textTheme.displaySmall?.copyWith(color: color, fontWeight: FontWeight.w800)),
+          Text(l10n.t('result_overall_status'), style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
           Text('${l10n.t('result_overall_status')}: $category', style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 16)),
         ]),
@@ -153,12 +248,18 @@ class _ModuleResultsSection extends StatelessWidget {
     required this.speechAssessment,
     required this.armAssessment,
     required this.l10n,
+    required this.faceSkipped,
+    required this.armSkipped,
+    required this.speechSkipped,
   });
 
   final FaceAssessment faceAssessment;
   final SpeechAssessment speechAssessment;
   final ArmAssessment armAssessment;
   final AppLocalizations l10n;
+  final bool faceSkipped;
+  final bool armSkipped;
+  final bool speechSkipped;
 
   @override
   Widget build(BuildContext context) {
@@ -170,50 +271,75 @@ class _ModuleResultsSection extends StatelessWidget {
           children: <Widget>[
             Text(l10n.t('result_modules_title'), style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
-            _MetricRow(
-              label: l10n.t('result_face_percentage'),
-              value: _moduleValue(l10n, faceAssessment.score),
+            _FastModuleVisualRow(
+              label: 'Face',
+              status: _statusFor(faceAssessment.score, skipped: faceSkipped),
+              l10n: l10n,
             ),
-            _MetricRow(
-              label: l10n.t('result_arm_percentage'),
-              value: _moduleValue(l10n, armAssessment.score),
+            _FastModuleVisualRow(
+              label: 'Arm',
+              status: _statusFor(armAssessment.score, skipped: armSkipped),
+              l10n: l10n,
             ),
-            _MetricRow(
-              label: l10n.t('result_speech_percentage'),
-              value: speechAssessment.hasValidAudio
-                  ? _moduleValue(l10n, speechAssessment.fastRiskScore)
-                  : l10n.t('speak_risk_inconclusive'),
+            _FastModuleVisualRow(
+              label: 'Speech',
+              status: _statusFor(
+                speechAssessment.fastRiskScore,
+                skipped: speechSkipped || !speechAssessment.hasValidAudio,
+              ),
+              l10n: l10n,
             ),
           ],
         ),
       ),
     );
   }
-  String _moduleValue(AppLocalizations l10n, double score) {
-    final double value = score.clamp(0, 100).toDouble();
-    final String label = value >= 70
-        ? l10n.t('home_status_high')
-        : value >= 40
-            ? l10n.t('home_status_suspicion')
-            : l10n.t('home_status_healthy');
-    return '$label · ${value.toStringAsFixed(0)}%';
-  }
 
+  FastVisualStatus _statusFor(double score, {required bool skipped}) {
+    if (skipped) return FastVisualStatus.none;
+    final double value = score.clamp(0, 100).toDouble();
+    if (value >= 70) return FastVisualStatus.highRisk;
+    if (value >= 40) return FastVisualStatus.suspicion;
+    return FastVisualStatus.healthy;
+  }
 }
 
-class _MetricRow extends StatelessWidget {
-  const _MetricRow({required this.label, required this.value});
+class _FastModuleVisualRow extends StatelessWidget {
+  const _FastModuleVisualRow({required this.label, required this.status, required this.l10n});
 
   final String label;
-  final String value;
+  final FastVisualStatus status;
+  final AppLocalizations l10n;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+    final Color color = switch (status) {
+      FastVisualStatus.none => Colors.grey,
+      FastVisualStatus.healthy => const Color(0xFF238636),
+      FastVisualStatus.suspicion => const Color(0xFFE09F00),
+      FastVisualStatus.highRisk => const Color(0xFFD32F2F),
+    };
+    final String statusLabel = switch (status) {
+      FastVisualStatus.none => l10n.t('home_status_pending'),
+      FastVisualStatus.healthy => l10n.t('home_status_healthy'),
+      FastVisualStatus.suspicion => l10n.t('home_status_suspicion'),
+      FastVisualStatus.highRisk => l10n.t('home_status_high'),
+    };
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[Text(label), Text(value)],
+        children: <Widget>[
+          Icon(Icons.circle, size: 14, color: color),
+          const SizedBox(width: 10),
+          Expanded(child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700))),
+          Text(statusLabel, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+        ],
       ),
     );
   }

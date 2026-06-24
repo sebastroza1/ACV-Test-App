@@ -55,11 +55,19 @@ SpeechAssessment inconclusiveSpeechAssessment() => const SpeechAssessment(
     );
 
 class SpeechRoutePayload {
-  const SpeechRoutePayload({this.faceAssessment, this.armAssessment, this.mode = FastFlowMode.complete});
+  const SpeechRoutePayload({
+    this.faceAssessment,
+    this.armAssessment,
+    this.mode = FastFlowMode.complete,
+    this.faceSkipped = false,
+    this.armSkipped = false,
+  });
 
   final FaceAssessment? faceAssessment;
   final ArmAssessment? armAssessment;
   final FastFlowMode mode;
+  final bool faceSkipped;
+  final bool armSkipped;
 }
 
 class SpeechTestPage extends StatefulWidget {
@@ -157,6 +165,13 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   Future<void> _handleBackNavigation() async {
     debugPrint('back_navigation_detected module=speech');
     debugPrint('module_reset_start module=speech');
+    if (widget.payload.mode == FastFlowMode.complete) {
+      final bool exit = await _confirmExitFastFlow();
+      if (!exit) {
+        _isHandlingBack = false;
+        return;
+      }
+    }
     getIt<FastTestSessionManager>().invalidateSession(module: 'speech');
     await context.read<SpeechTestBloc>().cleanupForExit();
     _autoAdvanceTimer?.cancel();
@@ -164,6 +179,21 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
     if (!mounted) return;
     debugPrint('module_reset_done module=speech');
     Navigator.of(context).pop();
+  }
+
+  Future<bool> _confirmExitFastFlow() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('¿Deseas salir de la prueba?'),
+        content: const Text('Se perderá el progreso actual.'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Salir')),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   void _handleSuccessUiEffects(SpeechTestState state) {
@@ -274,7 +304,7 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
   }
 
   Future<void> _finishSpeech(BuildContext context, SpeechAssessment assessment, {bool recordVisualState = true}) async {
-    if (shouldRecordSpeechVisualState(assessment, recordVisualState: recordVisualState)) {
+    if (widget.payload.mode == FastFlowMode.standalone && shouldRecordSpeechVisualState(assessment, recordVisualState: recordVisualState)) {
       await getIt<FastVisualPreferences>().recordScore(
         FastModule.speech,
         assessment.fastRiskScore,
@@ -296,7 +326,7 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
       Navigator.of(context).pop();
       return;
     }
-    if (!assessment.hasValidAudio) {
+    if (!assessment.hasValidAudio && recordVisualState) {
       context.read<SpeechTestBloc>()
         ..add(SpeechFlowInitialized(context.read<LocaleCubit>().localeTag))
         ..add(const SpeechFlowStarted());
@@ -314,6 +344,9 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
         speechAssessment: assessment,
         faceAssessment: face,
         armAssessment: arm,
+        faceSkipped: widget.payload.faceSkipped,
+        armSkipped: widget.payload.armSkipped,
+        speechSkipped: !recordVisualState,
       ),
     );
   }
