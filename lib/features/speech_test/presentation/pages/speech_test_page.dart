@@ -332,8 +332,7 @@ class _IntroView extends StatelessWidget {
           width: double.infinity,
           child: OutlinedButton(onPressed: onSkip, child: Text(l10n.t('speak_skip'))),
         ),
-        ],
-      ),
+      ],
     );
   }
 }
