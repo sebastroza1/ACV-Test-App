@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -21,6 +22,37 @@ import '../widgets/phrase_highlight_view.dart';
 import '../widgets/recording_visualizer.dart';
 import '../widgets/speak_action_header.dart';
 import '../widgets/speak_record_button.dart';
+
+@visibleForTesting
+bool isInconclusiveSpeechResult(SpeechAssessment assessment) {
+  return assessment.qualityStatus == 'failed' ||
+      assessment.speakRiskLabel == 'speak_risk_inconclusive' ||
+      !assessment.hasValidAudio;
+}
+
+String speechResultPrimaryActionKey(SpeechAssessment assessment) {
+  return isInconclusiveSpeechResult(assessment) ? 'speak_result_retry_button' : 'module_continue';
+}
+
+@visibleForTesting
+bool shouldRecordSpeechVisualState(
+  SpeechAssessment assessment, {
+  required bool recordVisualState,
+}) {
+  return recordVisualState && assessment.hasValidAudio;
+}
+
+@visibleForTesting
+SpeechAssessment inconclusiveSpeechAssessment() => const SpeechAssessment(
+      wordsPerMinute: 0,
+      pauseCount: 0,
+      errorRate: 1,
+      score: 0,
+      transcript: '',
+      speakRiskLabel: 'speak_risk_inconclusive',
+      speakSummaryKey: 'speak_summary_quality_retry',
+      qualityFlags: <String>['speech_empty'],
+    );
 
 class SpeechRoutePayload {
   const SpeechRoutePayload({this.faceAssessment, this.armAssessment, this.mode = FastFlowMode.complete});
@@ -99,6 +131,11 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
                 return _ResultView(
                   assessment: state.assessment!,
                   onContinue: () => _finishSpeech(context, state.assessment!),
+                  onRetry: () {
+                    context.read<SpeechTestBloc>()
+                      ..add(SpeechFlowInitialized(state.localeTag))
+                      ..add(const SpeechFlowStarted());
+                  },
                 );
               }
 
@@ -226,21 +263,33 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
     return wav.buffer.asUint8List();
   }
 
-  SpeechAssessment _emptyAssessment() => const SpeechAssessment(
-        wordsPerMinute: 0,
-        pauseCount: 0,
-        errorRate: 1,
-        score: 0,
-        transcript: '',
-      );
+  SpeechAssessment _emptyAssessment() => inconclusiveSpeechAssessment();
+
+  FastVisualStatus _visualStatusForSpeech(SpeechAssessment assessment) {
+    if (assessment.speakRiskLabel == 'speak_risk_marked') return FastVisualStatus.highRisk;
+    if (assessment.speakRiskLabel == 'speak_risk_moderate' || assessment.speakRiskLabel == 'speak_risk_mild') {
+      return FastVisualStatus.suspicion;
+    }
+    return getIt<FastVisualPreferences>().statusForScore(assessment.fastRiskScore);
+  }
 
   Future<void> _finishSpeech(BuildContext context, SpeechAssessment assessment, {bool recordVisualState = true}) async {
-    if (recordVisualState) {
-      await getIt<FastVisualPreferences>().recordScore(FastModule.speech, assessment.score);
+    if (shouldRecordSpeechVisualState(assessment, recordVisualState: recordVisualState)) {
+      await getIt<FastVisualPreferences>().recordScore(
+        FastModule.speech,
+        assessment.fastRiskScore,
+        visualStatus: _visualStatusForSpeech(assessment),
+      );
     }
     if (!mounted) return;
     if (widget.payload.mode == FastFlowMode.standalone) {
       Navigator.of(context).pop();
+      return;
+    }
+    if (!assessment.hasValidAudio) {
+      context.read<SpeechTestBloc>()
+        ..add(SpeechFlowInitialized(context.read<LocaleCubit>().localeTag))
+        ..add(const SpeechFlowStarted());
       return;
     }
     final FaceAssessment? face = widget.payload.faceAssessment;
@@ -510,28 +559,42 @@ class _PersonalResultCard extends StatelessWidget {
 }
 
 class _ResultView extends StatelessWidget {
-  const _ResultView({required this.assessment, required this.onContinue});
+  const _ResultView({required this.assessment, required this.onContinue, required this.onRetry});
 
   final SpeechAssessment assessment;
   final VoidCallback onContinue;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final _ResultBandPresentation band = _bandPresentation(context, l10n, assessment.speakRiskLabel);
+    final bool isInconclusive = isInconclusiveSpeechResult(assessment);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
         Text(l10n.t('speak_result_title'), style: Theme.of(context).textTheme.headlineSmall),
         const SizedBox(height: 12),
         _ResultBandCard(band: band),
         const SizedBox(height: 14),
-        Text('${l10n.t('speak_result_score')}: ${assessment.score.toStringAsFixed(0)}', style: Theme.of(context).textTheme.titleLarge),
+        Text(
+          '${l10n.t('speak_result_score')}: ${isInconclusive ? l10n.t('speak_result_score_unavailable') : assessment.score.toStringAsFixed(0)}',
+          style: Theme.of(context).textTheme.titleLarge,
+        ),
         const SizedBox(height: 8),
         Text('${l10n.t('speak_result_level')}: ${l10n.t(assessment.speakRiskLabel)}', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
         Text(l10n.t(assessment.speakSummaryKey), style: Theme.of(context).textTheme.bodyLarge),
+        if (assessment.qualityStatus == 'degraded') ...<Widget>[
+          const SizedBox(height: 8),
+          Text(l10n.t('speak_quality_degraded_note'), style: Theme.of(context).textTheme.bodyMedium),
+        ],
+        if (!isInconclusive && (assessment.flags.contains('fluency_observation') || assessment.fluencyScore <= 79)) ...<Widget>[
+          const SizedBox(height: 8),
+          Text(l10n.t('speak_fluency_observation_note'), style: Theme.of(context).textTheme.bodyMedium),
+        ],
         const SizedBox(height: 8),
         Text(
           l10n.t('speak_result_disclaimer'),
@@ -540,32 +603,54 @@ class _ResultView extends StatelessWidget {
         const SizedBox(height: 16),
         Text(l10n.t('speak_result_subscores_title'), style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 10),
-        Container(
-          width: double.infinity,
+        Opacity(
+          opacity: isInconclusive ? 0.55 : 1,
+          child: Container(
+            width: double.infinity,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.8)),
           ),
-          child: Column(
-            children: <Widget>[
-              _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
-              _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
-              _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0), isLast: true),
-            ],
+            child: Column(
+              children: <Widget>[
+                _MetricRow(label: l10n.t('speak_phrase_block'), value: assessment.phraseRepetitionScore.toStringAsFixed(0)),
+                _MetricRow(label: l10n.t('speak_personal_block'), value: assessment.personalResponseScore.toStringAsFixed(0)),
+                _MetricRow(label: l10n.t('speak_fluency_block'), value: assessment.fluencyScore.toStringAsFixed(0), isLast: true),
+              ],
+            ),
           ),
         ),
-        const Spacer(),
+        if (kDebugMode) ...<Widget>[
+          const SizedBox(height: 10),
+          Text(
+            'debug quality=${assessment.qualityStatus} valid=${assessment.hasValidAudio} inconclusive=${isInconclusiveSpeechResult(assessment)} flags=${assessment.qualityFlags.join(',')} onset=${assessment.onsetLatencyMs}ms pauses=${assessment.pauseCount} meanPause=${assessment.meanPauseMs.toStringAsFixed(0)} maxPause=${assessment.maxPauseMs} pauseRatio=${assessment.pauseRatio.toStringAsFixed(2)} speechRate=${assessment.wordsPerMinute.toStringAsFixed(0)} articulation=${assessment.articulationRateWpm?.toStringAsFixed(0) ?? "na"} firstFrame=${assessment.firstSpeechFrame} lastFrame=${assessment.lastSpeechFrame} speechWindowMs=${assessment.speechWindowDurationMs} voicedMs=${assessment.voicedDurationMs} totalMs=${assessment.totalDurationMs}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 24),
         SizedBox(
           width: double.infinity,
-          child: FilledButton.tonal(onPressed: onContinue, child: Text(l10n.t('module_continue'))),
+          child: FilledButton.tonal(
+            onPressed: isInconclusive ? onRetry : onContinue,
+            child: Text(l10n.t(speechResultPrimaryActionKey(assessment))),
+          ),
         ),
-      ],
+        ],
+      ),
     );
   }
 
   _ResultBandPresentation _bandPresentation(BuildContext context, AppLocalizations l10n, String riskKey) {
+    if (riskKey == 'speak_risk_inconclusive') {
+      return _ResultBandPresentation(
+        color: const Color(0xFFB26A00),
+        icon: Icons.replay_rounded,
+        title: l10n.t('speak_risk_inconclusive'),
+        subtitle: l10n.t('speak_summary_quality_retry'),
+      );
+    }
     if (riskKey == 'speak_risk_marked') {
       return _ResultBandPresentation(
         color: Theme.of(context).colorScheme.error,

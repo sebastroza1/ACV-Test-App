@@ -29,22 +29,26 @@ class FastHistoryRecord {
     required this.module,
     required this.score,
     required this.createdAt,
+    this.visualStatus,
   });
 
   final FastModule module;
   final double score;
   final DateTime createdAt;
+  final FastVisualStatus? visualStatus;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'module': module.name,
         'score': score,
         'createdAt': createdAt.toIso8601String(),
+        if (visualStatus != null) 'visualStatus': visualStatus!.name,
       };
 
   static FastHistoryRecord fromJson(Map<String, dynamic> json) => FastHistoryRecord(
         module: FastModule.values.byName(json['module'] as String? ?? 'face'),
         score: (json['score'] as num? ?? 0).toDouble(),
         createdAt: DateTime.parse(json['createdAt'] as String),
+        visualStatus: json['visualStatus'] == null ? null : FastVisualStatus.values.byName(json['visualStatus'] as String),
       );
 }
 
@@ -96,9 +100,9 @@ class FastVisualPreferences {
     );
   }
 
-  Future<void> recordScore(FastModule module, double score) async {
+  Future<void> recordScore(FastModule module, double score, {FastVisualStatus? visualStatus}) async {
     _resetIfNewDay();
-    final FastVisualStatus next = statusForScore(score);
+    final FastVisualStatus next = visualStatus ?? statusForScore(score);
     final FastVisualStatus current = _read(module);
     if (next.index > current.index) {
       await _preferences.setInt('$_prefix${module.name}', next.index);
@@ -107,6 +111,7 @@ class FastVisualPreferences {
       module: module,
       score: score.clamp(0, 100).toDouble(),
       createdAt: DateTime.now(),
+      visualStatus: next,
     ));
   }
 
@@ -151,6 +156,7 @@ class FastVisualPreferences {
     if (history.any((FastHistoryRecord item) =>
         item.module == record.module &&
         item.score == record.score &&
+        item.visualStatus == record.visualStatus &&
         record.createdAt.difference(item.createdAt).abs() < const Duration(minutes: 1))) {
       return;
     }

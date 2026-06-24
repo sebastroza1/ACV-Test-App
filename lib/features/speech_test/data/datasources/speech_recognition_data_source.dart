@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math';
 
-import '../../domain/services/speak_vad.dart';
 import 'audio_feature_extractor.dart';
 import 'speak_capture_service.dart';
 import 'speech_stt_adapter.dart';
@@ -27,6 +26,9 @@ class RecorderAudioSample {
     required this.speechDurationMs,
     required this.totalDurationMs,
     required this.silenceRatio,
+    required this.firstSpeechFrame,
+    required this.lastSpeechFrame,
+    required this.speechWindowDurationMs,
   });
 
   final String? audioPath;
@@ -48,6 +50,9 @@ class RecorderAudioSample {
   final int speechDurationMs;
   final int totalDurationMs;
   final double silenceRatio;
+  final int firstSpeechFrame;
+  final int lastSpeechFrame;
+  final int speechWindowDurationMs;
 }
 
 class SpeechRecognitionResult {
@@ -123,6 +128,9 @@ class MockSpeechRecorderService implements SpeechRecorderService {
       speechDurationMs: 0,
       totalDurationMs: end.difference(start).inMilliseconds,
       silenceRatio: 1,
+      firstSpeechFrame: -1,
+      lastSpeechFrame: -1,
+      speechWindowDurationMs: 0,
     );
   }
 
@@ -146,17 +154,14 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
     this._captureBuffer, {
     SpeechSttAdapter? sttAdapter,
     SpeakCaptureService? captureService,
-    SpeakVad? vad,
     AudioFeatureExtractor? featureExtractor,
   }) : _sttAdapter = sttAdapter ?? SpeechToTextAdapter(),
        _captureService = captureService ?? const SpeakCaptureService(),
-       _vad = vad ?? const SpeakVad(),
        _featureExtractor = featureExtractor ?? const AudioFeatureExtractor();
 
   final LiveSpeechCaptureBuffer _captureBuffer;
   final SpeechSttAdapter _sttAdapter;
   final SpeakCaptureService _captureService;
-  final SpeakVad _vad;
   final AudioFeatureExtractor _featureExtractor;
 
   final StreamController<double> _audioLevelController = StreamController<double>.broadcast();
@@ -267,8 +272,6 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
     );
 
     final int durationMs = endedAt.difference(startedAt).inMilliseconds;
-    final int onsetLatencyMs = firstSpeechAt == null ? durationMs : firstSpeechAt!.difference(startedAt).inMilliseconds;
-    final SpeakPauseMetrics pauseMetrics = _vad.fromPauses(pauseDurationsMs: pauseDurationsMs, totalDurationMs: durationMs);
 
     final CaptureQualityGateResult quality = _captureService.evaluateQuality(
       SpeakCaptureMetrics(
@@ -294,22 +297,25 @@ class SpeechToTextSpeechRecorderService implements SpeechRecorderService {
       audioPath: null,
       startedAt: startedAt,
       endedAt: endedAt,
-      latencyMs: onsetLatencyMs,
+      latencyMs: quality.metrics.onsetLatencyMs,
       durationMs: durationMs,
-      onsetLatencyMs: onsetLatencyMs,
-      pauseCount: pauseMetrics.pauseCount,
-      meanPauseMs: pauseMetrics.meanPauseMs,
-      maxPauseMs: pauseMetrics.maxPauseMs,
-      pauseRatio: pauseMetrics.pauseRatio,
-      speechRateWpm: features.speechRate * 60,
-      speechRate: features.speechRate,
-      articulationRateWpm: null,
+      onsetLatencyMs: quality.metrics.onsetLatencyMs,
+      pauseCount: quality.metrics.pauseCount,
+      meanPauseMs: quality.metrics.meanPauseMs,
+      maxPauseMs: quality.metrics.maxPauseMs,
+      pauseRatio: quality.metrics.pauseRatio,
+      speechRateWpm: quality.metrics.speechRateWpm,
+      speechRate: quality.metrics.speechRateWpm / 60,
+      articulationRateWpm: quality.metrics.articulationRateWpm,
       qualityStatus: quality.status,
       qualityFlags: quality.flags,
       rmsEnergy: features.rmsEnergy,
-      speechDurationMs: features.speechDurationMs,
-      totalDurationMs: features.totalDurationMs,
-      silenceRatio: features.silenceRatio,
+      speechDurationMs: quality.metrics.voicedDurationMs,
+      totalDurationMs: quality.metrics.totalDurationMs,
+      silenceRatio: 1.0 - (quality.metrics.voicedDurationMs / (quality.metrics.totalDurationMs <= 0 ? 1 : quality.metrics.totalDurationMs)).clamp(0, 1).toDouble(),
+      firstSpeechFrame: quality.metrics.firstSpeechFrame,
+      lastSpeechFrame: quality.metrics.lastSpeechFrame,
+      speechWindowDurationMs: quality.metrics.speechWindowDurationMs,
     );
   }
 

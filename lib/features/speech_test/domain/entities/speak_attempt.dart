@@ -23,6 +23,9 @@ class SpeakAttempt extends Equatable {
     required this.speechDurationMs,
     required this.totalDurationMs,
     required this.silenceRatio,
+    required this.firstSpeechFrame,
+    required this.lastSpeechFrame,
+    required this.speechWindowDurationMs,
     this.articulationRateWpm,
     this.recognitionConfidence,
   });
@@ -49,6 +52,9 @@ class SpeakAttempt extends Equatable {
   final int speechDurationMs;
   final int totalDurationMs;
   final double silenceRatio;
+  final int firstSpeechFrame;
+  final int lastSpeechFrame;
+  final int speechWindowDurationMs;
   final double? recognitionConfidence;
 
   @override
@@ -75,6 +81,9 @@ class SpeakAttempt extends Equatable {
         speechDurationMs,
         totalDurationMs,
         silenceRatio,
+        firstSpeechFrame,
+        lastSpeechFrame,
+        speechWindowDurationMs,
         recognitionConfidence,
       ];
 }

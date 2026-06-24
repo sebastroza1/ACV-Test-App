@@ -27,13 +27,43 @@ class SpeechAssessment extends Equatable {
     this.qualityStatus = "quality_unknown",
     this.qualityFlags = const <String>[],
     this.localeTag = "es-CL",
+    this.articulationRateWpm,
+    this.firstSpeechFrame = -1,
+    this.lastSpeechFrame = -1,
+    this.speechWindowDurationMs = 0,
+    this.voicedDurationMs = 0,
+    this.totalDurationMs = 0,
   });
 
   final double wordsPerMinute;
   final int pauseCount;
   final double errorRate;
+
+  /// Speech quality/performance score from 0 to 100; higher means better speech.
+  /// FAST risk consumers must use `100 - score` instead of this value.
   final double score;
   final String transcript;
+
+  /// FAST risk score from 0 to 100; higher means higher FAST suspicion.
+  /// Throws for inconclusive audio so invalid Speech cannot be treated as healthy risk 0.
+  double get fastRiskScore {
+    if (!hasValidAudio) {
+      throw StateError('speech_result_inconclusive');
+    }
+    return (100 - score).clamp(0, 100).toDouble();
+  }
+
+  bool get hasValidAudio {
+    if (qualityStatus == 'failed' || speakRiskLabel == 'speak_risk_inconclusive') {
+      return false;
+    }
+    const Set<String> blockingAudioFlags = <String>{
+      'speech_empty',
+      'speech_unstable_capture',
+    };
+    return !qualityFlags.any(blockingAudioFlags.contains);
+  }
+
   final String speakRiskLabel;
   final String speakSummaryKey;
   final List<String> flags;
@@ -52,6 +82,12 @@ class SpeechAssessment extends Equatable {
   final String qualityStatus;
   final List<String> qualityFlags;
   final String localeTag;
+  final double? articulationRateWpm;
+  final int firstSpeechFrame;
+  final int lastSpeechFrame;
+  final int speechWindowDurationMs;
+  final int voicedDurationMs;
+  final int totalDurationMs;
 
   @override
   List<Object?> get props => <Object?>[
@@ -78,5 +114,11 @@ class SpeechAssessment extends Equatable {
         qualityStatus,
         qualityFlags,
         localeTag,
+        articulationRateWpm,
+        firstSpeechFrame,
+        lastSpeechFrame,
+        speechWindowDurationMs,
+        voicedDurationMs,
+        totalDurationMs,
       ];
 }

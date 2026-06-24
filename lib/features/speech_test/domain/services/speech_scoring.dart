@@ -18,8 +18,17 @@ class SpeechScoring {
     final List<SpeakEvaluation> scopedEvaluations = evaluations.where((SpeakEvaluation e) => validPromptIds.contains(e.promptId)).toList();
     final List<SpeakAttempt> scopedAttempts = attempts.where((SpeakAttempt e) => validPromptIds.contains(e.promptId)).toList();
 
-    final List<String> qualityFlags = scopedAttempts.expand((SpeakAttempt e) => e.qualityFlags).toSet().toList()..sort();
+    final Set<String> qualityFlagSet = scopedAttempts.expand((SpeakAttempt e) => e.qualityFlags).toSet();
+    if (scopedAttempts.isEmpty ||
+        (scopedEvaluations.isNotEmpty && scopedEvaluations.every((SpeakEvaluation e) => !e.hasResponse))) {
+      qualityFlagSet.add('speech_empty');
+    }
+    final List<String> qualityFlags = qualityFlagSet.toList()..sort();
     final List<String> speechFlags = scopedEvaluations.expand((SpeakEvaluation e) => e.flags).toSet().toList()..sort();
+    final SpeakQualityStatus qualityStatus = _qualityStatus(
+      qualityFlags,
+      scopedAttempts.map((SpeakAttempt e) => e.qualityStatus),
+    );
 
     final Map<String, SpeakPromptType> promptTypeById = <String, SpeakPromptType>{
       for (final SpeakPrompt prompt in prompts) prompt.id: prompt.type,
@@ -59,21 +68,33 @@ class SpeechScoring {
         : _avgOrZero(personalEvaluations.map((SpeakEvaluation e) => e.responseMatched ? 1.0 : 0.0)).clamp(0, 1).toDouble();
 
     final double robustSpeechRateWpm = _median(scopedAttempts.map((SpeakAttempt e) => e.speechRateWpm));
+    final double robustArticulationRateWpm = _median(scopedAttempts.map((SpeakAttempt e) => e.articulationRateWpm ?? e.speechRateWpm));
     final double robustPauseRatio = _trimmedMean(scopedAttempts.map((SpeakAttempt e) => e.pauseRatio), trimRatio: 0.2);
     final double robustMeanPauseMs = _trimmedMean(scopedAttempts.map((SpeakAttempt e) => e.meanPauseMs), trimRatio: 0.2);
+    final int robustMaxPauseMs = _medianInt(scopedAttempts.map((SpeakAttempt e) => e.maxPauseMs));
     final int robustOnsetLatencyMs = _medianInt(scopedAttempts.map((SpeakAttempt e) => e.onsetLatencyMs));
+    final int recognizedWordCount = scopedAttempts
+        .expand((SpeakAttempt e) => e.transcript.trim().split(RegExp(r'\s+')).where((String token) => token.isNotEmpty))
+        .length;
 
-    final int adjustedOnsetLatencyMs = (robustOnsetLatencyMs - 1500).clamp(0, 10000).toInt();
-    final double speechRateScore = _speechRateScore(robustSpeechRateWpm);
-    final double pauseScore = _pauseScore(robustPauseRatio, robustMeanPauseMs);
-    final double latencyScore = _latencyScore(adjustedOnsetLatencyMs);
-    final double meanPauseScore = (1 - (robustMeanPauseMs / 2200)).clamp(0, 1).toDouble();
-    final double rawFluencyScore =
-        ((speechRateScore * 0.3) + (pauseScore * 0.4) + (latencyScore * 0.2) + (meanPauseScore * 0.1)).clamp(0, 1).toDouble();
+    final double articulationScore = _articulationRateScore(robustArticulationRateWpm);
+    final double pauseScore = _pauseScore(robustPauseRatio, robustMeanPauseMs, robustMaxPauseMs);
+    final double latencyScore = _onsetLatencyComponent(robustOnsetLatencyMs);
+    final double speechRateScore = recognizedWordCount <= 4 ? 1 : _speechRateScore(robustSpeechRateWpm);
+    double rawFluencyScore = ((articulationScore * 0.35) + (pauseScore * 0.35) + (latencyScore * 0.20) + (speechRateScore * 0.10)).clamp(0, 1).toDouble();
+    final bool shortPromptGuard = recognizedWordCount <= 4 &&
+        wordsAccuracy >= 0.8 &&
+        scopedAttempts.any((SpeakAttempt e) => e.transcript.trim().isNotEmpty) &&
+        robustMaxPauseMs <= 1000 &&
+        robustOnsetLatencyMs < 5000 &&
+        qualityStatus != SpeakQualityStatus.failed;
+    if (shortPromptGuard) {
+      rawFluencyScore = rawFluencyScore.clamp(0.6, 1).toDouble();
+    }
     final bool severeFluencyCase = _isSevereFluency(
       pauseRatio: robustPauseRatio,
       meanPauseMs: robustMeanPauseMs,
-      adjustedOnsetLatencyMs: adjustedOnsetLatencyMs,
+      adjustedOnsetLatencyMs: robustOnsetLatencyMs,
       speechRateWpm: robustSpeechRateWpm,
       qualityFlags: qualityFlags,
     );
@@ -84,13 +105,9 @@ class SpeechScoring {
     final double stabilityScore = (1 - silenceRatio).clamp(0, 1).toDouble();
     final double speechQuality = ((energyScore * 0.5) + (stabilityScore * 0.3) + (confidence.clamp(0, 1) * 0.2)).clamp(0, 1).toDouble();
 
-    final double finalScore = (100 * ((0.4 * phraseScore) + (0.4 * personalScore) + (0.2 * fluencyScore))).clamp(0, 100).toDouble();
-    final SpeakFinalBand finalBand = _bandWithClinicalGuard(
-      score: finalScore,
-      phraseScore: phraseScore,
-      personalScore: personalScore,
-    );
-    final String summaryKey = _summary(finalBand, qualityFlags);
+    // Speech score is a quality/performance score: higher means better speech.
+    // FAST visual risk must invert this value at the recording boundary.
+    final double finalScore = (100 * ((0.4 * phraseScore) + (0.2 * personalScore) + (0.4 * fluencyScore))).clamp(0, 100).toDouble();
 
     _logFluencyDebug(
       rawSpeechRateWpm: speechRateWpm,
@@ -103,6 +120,15 @@ class SpeechScoring {
 
     final List<String> enrichedFlags = <String>{
       ...speechFlags,
+      if (fluencyScore <= 0.79) 'fluency_observation',
+      if (fluencyScore < 0.5) 'fluency_alert',
+      if (maxPauseMs > 1000) 'long_pause_detected',
+      if (onsetLatencyMs >= 2000 && onsetLatencyMs <= 5000) 'delayed_response_moderate',
+      if (onsetLatencyMs > 5000) 'delayed_response_high',
+      if (wordsAccuracy >= 0.5 && wordsAccuracy < 0.8) 'words_accuracy_observation',
+      if (wordsAccuracy < 0.5) 'words_accuracy_alert',
+      if (editSimilarity >= 0.75 && editSimilarity < 0.9) 'similarity_observation',
+      if (editSimilarity < 0.75) 'similarity_alert',
       if (scopedAttempts.any((SpeakAttempt e) => e.speechDurationMs < 800)) 'low_speech',
       if (silenceRatio > 0.6) 'high_silence',
       if (speechRateWpm < 60) 'slow_speech',
@@ -111,8 +137,18 @@ class SpeechScoring {
     }.toList()
       ..sort();
 
+    final SpeakFinalBand finalBand = _bandWithClinicalGuard(
+      score: finalScore,
+      phraseScore: phraseScore,
+      personalScore: personalScore,
+      fluencyScore: fluencyScore,
+      qualityStatus: qualityStatus,
+      flags: enrichedFlags,
+    );
+    final String summaryKey = _summary(finalBand, qualityStatus);
+
     return SpeakResultModel(
-      qualityStatus: _qualityStatus(qualityFlags),
+      qualityStatus: qualityStatus,
       qualityFlags: qualityFlags,
       speechFlags: enrichedFlags,
       onsetLatencyMs: onsetLatencyMs,
@@ -147,20 +183,32 @@ class SpeechScoring {
     return (1 - (overflow / 120)).clamp(0, 1).toDouble();
   }
 
-  double _latencyScore(int onsetLatencyMs) {
-    if (onsetLatencyMs <= 2500) return 1;
-    if (onsetLatencyMs >= 9000) return 0;
-    return (1 - ((onsetLatencyMs - 2500) / 6500)).clamp(0, 1).toDouble();
+  double _onsetLatencyComponent(int onsetLatencyMs) {
+    if (onsetLatencyMs < 2000) return 1;
+    if (onsetLatencyMs <= 5000) return (1 - ((onsetLatencyMs - 2000) / 9000)).clamp(0.67, 1).toDouble();
+    if (onsetLatencyMs >= 9000) return 0.15;
+    return (1 - ((onsetLatencyMs - 5000) / 5000)).clamp(0.15, 0.67).toDouble();
   }
 
-  SpeakQualityStatus _qualityStatus(List<String> flags) {
-    if (flags.isEmpty) return SpeakQualityStatus.ok;
-    if (flags.contains('speech_empty') || flags.contains('speech_too_short')) {
+  double _articulationRateScore(double articulationRateWpm) {
+    if (articulationRateWpm >= 80 && articulationRateWpm <= 220) return 1;
+    if (articulationRateWpm < 80) return (articulationRateWpm / 80).clamp(0.35, 1).toDouble();
+    return (1 - ((articulationRateWpm - 220) / 180)).clamp(0.45, 1).toDouble();
+  }
+
+  SpeakQualityStatus _qualityStatus(List<String> flags, Iterable<String> statuses) {
+    final Set<String> statusSet = statuses.toSet();
+    if (statusSet.contains('quality_failed') || flags.contains('speech_empty') || flags.contains('speech_unstable_capture')) {
       return SpeakQualityStatus.failed;
     }
-    if (flags.contains('speech_too_noisy') || flags.contains('speech_low_volume') || flags.contains('speech_clipping_detected')) {
+    if (statusSet.contains('quality_degraded') ||
+        flags.contains('speech_too_short') ||
+        flags.contains('speech_too_noisy') ||
+        flags.contains('speech_low_volume') ||
+        flags.contains('speech_clipping_detected')) {
       return SpeakQualityStatus.degraded;
     }
+    if (flags.isEmpty) return SpeakQualityStatus.ok;
     return SpeakQualityStatus.unknown;
   }
 
@@ -175,7 +223,13 @@ class SpeechScoring {
     required double score,
     required double phraseScore,
     required double personalScore,
+    required double fluencyScore,
+    required SpeakQualityStatus qualityStatus,
+    required List<String> flags,
   }) {
+    if (qualityStatus == SpeakQualityStatus.failed) return SpeakFinalBand.low;
+    if (flags.any((String flag) => flag.endsWith('_alert')) || score < 50) return SpeakFinalBand.marked;
+    if (flags.any((String flag) => flag.endsWith('_observation')) || fluencyScore <= 0.79 || score < 80) return SpeakFinalBand.mild;
     final SpeakFinalBand baseBand = _band(score);
     if (phraseScore >= 0.9 && personalScore >= 0.9 && baseBand == SpeakFinalBand.marked) {
       return SpeakFinalBand.moderate;
@@ -183,8 +237,8 @@ class SpeechScoring {
     return baseBand;
   }
 
-  String _summary(SpeakFinalBand band, List<String> qualityFlags) {
-    if (qualityFlags.contains('speech_empty')) return 'speak_summary_quality_retry';
+  String _summary(SpeakFinalBand band, SpeakQualityStatus qualityStatus) {
+    if (qualityStatus == SpeakQualityStatus.failed) return 'speak_summary_quality_retry';
     return switch (band) {
       SpeakFinalBand.low => 'speak_summary_low',
       SpeakFinalBand.mild => 'speak_summary_mild',
@@ -231,13 +285,12 @@ class SpeechScoring {
     return _avgOrZero(sorted.sublist(start, end));
   }
 
-  double _pauseScore(double pauseRatio, double meanPauseMs) {
-    if (pauseRatio <= 0.18 && meanPauseMs <= 350) {
-      return 1;
-    }
-    final double ratioPenalty = ((pauseRatio - 0.18) / 0.52).clamp(0, 1).toDouble();
-    final double pausePenalty = ((meanPauseMs - 350) / 1850).clamp(0, 1).toDouble();
-    return (1 - ((ratioPenalty * 0.6) + (pausePenalty * 0.4))).clamp(0, 1).toDouble();
+  double _pauseScore(double pauseRatio, double meanPauseMs, int maxPauseMs) {
+    if (maxPauseMs < 700 && pauseRatio <= 0.35) return 1;
+    final double ratioPenalty = ((pauseRatio - 0.35) / 0.45).clamp(0, 1).toDouble();
+    final double meanPenalty = ((meanPauseMs - 700) / 1600).clamp(0, 1).toDouble();
+    final double longPausePenalty = maxPauseMs <= 1000 ? 0 : ((maxPauseMs - 1000) / 2500).clamp(0, 1).toDouble();
+    return (1 - ((ratioPenalty * 0.45) + (meanPenalty * 0.20) + (longPausePenalty * 0.35))).clamp(0, 1).toDouble();
   }
 
   bool _isSevereFluency({
@@ -250,7 +303,7 @@ class SpeechScoring {
     if (qualityFlags.contains('speech_empty') || qualityFlags.contains('speech_too_short')) {
       return true;
     }
-    return pauseRatio > 0.7 || meanPauseMs > 2200 || adjustedOnsetLatencyMs > 9000 || speechRateWpm < 35;
+    return pauseRatio > 0.75 || meanPauseMs > 2400 || adjustedOnsetLatencyMs > 9000 || speechRateWpm < 30;
   }
 
   void _logFluencyDebug({

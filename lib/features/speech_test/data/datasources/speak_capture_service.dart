@@ -1,5 +1,8 @@
 import 'dart:math';
 
+import '../../domain/entities/speak_audio_metrics.dart';
+import '../../domain/services/speak_audio_quality_service.dart';
+
 class CaptureQualityGateResult {
   const CaptureQualityGateResult({
     required this.status,
@@ -7,6 +10,7 @@ class CaptureQualityGateResult {
     required this.noiseFloor,
     required this.clippingRatio,
     required this.meanLevel,
+    required this.metrics,
   });
 
   final String status;
@@ -14,6 +18,7 @@ class CaptureQualityGateResult {
   final double noiseFloor;
   final double clippingRatio;
   final double meanLevel;
+  final SpeakAudioMetrics metrics;
 }
 
 class SpeakCaptureMetrics {
@@ -37,51 +42,32 @@ class SpeakCaptureMetrics {
 }
 
 class SpeakCaptureService {
-  const SpeakCaptureService();
+  const SpeakCaptureService({this.qualityService = const SpeakAudioQualityService()});
+
+  final SpeakAudioQualityService qualityService;
 
   CaptureQualityGateResult evaluateQuality(SpeakCaptureMetrics metrics) {
-    final List<String> flags = <String>[];
     final int durationMs = metrics.endedAt.difference(metrics.startedAt).inMilliseconds;
-
-    if (metrics.transcript.trim().isEmpty) {
-      flags.add('speech_empty');
-    }
-    if (durationMs < 900) {
-      flags.add('speech_too_short');
-    }
-
-    if (metrics.rawAudioLevels.isNotEmpty) {
-      final List<double> sorted = <double>[...metrics.rawAudioLevels]..sort();
-      final double noiseFloor = sorted[(sorted.length * 0.2).floor().clamp(0, sorted.length - 1)];
-      final double meanLevel = metrics.rawAudioLevels.reduce((double a, double b) => a + b) / metrics.rawAudioLevels.length;
-      final int clippingCount = metrics.rawAudioLevels.where((double e) => e >= 0.98).length;
-      final double clippingRatio = clippingCount / metrics.rawAudioLevels.length;
-
-      if (meanLevel < 0.08) {
-        flags.add('speech_low_volume');
-      }
-      if ((noiseFloor > 0.22) && ((meanLevel - noiseFloor) < 0.15)) {
-        flags.add('speech_too_noisy');
-      }
-      if (clippingRatio > 0.08) {
-        flags.add('speech_clipping_detected');
-      }
-
-      return CaptureQualityGateResult(
-        status: flags.isEmpty ? 'quality_ok' : (flags.contains('speech_empty') || flags.contains('speech_too_short') ? 'quality_failed' : 'quality_degraded'),
-        flags: flags,
-        noiseFloor: noiseFloor,
-        clippingRatio: clippingRatio,
-        meanLevel: meanLevel,
-      );
-    }
+    final int words = metrics.transcript.split(RegExp(r'\s+')).where((String token) => token.isNotEmpty).length;
+    final quality = qualityService.analyzeLevels(
+      rawLevels: metrics.rawAudioLevels,
+      totalDurationMs: durationMs,
+      wordCount: words,
+      hasTranscript: metrics.transcript.trim().isNotEmpty,
+    );
 
     return CaptureQualityGateResult(
-      status: flags.isEmpty ? 'quality_unknown' : 'quality_failed',
-      flags: flags,
-      noiseFloor: 0,
-      clippingRatio: 0,
-      meanLevel: 0,
+      status: switch (quality.status.name) {
+        'ok' => 'quality_ok',
+        'failed' => 'quality_failed',
+        'degraded' => 'quality_degraded',
+        _ => 'quality_unknown',
+      },
+      flags: quality.flags,
+      noiseFloor: quality.metrics.noiseFloorDbfs,
+      clippingRatio: quality.metrics.clippingRatio,
+      meanLevel: quality.metrics.averageLevel,
+      metrics: quality.metrics,
     );
   }
 

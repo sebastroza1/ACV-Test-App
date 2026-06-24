@@ -29,12 +29,14 @@ class SpeakScoringService {
     final double fluencyScore = (model.fluencyScore * 100).clamp(0, 100).toDouble();
     final double intelligibilityScore = (model.qualityScore * 100).clamp(0, 100).toDouble();
 
-    final String riskLabel = switch (model.finalBand) {
-      SpeakFinalBand.marked => 'speak_risk_marked',
-      SpeakFinalBand.moderate => 'speak_risk_moderate',
-      SpeakFinalBand.mild => 'speak_risk_mild',
-      SpeakFinalBand.low => 'speak_risk_low',
-    };
+    final String riskLabel = model.qualityStatus == SpeakQualityStatus.failed
+        ? 'speak_risk_inconclusive'
+        : switch (model.finalBand) {
+            SpeakFinalBand.marked => 'speak_risk_marked',
+            SpeakFinalBand.moderate => 'speak_risk_moderate',
+            SpeakFinalBand.mild => 'speak_risk_mild',
+            SpeakFinalBand.low => 'speak_risk_low',
+          };
 
     final List<String> flags = <String>{...model.qualityFlags, ...model.speechFlags}.toList()..sort();
 
