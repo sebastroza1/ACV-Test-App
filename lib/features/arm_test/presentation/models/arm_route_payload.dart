@@ -5,8 +5,10 @@ class ArmRoutePayload {
   const ArmRoutePayload({
     this.faceAssessment,
     this.mode = FastFlowMode.complete,
+    this.faceSkipped = false,
   });
 
   final FaceAssessment? faceAssessment;
   final FastFlowMode mode;
+  final bool faceSkipped;
 }

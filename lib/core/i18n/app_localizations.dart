@@ -28,7 +28,12 @@ class AppLocalizations {
     String key, [
     Map<String, Object?> parameters = const <String, Object?>{},
   ]) {
-    return _interpolate(_values[key] ?? key, parameters);
+    final String? value = _values[key];
+    if (value == null) {
+      debugPrint('Missing localization key: $key');
+      return _interpolate(key, parameters);
+    }
+    return _interpolate(value, parameters);
   }
 
   static Future<void> initialize() async {
@@ -45,7 +50,12 @@ class AppLocalizations {
   ]) {
     final String languageCode = locale.languageCode == 'en' ? 'en' : 'es';
     final Map<String, String>? values = _localizedValues[languageCode];
-    return _interpolate(values?[key] ?? key, parameters);
+    final String? value = values?[key];
+    if (value == null) {
+      debugPrint('Missing localization key: $key');
+      return _interpolate(key, parameters);
+    }
+    return _interpolate(value, parameters);
   }
 
   static Future<AppLocalizations> load(Locale locale) async {

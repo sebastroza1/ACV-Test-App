@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
+import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../speech_test/presentation/pages/speech_test_page.dart';
@@ -77,7 +78,7 @@ class _ArmTestPageState extends State<ArmTestPage> {
 
 
   Future<void> _finishArm(ArmAssessment assessment) async {
-    if (!assessment.moduleSkipped) {
+    if (!assessment.moduleSkipped && widget.payload.mode == FastFlowMode.standalone) {
       await getIt<FastVisualPreferences>().recordScore(
         FastModule.arm,
         assessment.score,
@@ -114,18 +115,52 @@ class _ArmTestPageState extends State<ArmTestPage> {
     }
     Navigator.of(context).pushNamed(
       SpeechTestPage.routeName,
-      arguments: SpeechRoutePayload(faceAssessment: face, armAssessment: assessment),
+      arguments: SpeechRoutePayload(
+        faceAssessment: face,
+        armAssessment: assessment,
+        faceSkipped: widget.payload.faceSkipped,
+        armSkipped: assessment.moduleSkipped,
+      ),
     );
   }
 
   Future<void> _handleBackNavigation() async {
     debugPrint('back_navigation_detected module=arm');
     debugPrint('module_reset_start module=arm');
+    if (widget.payload.mode == FastFlowMode.complete) {
+      final bool exit = await _confirmExitFastFlow();
+      if (!exit) {
+        _isHandlingBack = false;
+        return;
+      }
+    }
     getIt<FastTestSessionManager>().invalidateSession(module: 'arm');
     await context.read<ArmTestBloc>().cleanupForExit();
     if (!mounted) return;
     debugPrint('module_reset_done module=arm');
+    if (widget.payload.mode == FastFlowMode.complete) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        HomeScreen.routeName,
+        (Route<dynamic> route) => false,
+      );
+      return;
+    }
     Navigator.of(context).pop();
+  }
+
+  Future<bool> _confirmExitFastFlow() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('¿Deseas salir de la prueba?'),
+        content: const Text('Se perderá el progreso actual.'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Salir')),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 }
 

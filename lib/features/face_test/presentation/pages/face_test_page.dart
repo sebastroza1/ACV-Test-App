@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../core/di/injection_container.dart';
+import '../../../../core/presentation/home_screen.dart';
 import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../arm_test/presentation/models/arm_route_payload.dart';
@@ -32,7 +33,9 @@ class _FaceTestPageState extends State<FaceTestPage> {
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    getIt<FastTestSessionManager>().restartSession(reason: 'face_started');
+    if (widget.payload.mode == FastFlowMode.complete) {
+      getIt<FastTestSessionManager>().restartSession(reason: 'fast_flow_started');
+    }
     context.read<FaceTestBloc>().add(const InitializeFaceTest());
   }
 
@@ -80,9 +83,39 @@ class _FaceTestPageState extends State<FaceTestPage> {
 
   Future<void> _handleBack() async {
     _isHandlingBack = true;
+    if (widget.payload.mode == FastFlowMode.complete) {
+      final bool exit = await _confirmExitFastFlow();
+      if (!exit) {
+        _isHandlingBack = false;
+        return;
+      }
+    }
     getIt<FastTestSessionManager>().invalidateSession(module: 'face');
     await context.read<FaceTestBloc>().resetForExit();
-    if (mounted) Navigator.of(context).pop();
+    if (!mounted) return;
+    if (widget.payload.mode == FastFlowMode.complete) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        HomeScreen.routeName,
+        (Route<dynamic> route) => false,
+      );
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  Future<bool> _confirmExitFastFlow() async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('¿Deseas salir de la prueba?'),
+        content: const Text('Se perderá el progreso actual.'),
+        actions: <Widget>[
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(true), child: const Text('Salir')),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   Future<void> _finishFace(HybridFaceResult? result) async {
@@ -96,7 +129,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
             controlledFailure: result.resultadoTexto == 'REPETIR',
             hybridResult: result,
           );
-    if (result != null) {
+    if (result != null && widget.payload.mode == FastFlowMode.standalone) {
       await getIt<FastVisualPreferences>().recordScore(
         FastModule.face,
         assessment.score,
@@ -117,7 +150,7 @@ class _FaceTestPageState extends State<FaceTestPage> {
     }
     Navigator.of(context).pushNamed(
       ArmTestPage.routeName,
-      arguments: ArmRoutePayload(faceAssessment: assessment),
+      arguments: ArmRoutePayload(faceAssessment: assessment, faceSkipped: result == null),
     );
   }
 }
