@@ -42,8 +42,8 @@ class SpeakAudioQualityService {
     final List<int> pauseDurationsMs = _pauseDurations(mergedFrames);
     final List<int> validPauses = pauseDurationsMs.where((int e) => e >= pauseThresholdMs).toList();
     final int totalPauseMs = validPauses.fold<int>(0, (int previous, int value) => previous + value);
-    final double rms = levels.isEmpty ? 0 : levels.reduce((double a, double b) => a + b) / levels.length;
-    final double rmsDbfs = _levelToDbfs(rms);
+    final double averageLevel = levels.isEmpty ? 0 : levels.reduce((double a, double b) => a + b) / levels.length;
+    final double averageLevelDbfs = _levelToDbfs(averageLevel);
     final double clippingRatio = levels.isEmpty ? 0 : levels.where((double e) => e >= 0.99).length / levels.length;
     final double speechRateWpm = inferredTotalMs <= 0 ? 0 : wordCount / (inferredTotalMs / 60000);
     final double articulationRateWpm = voicedDurationMs <= 0 ? 0 : wordCount / (voicedDurationMs / 60000);
@@ -58,8 +58,8 @@ class SpeakAudioQualityService {
       meanPauseMs: validPauses.isEmpty ? 0 : totalPauseMs / validPauses.length,
       maxPauseMs: validPauses.isEmpty ? 0 : validPauses.reduce(max),
       pauseRatio: inferredTotalMs <= 0 ? 0 : (totalPauseMs / inferredTotalMs).clamp(0, 1).toDouble(),
-      rms: rms,
-      rmsDbfs: rmsDbfs,
+      averageLevel: averageLevel,
+      averageLevelDbfs: averageLevelDbfs,
       noiseFloorDbfs: noiseFloorDbfs,
       clippingRatio: clippingRatio,
       speechRateWpm: speechRateWpm,
@@ -73,11 +73,11 @@ class SpeakAudioQualityService {
 
   List<String> _flags({required SpeakAudioMetrics metrics, required bool hasTranscript}) {
     final List<String> flags = <String>[];
-    final double separationDb = metrics.rmsDbfs - metrics.noiseFloorDbfs;
+    final double separationDb = metrics.averageLevelDbfs - metrics.noiseFloorDbfs;
     if (!hasTranscript || metrics.voicedDurationMs <= 0) flags.add('speech_empty');
     if (metrics.voicedDurationMs < 800 && metrics.totalDurationMs > 0) flags.add('speech_too_short');
     if (metrics.noiseFloorDbfs > -28 && separationDb < 10) flags.add('speech_too_noisy');
-    if (metrics.rmsDbfs < -38 || separationDb < 6) flags.add('speech_low_volume');
+    if (metrics.averageLevelDbfs < -38 || separationDb < 6) flags.add('speech_low_volume');
     if (metrics.clippingRatio > 0.01) flags.add('speech_clipping_detected');
     if (metrics.totalDurationMs <= 0) flags.add('speech_unstable_capture');
     return flags;

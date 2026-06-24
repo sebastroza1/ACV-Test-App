@@ -65,7 +65,7 @@ void main() {
 
     expect(result.status.name, 'ok');
     expect(result.flags, isEmpty);
-    expect(result.metrics.noiseFloorDbfs, lessThan(result.metrics.rmsDbfs));
+    expect(result.metrics.noiseFloorDbfs, lessThan(result.metrics.averageLevelDbfs));
     expect(result.metrics.articulationRateWpm, greaterThan(0));
   });
 }

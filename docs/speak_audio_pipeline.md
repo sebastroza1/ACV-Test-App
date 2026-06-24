@@ -14,7 +14,7 @@ The conservative analysis path is the source for operational/clinical metrics:
 - voiced duration
 - speech rate and approximate articulation rate
 - pause count, long pause count, mean/max pause duration and pause ratio
-- RMS/dBFS
+- average level/dBFS
 - adaptive noise floor
 - clipping ratio
 - quality gate flags
@@ -39,7 +39,7 @@ These thresholds are operational MVP defaults and require calibration:
 - Useful voiced duration < 800 ms: `speech_too_short`.
 - Clipping ratio > 1%: `speech_clipping_detected`.
 - High noise floor with poor voice/noise separation: `speech_too_noisy`.
-- Low RMS/dBFS or poor separation from noise floor: `speech_low_volume`.
+- Low average level/dBFS or poor separation from noise floor: `speech_low_volume`.
 
 ## Flags
 

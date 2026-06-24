@@ -63,7 +63,7 @@ class SpeakCaptureService {
       flags: quality.flags,
       noiseFloor: quality.metrics.noiseFloorDbfs,
       clippingRatio: quality.metrics.clippingRatio,
-      meanLevel: quality.metrics.rms,
+      meanLevel: quality.metrics.averageLevel,
     );
   }
 

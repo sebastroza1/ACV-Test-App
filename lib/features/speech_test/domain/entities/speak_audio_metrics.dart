@@ -11,8 +11,8 @@ class SpeakAudioMetrics extends Equatable {
     required this.meanPauseMs,
     required this.maxPauseMs,
     required this.pauseRatio,
-    required this.rms,
-    required this.rmsDbfs,
+    required this.averageLevel,
+    required this.averageLevelDbfs,
     required this.noiseFloorDbfs,
     required this.clippingRatio,
     required this.speechRateWpm,
@@ -28,8 +28,8 @@ class SpeakAudioMetrics extends Equatable {
   final double meanPauseMs;
   final int maxPauseMs;
   final double pauseRatio;
-  final double rms;
-  final double rmsDbfs;
+  final double averageLevel;
+  final double averageLevelDbfs;
   final double noiseFloorDbfs;
   final double clippingRatio;
   final double speechRateWpm;
@@ -46,8 +46,8 @@ class SpeakAudioMetrics extends Equatable {
         meanPauseMs,
         maxPauseMs,
         pauseRatio,
-        rms,
-        rmsDbfs,
+        averageLevel,
+        averageLevelDbfs,
         noiseFloorDbfs,
         clippingRatio,
         speechRateWpm,
