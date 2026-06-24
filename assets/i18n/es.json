@@ -230,6 +230,8 @@
   "speak_retry_hint": "No pudimos entenderte, intenta una vez más.",
   "speak_prompt_repeat_phrase": "Repite la frase con claridad",
   "speak_prompt_personal_question": "Responde la pregunta con voz clara",
+  "speech_status_skipped": "Omitido",
+  "speech_status_no_data": "Sin datos",
   "speak_summary_quality_retry": "Calidad de audio insuficiente para puntuar. Repite la prueba en un ambiente más silencioso y con voz clara.",
   "speak_answer_correct": "Correcto",
   "speak_answer_incorrect": "Incorrecto",

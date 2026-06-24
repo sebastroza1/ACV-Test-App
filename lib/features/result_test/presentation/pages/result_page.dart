@@ -87,11 +87,12 @@ class _ResultPageState extends State<ResultPage> {
               const SizedBox(height: 16),
               _ModuleResultsSection(
                 faceAssessment: widget.payload.faceAssessment,
-                speechAssessment: widget.payload.speechAssessment,
                 armAssessment: widget.payload.armAssessment,
                 faceSkipped: widget.payload.faceSkipped,
                 armSkipped: widget.payload.armSkipped,
                 speechSkipped: _isSpeechSkippedOrNoData,
+                speechNoData: !widget.payload.speechSkipped && !widget.payload.speechAssessment.hasValidAudio,
+                speechScore: _speechVisualScore,
                 l10n: l10n,
               ),
               const SizedBox(height: 16),
@@ -141,11 +142,11 @@ class _ResultPageState extends State<ResultPage> {
       ),
       FastModule.speech: FastHistoryRecord(
         module: FastModule.speech,
-        score: _isSpeechSkippedOrNoData ? 0 : widget.payload.speechAssessment.fastRiskScore,
+        score: _speechVisualScore,
         createdAt: DateTime.now(),
         visualStatus: _isSpeechSkippedOrNoData ? FastVisualStatus.none : _visualStatusForSpeech(widget.payload.speechAssessment),
         internalScore: _isSpeechSkippedOrNoData ? null : widget.payload.speechAssessment.score,
-        riskScore: _isSpeechSkippedOrNoData ? 0 : widget.payload.speechAssessment.fastRiskScore,
+        riskScore: _speechVisualScore,
         qualityStatus: _isSpeechSkippedOrNoData ? 'skipped' : widget.payload.speechAssessment.qualityStatus,
         skipped: _isSpeechSkippedOrNoData,
       ),
@@ -161,13 +162,15 @@ class _ResultPageState extends State<ResultPage> {
   }
   bool get _isSpeechSkippedOrNoData => widget.payload.speechSkipped || !widget.payload.speechAssessment.hasValidAudio;
 
+  double get _speechVisualScore => _isSpeechSkippedOrNoData ? 0 : widget.payload.speechAssessment.fastRiskScore;
+
   bool _hasCompletedModule() => !widget.payload.faceSkipped || !widget.payload.armSkipped || !_isSpeechSkippedOrNoData;
 
   double _overallVisualScore() {
     final List<double> scores = <double>[
       if (!widget.payload.faceSkipped) widget.payload.faceAssessment.score,
       if (!widget.payload.armSkipped) widget.payload.armAssessment.score,
-      if (!_isSpeechSkippedOrNoData) widget.payload.speechAssessment.fastRiskScore,
+      if (!_isSpeechSkippedOrNoData) _speechVisualScore,
     ];
     if (scores.isEmpty) return 0;
     return scores.reduce((double a, double b) => a > b ? a : b).clamp(0, 100).toDouble();
@@ -230,21 +233,23 @@ class _OverallResultCard extends StatelessWidget {
 class _ModuleResultsSection extends StatelessWidget {
   const _ModuleResultsSection({
     required this.faceAssessment,
-    required this.speechAssessment,
     required this.armAssessment,
     required this.l10n,
     required this.faceSkipped,
     required this.armSkipped,
     required this.speechSkipped,
+    required this.speechNoData,
+    required this.speechScore,
   });
 
   final FaceAssessment faceAssessment;
-  final SpeechAssessment speechAssessment;
   final ArmAssessment armAssessment;
   final AppLocalizations l10n;
   final bool faceSkipped;
   final bool armSkipped;
   final bool speechSkipped;
+  final bool speechNoData;
+  final double speechScore;
 
   @override
   Widget build(BuildContext context) {
@@ -268,10 +273,8 @@ class _ModuleResultsSection extends StatelessWidget {
             ),
             _FastModuleVisualRow(
               label: 'Speech',
-              status: _statusFor(
-                speechAssessment.fastRiskScore,
-                skipped: speechSkipped || !speechAssessment.hasValidAudio,
-              ),
+              status: _statusFor(speechScore, skipped: speechSkipped),
+              neutralLabelKey: speechNoData ? 'speech_status_no_data' : 'speech_status_skipped',
               l10n: l10n,
             ),
           ],
@@ -290,11 +293,12 @@ class _ModuleResultsSection extends StatelessWidget {
 }
 
 class _FastModuleVisualRow extends StatelessWidget {
-  const _FastModuleVisualRow({required this.label, required this.status, required this.l10n});
+  const _FastModuleVisualRow({required this.label, required this.status, required this.l10n, this.neutralLabelKey});
 
   final String label;
   final FastVisualStatus status;
   final AppLocalizations l10n;
+  final String? neutralLabelKey;
 
   @override
   Widget build(BuildContext context) {
@@ -305,7 +309,7 @@ class _FastModuleVisualRow extends StatelessWidget {
       FastVisualStatus.highRisk => const Color(0xFFD32F2F),
     };
     final String statusLabel = switch (status) {
-      FastVisualStatus.none => l10n.t('home_status_pending'),
+      FastVisualStatus.none => l10n.t(neutralLabelKey ?? 'home_status_pending'),
       FastVisualStatus.healthy => l10n.t('home_status_healthy'),
       FastVisualStatus.suspicion => l10n.t('home_status_suspicion'),
       FastVisualStatus.highRisk => l10n.t('home_status_high'),
