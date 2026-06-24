@@ -211,6 +211,8 @@
   "speak_phrase_block": "Phrase repetition",
   "speak_personal_block": "Personal responses",
   "speak_fluency_block": "Basic fluency",
+  "speak_result_retry_button": "Retry",
+  "speak_risk_inconclusive": "Inconclusive result: retry",
   "speak_risk_low": "No relevant signals",
   "speak_risk_mild": "Mild signals to monitor",
   "speak_risk_moderate": "Alert signals in verbal response",

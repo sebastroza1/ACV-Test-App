@@ -32,8 +32,32 @@ class SpeechAssessment extends Equatable {
   final double wordsPerMinute;
   final int pauseCount;
   final double errorRate;
+
+  /// Speech quality/performance score from 0 to 100; higher means better speech.
+  /// FAST risk consumers must use `100 - score` instead of this value.
   final double score;
   final String transcript;
+
+  /// FAST risk score from 0 to 100; higher means higher FAST suspicion.
+  /// Throws for inconclusive audio so invalid Speech cannot be treated as healthy risk 0.
+  double get fastRiskScore {
+    if (!hasValidAudio) {
+      throw StateError('speech_result_inconclusive');
+    }
+    return (100 - score).clamp(0, 100).toDouble();
+  }
+
+  bool get hasValidAudio {
+    const Set<String> invalidAudioFlags = <String>{
+      'speech_empty',
+      'speech_too_short',
+      'speech_too_noisy',
+      'speech_low_volume',
+      'speech_clipping_detected',
+    };
+    return !qualityFlags.any(invalidAudioFlags.contains);
+  }
+
   final String speakRiskLabel;
   final String speakSummaryKey;
   final List<String> flags;

@@ -18,7 +18,12 @@ class SpeechScoring {
     final List<SpeakEvaluation> scopedEvaluations = evaluations.where((SpeakEvaluation e) => validPromptIds.contains(e.promptId)).toList();
     final List<SpeakAttempt> scopedAttempts = attempts.where((SpeakAttempt e) => validPromptIds.contains(e.promptId)).toList();
 
-    final List<String> qualityFlags = scopedAttempts.expand((SpeakAttempt e) => e.qualityFlags).toSet().toList()..sort();
+    final Set<String> qualityFlagSet = scopedAttempts.expand((SpeakAttempt e) => e.qualityFlags).toSet();
+    if (scopedAttempts.isEmpty ||
+        (scopedEvaluations.isNotEmpty && scopedEvaluations.every((SpeakEvaluation e) => !e.hasResponse))) {
+      qualityFlagSet.add('speech_empty');
+    }
+    final List<String> qualityFlags = qualityFlagSet.toList()..sort();
     final List<String> speechFlags = scopedEvaluations.expand((SpeakEvaluation e) => e.flags).toSet().toList()..sort();
 
     final Map<String, SpeakPromptType> promptTypeById = <String, SpeakPromptType>{
@@ -84,13 +89,9 @@ class SpeechScoring {
     final double stabilityScore = (1 - silenceRatio).clamp(0, 1).toDouble();
     final double speechQuality = ((energyScore * 0.5) + (stabilityScore * 0.3) + (confidence.clamp(0, 1) * 0.2)).clamp(0, 1).toDouble();
 
-    final double finalScore = (100 * ((0.4 * phraseScore) + (0.4 * personalScore) + (0.2 * fluencyScore))).clamp(0, 100).toDouble();
-    final SpeakFinalBand finalBand = _bandWithClinicalGuard(
-      score: finalScore,
-      phraseScore: phraseScore,
-      personalScore: personalScore,
-    );
-    final String summaryKey = _summary(finalBand, qualityFlags);
+    // Speech score is a quality/performance score: higher means better speech.
+    // FAST visual risk must invert this value at the recording boundary.
+    final double finalScore = (100 * ((0.4 * phraseScore) + (0.2 * personalScore) + (0.4 * fluencyScore))).clamp(0, 100).toDouble();
 
     _logFluencyDebug(
       rawSpeechRateWpm: speechRateWpm,
@@ -103,6 +104,15 @@ class SpeechScoring {
 
     final List<String> enrichedFlags = <String>{
       ...speechFlags,
+      if (fluencyScore <= 0.79) 'fluency_observation',
+      if (fluencyScore < 0.5) 'fluency_alert',
+      if (maxPauseMs > 1000) 'long_pause_detected',
+      if (onsetLatencyMs >= 2000 && onsetLatencyMs <= 5000) 'delayed_response_moderate',
+      if (onsetLatencyMs > 5000) 'delayed_response_high',
+      if (wordsAccuracy >= 0.5 && wordsAccuracy < 0.8) 'words_accuracy_observation',
+      if (wordsAccuracy < 0.5) 'words_accuracy_alert',
+      if (editSimilarity >= 0.75 && editSimilarity < 0.9) 'similarity_observation',
+      if (editSimilarity < 0.75) 'similarity_alert',
       if (scopedAttempts.any((SpeakAttempt e) => e.speechDurationMs < 800)) 'low_speech',
       if (silenceRatio > 0.6) 'high_silence',
       if (speechRateWpm < 60) 'slow_speech',
@@ -110,6 +120,16 @@ class SpeechScoring {
       if (speechRateWpm > 240) 'fast_speech',
     }.toList()
       ..sort();
+
+    final SpeakFinalBand finalBand = _bandWithClinicalGuard(
+      score: finalScore,
+      phraseScore: phraseScore,
+      personalScore: personalScore,
+      fluencyScore: fluencyScore,
+      qualityStatus: _qualityStatus(qualityFlags),
+      flags: enrichedFlags,
+    );
+    final String summaryKey = _summary(finalBand, qualityFlags);
 
     return SpeakResultModel(
       qualityStatus: _qualityStatus(qualityFlags),
@@ -155,11 +175,12 @@ class SpeechScoring {
 
   SpeakQualityStatus _qualityStatus(List<String> flags) {
     if (flags.isEmpty) return SpeakQualityStatus.ok;
-    if (flags.contains('speech_empty') || flags.contains('speech_too_short')) {
+    if (flags.contains('speech_empty') ||
+        flags.contains('speech_too_short') ||
+        flags.contains('speech_too_noisy') ||
+        flags.contains('speech_low_volume') ||
+        flags.contains('speech_clipping_detected')) {
       return SpeakQualityStatus.failed;
-    }
-    if (flags.contains('speech_too_noisy') || flags.contains('speech_low_volume') || flags.contains('speech_clipping_detected')) {
-      return SpeakQualityStatus.degraded;
     }
     return SpeakQualityStatus.unknown;
   }
@@ -175,7 +196,13 @@ class SpeechScoring {
     required double score,
     required double phraseScore,
     required double personalScore,
+    required double fluencyScore,
+    required SpeakQualityStatus qualityStatus,
+    required List<String> flags,
   }) {
+    if (qualityStatus == SpeakQualityStatus.failed) return SpeakFinalBand.low;
+    if (flags.any((String flag) => flag.endsWith('_alert')) || score < 50) return SpeakFinalBand.marked;
+    if (flags.any((String flag) => flag.endsWith('_observation')) || fluencyScore <= 0.79 || score < 80) return SpeakFinalBand.mild;
     final SpeakFinalBand baseBand = _band(score);
     if (phraseScore >= 0.9 && personalScore >= 0.9 && baseBand == SpeakFinalBand.marked) {
       return SpeakFinalBand.moderate;
@@ -184,7 +211,7 @@ class SpeechScoring {
   }
 
   String _summary(SpeakFinalBand band, List<String> qualityFlags) {
-    if (qualityFlags.contains('speech_empty')) return 'speak_summary_quality_retry';
+    if (_qualityStatus(qualityFlags) == SpeakQualityStatus.failed) return 'speak_summary_quality_retry';
     return switch (band) {
       SpeakFinalBand.low => 'speak_summary_low',
       SpeakFinalBand.mild => 'speak_summary_mild',

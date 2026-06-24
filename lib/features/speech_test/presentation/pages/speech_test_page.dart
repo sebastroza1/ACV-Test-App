@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -21,6 +22,33 @@ import '../widgets/phrase_highlight_view.dart';
 import '../widgets/recording_visualizer.dart';
 import '../widgets/speak_action_header.dart';
 import '../widgets/speak_record_button.dart';
+
+@visibleForTesting
+String speechResultPrimaryActionKey(SpeechAssessment assessment) {
+  final bool isInconclusive =
+      assessment.speakRiskLabel == 'speak_risk_inconclusive' || !assessment.hasValidAudio;
+  return isInconclusive ? 'speak_result_retry_button' : 'module_continue';
+}
+
+@visibleForTesting
+bool shouldRecordSpeechVisualState(
+  SpeechAssessment assessment, {
+  required bool recordVisualState,
+}) {
+  return recordVisualState && assessment.hasValidAudio;
+}
+
+@visibleForTesting
+SpeechAssessment inconclusiveSpeechAssessment() => const SpeechAssessment(
+      wordsPerMinute: 0,
+      pauseCount: 0,
+      errorRate: 1,
+      score: 0,
+      transcript: '',
+      speakRiskLabel: 'speak_risk_inconclusive',
+      speakSummaryKey: 'speak_summary_quality_retry',
+      qualityFlags: <String>['speech_empty'],
+    );
 
 class SpeechRoutePayload {
   const SpeechRoutePayload({this.faceAssessment, this.armAssessment, this.mode = FastFlowMode.complete});
@@ -99,6 +127,11 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
                 return _ResultView(
                   assessment: state.assessment!,
                   onContinue: () => _finishSpeech(context, state.assessment!),
+                  onRetry: () {
+                    context.read<SpeechTestBloc>()
+                      ..add(SpeechFlowInitialized(state.localeTag))
+                      ..add(const SpeechFlowStarted());
+                  },
                 );
               }
 
@@ -226,21 +259,33 @@ class _SpeechTestPageState extends State<SpeechTestPage> {
     return wav.buffer.asUint8List();
   }
 
-  SpeechAssessment _emptyAssessment() => const SpeechAssessment(
-        wordsPerMinute: 0,
-        pauseCount: 0,
-        errorRate: 1,
-        score: 0,
-        transcript: '',
-      );
+  SpeechAssessment _emptyAssessment() => inconclusiveSpeechAssessment();
+
+  FastVisualStatus _visualStatusForSpeech(SpeechAssessment assessment) {
+    if (assessment.speakRiskLabel == 'speak_risk_marked') return FastVisualStatus.highRisk;
+    if (assessment.speakRiskLabel == 'speak_risk_moderate' || assessment.speakRiskLabel == 'speak_risk_mild') {
+      return FastVisualStatus.suspicion;
+    }
+    return getIt<FastVisualPreferences>().statusForScore(assessment.fastRiskScore);
+  }
 
   Future<void> _finishSpeech(BuildContext context, SpeechAssessment assessment, {bool recordVisualState = true}) async {
-    if (recordVisualState) {
-      await getIt<FastVisualPreferences>().recordScore(FastModule.speech, assessment.score);
+    if (shouldRecordSpeechVisualState(assessment, recordVisualState: recordVisualState)) {
+      await getIt<FastVisualPreferences>().recordScore(
+        FastModule.speech,
+        assessment.fastRiskScore,
+        visualStatus: _visualStatusForSpeech(assessment),
+      );
     }
     if (!mounted) return;
     if (widget.payload.mode == FastFlowMode.standalone) {
       Navigator.of(context).pop();
+      return;
+    }
+    if (!assessment.hasValidAudio) {
+      context.read<SpeechTestBloc>()
+        ..add(SpeechFlowInitialized(context.read<LocaleCubit>().localeTag))
+        ..add(const SpeechFlowStarted());
       return;
     }
     final FaceAssessment? face = widget.payload.faceAssessment;
@@ -510,15 +555,17 @@ class _PersonalResultCard extends StatelessWidget {
 }
 
 class _ResultView extends StatelessWidget {
-  const _ResultView({required this.assessment, required this.onContinue});
+  const _ResultView({required this.assessment, required this.onContinue, required this.onRetry});
 
   final SpeechAssessment assessment;
   final VoidCallback onContinue;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
     final _ResultBandPresentation band = _bandPresentation(context, l10n, assessment.speakRiskLabel);
+    final bool isInconclusive = speechResultPrimaryActionKey(assessment) == 'speak_result_retry_button';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -559,13 +606,24 @@ class _ResultView extends StatelessWidget {
         const Spacer(),
         SizedBox(
           width: double.infinity,
-          child: FilledButton.tonal(onPressed: onContinue, child: Text(l10n.t('module_continue'))),
+          child: FilledButton.tonal(
+            onPressed: isInconclusive ? onRetry : onContinue,
+            child: Text(l10n.t(speechResultPrimaryActionKey(assessment))),
+          ),
         ),
       ],
     );
   }
 
   _ResultBandPresentation _bandPresentation(BuildContext context, AppLocalizations l10n, String riskKey) {
+    if (riskKey == 'speak_risk_inconclusive') {
+      return _ResultBandPresentation(
+        color: const Color(0xFFB26A00),
+        icon: Icons.replay_rounded,
+        title: l10n.t('speak_risk_inconclusive'),
+        subtitle: l10n.t('speak_summary_quality_retry'),
+      );
+    }
     if (riskKey == 'speak_risk_marked') {
       return _ResultBandPresentation(
         color: Theme.of(context).colorScheme.error,

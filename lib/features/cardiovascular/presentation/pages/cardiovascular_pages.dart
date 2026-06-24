@@ -672,8 +672,17 @@ class _FastModuleSummaryLine extends StatelessWidget {
     if (records.isEmpty) return Text('$label: ${l10n.t('history_no_record')}');
     final double min = records.map((FastHistoryRecord e) => e.score).reduce((double a, double b) => a < b ? a : b);
     final double max = records.map((FastHistoryRecord e) => e.score).reduce((double a, double b) => a > b ? a : b);
+    final FastVisualStatus visualStatus = records
+        .map((FastHistoryRecord e) => e.visualStatus ?? getIt<FastVisualPreferences>().statusForScore(e.score))
+        .reduce((FastVisualStatus a, FastVisualStatus b) => a.index > b.index ? a : b);
+    final String statusLabel = switch (visualStatus) {
+      FastVisualStatus.none => l10n.t('home_status_pending'),
+      FastVisualStatus.healthy => l10n.t('home_status_healthy'),
+      FastVisualStatus.suspicion => l10n.t('home_status_suspicion'),
+      FastVisualStatus.highRisk => l10n.t('home_status_high'),
+    };
     final String times = records.map((FastHistoryRecord e) => _timeLabel(e.createdAt)).join(', ');
-    return Text('$label: ${l10n.t('history_minimum')} ${min.toStringAsFixed(0)}% / ${l10n.t('history_maximum')} ${max.toStringAsFixed(0)}% · $times');
+    return Text('$label: $statusLabel · ${l10n.t('history_minimum')} ${min.toStringAsFixed(0)}% / ${l10n.t('history_maximum')} ${max.toStringAsFixed(0)}% · $times');
   }
 }
 

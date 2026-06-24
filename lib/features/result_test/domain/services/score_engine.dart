@@ -8,7 +8,10 @@ class ScoreEngine {
   final ScoreConfig _config;
 
   FinalAssessment calculate(FastTestInput input) {
-    final double score = ((input.speech.score * _config.speechWeight) +
+    if (!input.speech.hasValidAudio) {
+      throw StateError('speech_result_inconclusive');
+    }
+    final double score = ((input.speech.fastRiskScore * _config.speechWeight) +
             (input.face.score * _config.faceWeight) +
             (input.arm.score * _config.armWeight))
         .clamp(0, 100)

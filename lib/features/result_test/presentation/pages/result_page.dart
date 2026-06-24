@@ -180,7 +180,9 @@ class _ModuleResultsSection extends StatelessWidget {
             ),
             _MetricRow(
               label: l10n.t('result_speech_percentage'),
-              value: _moduleValue(l10n, speechAssessment.score),
+              value: speechAssessment.hasValidAudio
+                  ? _moduleValue(l10n, speechAssessment.fastRiskScore)
+                  : l10n.t('speak_risk_inconclusive'),
             ),
           ],
         ),

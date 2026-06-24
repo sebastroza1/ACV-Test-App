@@ -211,6 +211,8 @@
   "speak_phrase_block": "Repetición de frases",
   "speak_personal_block": "Respuestas personales",
   "speak_fluency_block": "Fluidez básica",
+  "speak_result_retry_button": "Reintentar",
+  "speak_risk_inconclusive": "Resultado no concluyente: reintentar",
   "speak_risk_low": "Sin señales relevantes",
   "speak_risk_mild": "Señales leves a vigilar",
   "speak_risk_moderate": "Señales de alerta en la respuesta verbal",

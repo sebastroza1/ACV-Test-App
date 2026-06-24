@@ -2,6 +2,7 @@ import 'package:acv_test_app/features/speech_test/domain/entities/speak_attempt.
 import 'package:acv_test_app/features/speech_test/domain/entities/speak_evaluation.dart';
 import 'package:acv_test_app/features/speech_test/domain/entities/speak_prompt.dart';
 import 'package:acv_test_app/features/speech_test/domain/entities/speak_result_model.dart';
+import 'package:acv_test_app/features/speech_test/domain/entities/speech_assessment.dart';
 import 'package:acv_test_app/features/speech_test/domain/services/speech_scoring.dart';
 import 'package:acv_test_app/features/speech_test/domain/services/speak_vad.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,55 @@ void main() {
       expect(result.qualityStatus, SpeakQualityStatus.failed);
       expect(result.summaryKey, 'speak_summary_quality_retry');
       expect(result.qualityFlags, contains('speech_empty'));
+      expect(result.finalBand, SpeakFinalBand.low);
+    });
+
+    test('marks omitted speech with no attempts as inconclusive quality failure', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0,
+            responseMatched: false,
+            fluencyPenalty: 1,
+            intelligibilityPenalty: 1,
+            flags: <String>['missing_response'],
+            wordsAccuracy: 0,
+            hasResponse: false,
+          ),
+        ],
+        attempts: const <SpeakAttempt>[],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.failed);
+      expect(result.qualityFlags, contains('speech_empty'));
+      expect(result.summaryKey, 'speak_summary_quality_retry');
+    });
+
+    test('treats noisy or clipped audio as inconclusive quality failure', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[_attempt(qualityFlags: const <String>['speech_clipping_detected'])],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.qualityStatus, SpeakQualityStatus.failed);
+      expect(result.summaryKey, 'speak_summary_quality_retry');
+      expect(result.finalBand, SpeakFinalBand.low);
     });
 
     test('keeps moderate-to-low penalties for partial but valid speech', () {
@@ -127,8 +177,81 @@ void main() {
       expect(result.phraseScore, closeTo(1, 0.001));
       expect(result.personalScore, closeTo(1, 0.001));
       expect(result.fluencyScore, closeTo(0.6, 0.2));
-      expect(result.finalScore, greaterThan(85));
+      expect(result.finalScore, greaterThan(75));
       expect(result.finalBand, isNot(SpeakFinalBand.marked));
+    });
+
+    test('uses quality score separately from FAST risk and flags fluency observations', () {
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 0.9,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 0.9,
+            hasResponse: true,
+          ),
+          SpeakEvaluation(
+            promptId: 'question_first_name',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[
+          _attempt(
+            promptId: 'phrase_1',
+            onsetLatencyMs: 5150,
+            pauseRatio: 0.52,
+            speechRateWpm: 40,
+            meanPauseMs: 1500,
+          ),
+          _attempt(
+            promptId: 'question_first_name',
+            onsetLatencyMs: 5150,
+            pauseRatio: 0.52,
+            speechRateWpm: 40,
+            meanPauseMs: 1500,
+          ),
+        ],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      expect(result.phraseScore * 100, closeTo(90, 0.1));
+      expect(result.personalScore * 100, closeTo(100, 0.1));
+      expect(result.fluencyScore * 100, closeTo(50, 0.1));
+      expect(result.finalScore, closeTo(76, 0.1));
+      expect(100 - result.finalScore, closeTo(24, 0.1));
+      expect(result.finalBand, SpeakFinalBand.mild);
+      expect(result.speechFlags, contains('fluency_observation'));
+    });
+
+    test('invalid audio assessment does not produce FAST risk', () {
+      const SpeechAssessment assessment = SpeechAssessment(
+        wordsPerMinute: 0,
+        pauseCount: 0,
+        errorRate: 1,
+        score: 30,
+        transcript: '',
+        qualityFlags: <String>['speech_empty'],
+      );
+
+      expect(assessment.hasValidAudio, isFalse);
+      expect(() => assessment.fastRiskScore, throwsStateError);
+    });
+
+    test('quality/risk inversion examples remain explicit', () {
+      expect(100 - 86, 14);
+      expect(14, lessThan(50));
+      expect(100 - 30, 70);
     });
   });
 
