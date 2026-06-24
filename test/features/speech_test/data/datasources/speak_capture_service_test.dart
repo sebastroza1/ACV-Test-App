@@ -31,6 +31,8 @@ void main() {
     expect(result.status, 'quality_ok');
     expect(result.noiseFloor, -45);
     expect(result.meanLevel, 0.2);
+    expect(result.metrics.speechRateWpm, 60);
+    expect(result.metrics.pauseCount, 0);
   });
 
   test('flags clean raw levels as quality ok', () {
@@ -127,6 +129,7 @@ void main() {
     expect(RegExp(r'\bnoiseFloor:').allMatches(resultReturn), hasLength(1));
     expect(RegExp(r'\bclippingRatio:').allMatches(resultReturn), hasLength(1));
     expect(RegExp(r'\bmeanLevel:').allMatches(resultReturn), hasLength(1));
+    expect(RegExp(r'\bmetrics:').allMatches(resultReturn), hasLength(1));
   });
 }
 

@@ -335,6 +335,15 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
     final double wpm = attempts.isEmpty
         ? 0
         : attempts.fold<double>(0, (double p, SpeakAttempt e) => p + e.speechRateWpm) / attempts.length;
+    final List<double> articulationRates = attempts.map((SpeakAttempt e) => e.articulationRateWpm).whereType<double>().toList();
+    final double? articulationRateWpm = articulationRates.isEmpty
+        ? null
+        : articulationRates.fold<double>(0, (double p, double e) => p + e) / articulationRates.length;
+    final int firstSpeechFrame = attempts.isEmpty ? -1 : attempts.map((SpeakAttempt e) => e.firstSpeechFrame).reduce((int a, int b) => a < b ? a : b);
+    final int lastSpeechFrame = attempts.isEmpty ? -1 : attempts.map((SpeakAttempt e) => e.lastSpeechFrame).reduce((int a, int b) => a > b ? a : b);
+    final int speechWindowDurationMs = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.speechWindowDurationMs);
+    final int voicedDurationMs = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.speechDurationMs);
+    final int totalDurationMs = attempts.fold<int>(0, (int p, SpeakAttempt e) => p + e.totalDurationMs);
     final double phraseErrorRate = 1 - (100 - result.score.phraseRepetitionScore) / 100;
 
     return SpeechAssessment(
@@ -361,6 +370,12 @@ class SpeechTestBloc extends Bloc<SpeechTestEvent, SpeechTestState> {
       qualityStatus: result.model.qualityStatus.name,
       qualityFlags: result.model.qualityFlags,
       localeTag: result.model.localeTag,
+      articulationRateWpm: articulationRateWpm,
+      firstSpeechFrame: firstSpeechFrame,
+      lastSpeechFrame: lastSpeechFrame,
+      speechWindowDurationMs: speechWindowDurationMs,
+      voicedDurationMs: voicedDurationMs,
+      totalDurationMs: totalDurationMs,
     );
   }
 

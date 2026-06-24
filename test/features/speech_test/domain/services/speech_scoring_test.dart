@@ -4,6 +4,7 @@ import 'package:acv_test_app/features/speech_test/domain/entities/speak_prompt.d
 import 'package:acv_test_app/features/speech_test/domain/entities/speak_result_model.dart';
 import 'package:acv_test_app/features/speech_test/domain/entities/speech_assessment.dart';
 import 'package:acv_test_app/features/speech_test/domain/services/speech_scoring.dart';
+import 'package:acv_test_app/features/speech_test/domain/services/speak_audio_quality_service.dart';
 import 'package:acv_test_app/features/speech_test/domain/services/speak_vad.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -385,6 +386,113 @@ void main() {
       expect(result.speechFlags, isNot(contains('fluency_alert')));
     });
 
+
+    test('uses conservative quality metrics through scoring for leading and trailing silence', () {
+      const SpeakAudioQualityService qualityService = SpeakAudioQualityService();
+      final quality = qualityService.analyzeLevels(
+        rawLevels: <double>[
+          ...List<double>.filled(25, 0.01),
+          ...List<double>.filled(60, 0.25),
+          ...List<double>.filled(50, 0.01),
+        ],
+        totalDurationMs: 2700,
+        wordCount: 4,
+        hasTranscript: true,
+      );
+      final DateTime start = DateTime(2026, 1, 1, 10, 0, 0);
+      final DateTime end = start.add(const Duration(milliseconds: 2700));
+      final SpeakAttempt attempt = SpeakAttempt(
+        promptId: 'phrase_1',
+        audioPath: null,
+        transcript: 'mi voz clara hoy',
+        startedAt: start,
+        endedAt: end,
+        latencyMs: quality.metrics.onsetLatencyMs,
+        durationMs: quality.metrics.totalDurationMs,
+        wasRetried: false,
+        onsetLatencyMs: quality.metrics.onsetLatencyMs,
+        pauseCount: quality.metrics.pauseCount,
+        meanPauseMs: quality.metrics.meanPauseMs,
+        maxPauseMs: quality.metrics.maxPauseMs,
+        pauseRatio: quality.metrics.pauseRatio,
+        speechRateWpm: quality.metrics.speechRateWpm,
+        speechRate: quality.metrics.speechRateWpm / 60,
+        articulationRateWpm: quality.metrics.articulationRateWpm,
+        qualityStatus: 'quality_${quality.status.name}',
+        qualityFlags: quality.flags,
+        rmsEnergy: quality.metrics.averageLevel,
+        speechDurationMs: quality.metrics.voicedDurationMs,
+        totalDurationMs: quality.metrics.totalDurationMs,
+        silenceRatio: 1.0 - (quality.metrics.voicedDurationMs / quality.metrics.totalDurationMs).clamp(0, 1).toDouble(),
+        firstSpeechFrame: quality.metrics.firstSpeechFrame,
+        lastSpeechFrame: quality.metrics.lastSpeechFrame,
+        speechWindowDurationMs: quality.metrics.speechWindowDurationMs,
+        recognitionConfidence: 0.9,
+      );
+
+      final SpeakResultModel result = scoring.build(
+        evaluations: const <SpeakEvaluation>[
+          SpeakEvaluation(
+            promptId: 'phrase_1',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+          SpeakEvaluation(
+            promptId: 'question_first_name',
+            transcriptSimilarity: 1,
+            responseMatched: true,
+            fluencyPenalty: 0,
+            intelligibilityPenalty: 0,
+            flags: <String>[],
+            wordsAccuracy: 1,
+            hasResponse: true,
+          ),
+        ],
+        attempts: <SpeakAttempt>[attempt],
+        prompts: prompts,
+        localeTag: 'es-CL',
+      );
+
+      final SpeechAssessment assessment = SpeechAssessment(
+        wordsPerMinute: attempt.speechRateWpm,
+        pauseCount: attempt.pauseCount,
+        errorRate: 0,
+        score: result.finalScore,
+        transcript: attempt.transcript,
+        speakRiskLabel: 'speak_risk_mild',
+        speakSummaryKey: result.summaryKey,
+        flags: result.speechFlags,
+        phraseRepetitionScore: result.phraseScore * 100,
+        personalResponseScore: result.personalScore * 100,
+        fluencyScore: result.fluencyScore * 100,
+        onsetLatencyMs: result.onsetLatencyMs,
+        meanPauseMs: result.meanPauseMs,
+        maxPauseMs: result.maxPauseMs,
+        pauseRatio: result.pauseRatio,
+        qualityStatus: result.qualityStatus.name,
+        qualityFlags: result.qualityFlags,
+        articulationRateWpm: attempt.articulationRateWpm,
+        firstSpeechFrame: attempt.firstSpeechFrame,
+        lastSpeechFrame: attempt.lastSpeechFrame,
+        speechWindowDurationMs: attempt.speechWindowDurationMs,
+        voicedDurationMs: attempt.speechDurationMs,
+        totalDurationMs: attempt.totalDurationMs,
+      );
+
+      expect(quality.status.name, isNot('failed'));
+      expect(assessment.hasValidAudio, isTrue);
+      expect(attempt.speechRateWpm, lessThanOrEqualTo(250));
+      expect(attempt.pauseCount, 0);
+      expect(attempt.pauseRatio, 0);
+      expect(result.fluencyScore, greaterThanOrEqualTo(0.6));
+      expect(() => assessment.fastRiskScore, returnsNormally);
+    });
+
     test('real long pause triggers long_pause_detected', () {
       final SpeakResultModel result = scoring.build(
         evaluations: const <SpeakEvaluation>[
@@ -477,6 +585,9 @@ SpeakAttempt _attempt({
     speechDurationMs: 2600,
     totalDurationMs: end.difference(start).inMilliseconds,
     silenceRatio: silenceRatio,
+    firstSpeechFrame: 25,
+    lastSpeechFrame: 154,
+    speechWindowDurationMs: 2600,
     recognitionConfidence: 0.86,
   );
 }

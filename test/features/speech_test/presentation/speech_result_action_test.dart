@@ -68,6 +68,24 @@ void main() {
     }
   });
 
+
+  test('combined degraded clipping and too short flags remain scoreable', () {
+    const SpeechAssessment assessment = SpeechAssessment(
+      wordsPerMinute: 120,
+      pauseCount: 0,
+      errorRate: 0,
+      score: 76,
+      transcript: 'respuesta clara',
+      qualityStatus: 'degraded',
+      qualityFlags: <String>['speech_clipping_detected', 'speech_too_short'],
+    );
+
+    expect(assessment.hasValidAudio, isTrue);
+    expect(isInconclusiveSpeechResult(assessment), isFalse);
+    expect(speechResultPrimaryActionKey(assessment), 'module_continue');
+    expect(assessment.fastRiskScore, 24);
+  });
+
   test('keeps hard blocking flags inconclusive even if status is not failed', () {
     for (final String flag in <String>['speech_empty', 'speech_unstable_capture']) {
       final SpeechAssessment assessment = SpeechAssessment(

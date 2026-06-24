@@ -66,6 +66,9 @@ class SpeechTestRepositoryImpl implements SpeechTestRepository {
           speechDurationMs: sample.speechDurationMs,
           totalDurationMs: sample.totalDurationMs,
           silenceRatio: sample.silenceRatio,
+          firstSpeechFrame: sample.firstSpeechFrame,
+          lastSpeechFrame: sample.lastSpeechFrame,
+          speechWindowDurationMs: sample.speechWindowDurationMs,
           recognitionConfidence: recognition.confidence,
         ),
       );

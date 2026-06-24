@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import '../../domain/entities/speak_audio_metrics.dart';
 import '../../domain/services/speak_audio_quality_service.dart';
 
 class CaptureQualityGateResult {
@@ -9,6 +10,7 @@ class CaptureQualityGateResult {
     required this.noiseFloor,
     required this.clippingRatio,
     required this.meanLevel,
+    required this.metrics,
   });
 
   final String status;
@@ -16,6 +18,7 @@ class CaptureQualityGateResult {
   final double noiseFloor;
   final double clippingRatio;
   final double meanLevel;
+  final SpeakAudioMetrics metrics;
 }
 
 class SpeakCaptureMetrics {
@@ -64,6 +67,7 @@ class SpeakCaptureService {
       noiseFloor: quality.metrics.noiseFloorDbfs,
       clippingRatio: quality.metrics.clippingRatio,
       meanLevel: quality.metrics.averageLevel,
+      metrics: quality.metrics,
     );
   }
 

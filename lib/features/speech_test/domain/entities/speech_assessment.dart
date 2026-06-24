@@ -27,6 +27,12 @@ class SpeechAssessment extends Equatable {
     this.qualityStatus = "quality_unknown",
     this.qualityFlags = const <String>[],
     this.localeTag = "es-CL",
+    this.articulationRateWpm,
+    this.firstSpeechFrame = -1,
+    this.lastSpeechFrame = -1,
+    this.speechWindowDurationMs = 0,
+    this.voicedDurationMs = 0,
+    this.totalDurationMs = 0,
   });
 
   final double wordsPerMinute;
@@ -76,6 +82,12 @@ class SpeechAssessment extends Equatable {
   final String qualityStatus;
   final List<String> qualityFlags;
   final String localeTag;
+  final double? articulationRateWpm;
+  final int firstSpeechFrame;
+  final int lastSpeechFrame;
+  final int speechWindowDurationMs;
+  final int voicedDurationMs;
+  final int totalDurationMs;
 
   @override
   List<Object?> get props => <Object?>[
@@ -102,5 +114,11 @@ class SpeechAssessment extends Equatable {
         qualityStatus,
         qualityFlags,
         localeTag,
+        articulationRateWpm,
+        firstSpeechFrame,
+        lastSpeechFrame,
+        speechWindowDurationMs,
+        voicedDurationMs,
+        totalDurationMs,
       ];
 }

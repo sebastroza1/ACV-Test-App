@@ -625,7 +625,7 @@ class _ResultView extends StatelessWidget {
         if (kDebugMode) ...<Widget>[
           const SizedBox(height: 10),
           Text(
-            'debug quality=${assessment.qualityStatus} flags=${assessment.qualityFlags.join(',')} onset=${assessment.onsetLatencyMs}ms pauses=${assessment.pauseCount} meanPause=${assessment.meanPauseMs.toStringAsFixed(0)} maxPause=${assessment.maxPauseMs} pauseRatio=${assessment.pauseRatio.toStringAsFixed(2)} speechRate=${assessment.wordsPerMinute.toStringAsFixed(0)}',
+            'debug quality=${assessment.qualityStatus} valid=${assessment.hasValidAudio} inconclusive=${isInconclusiveSpeechResult(assessment)} flags=${assessment.qualityFlags.join(',')} onset=${assessment.onsetLatencyMs}ms pauses=${assessment.pauseCount} meanPause=${assessment.meanPauseMs.toStringAsFixed(0)} maxPause=${assessment.maxPauseMs} pauseRatio=${assessment.pauseRatio.toStringAsFixed(2)} speechRate=${assessment.wordsPerMinute.toStringAsFixed(0)} articulation=${assessment.articulationRateWpm?.toStringAsFixed(0) ?? "na"} firstFrame=${assessment.firstSpeechFrame} lastFrame=${assessment.lastSpeechFrame} speechWindowMs=${assessment.speechWindowDurationMs} voicedMs=${assessment.voicedDurationMs} totalMs=${assessment.totalDurationMs}',
             style: Theme.of(context).textTheme.bodySmall,
           ),
         ],
