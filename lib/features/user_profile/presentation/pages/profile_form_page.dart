@@ -237,7 +237,10 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
                             const SizedBox(height: 12),
                             TextFormField(
                               controller: contact.relationship,
-                              decoration: InputDecoration(labelText: l10n.t('profile_emergency_contact_relationship_optional')),
+                              decoration: InputDecoration(
+                                labelText: l10n.t('profile_emergency_contact_relationship_optional'),
+                                helperText: l10n.t('profile_emergency_contact_relationship_helper'),
+                              ),
                             ),
                           ],
                         ),
@@ -396,7 +399,7 @@ class _ProfileFormPageState extends State<ProfileFormPage> {
 
   Widget _sectionTitle(String text) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.only(top: 8, bottom: 12),
       child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
     );
   }

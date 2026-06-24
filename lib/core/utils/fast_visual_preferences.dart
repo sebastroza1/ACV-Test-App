@@ -30,18 +30,37 @@ class FastHistoryRecord {
     required this.score,
     required this.createdAt,
     this.visualStatus,
+    this.sessionId,
+    this.internalScore,
+    this.riskScore,
+    this.qualityStatus,
+    this.skipped = false,
+    this.metadataJson,
   });
 
   final FastModule module;
+  /// Backward-compatible FAST visual risk score. Higher means greater suspicion.
   final double score;
   final DateTime createdAt;
   final FastVisualStatus? visualStatus;
+  final String? sessionId;
+  final double? internalScore;
+  final double? riskScore;
+  final String? qualityStatus;
+  final bool skipped;
+  final Map<String, dynamic>? metadataJson;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'module': module.name,
         'score': score,
         'createdAt': createdAt.toIso8601String(),
         if (visualStatus != null) 'visualStatus': visualStatus!.name,
+        if (sessionId != null) 'sessionId': sessionId,
+        if (internalScore != null) 'internalScore': internalScore,
+        'riskScore': riskScore ?? score,
+        if (qualityStatus != null) 'qualityStatus': qualityStatus,
+        'skipped': skipped,
+        if (metadataJson != null) 'metadataJson': metadataJson,
       };
 
   static FastHistoryRecord fromJson(Map<String, dynamic> json) => FastHistoryRecord(
@@ -49,6 +68,12 @@ class FastHistoryRecord {
         score: (json['score'] as num? ?? 0).toDouble(),
         createdAt: DateTime.parse(json['createdAt'] as String),
         visualStatus: json['visualStatus'] == null ? null : FastVisualStatus.values.byName(json['visualStatus'] as String),
+        sessionId: json['sessionId'] as String?,
+        internalScore: (json['internalScore'] as num?)?.toDouble(),
+        riskScore: (json['riskScore'] as num?)?.toDouble(),
+        qualityStatus: json['qualityStatus'] as String?,
+        skipped: json['skipped'] as bool? ?? false,
+        metadataJson: json['metadataJson'] is Map<String, dynamic> ? json['metadataJson'] as Map<String, dynamic> : null,
       );
 }
 
@@ -100,7 +125,17 @@ class FastVisualPreferences {
     );
   }
 
-  Future<void> recordScore(FastModule module, double score, {FastVisualStatus? visualStatus}) async {
+  Future<void> recordScore(
+    FastModule module,
+    double score, {
+    FastVisualStatus? visualStatus,
+    String? sessionId,
+    double? internalScore,
+    double? riskScore,
+    String? qualityStatus,
+    bool skipped = false,
+    Map<String, dynamic>? metadataJson,
+  }) async {
     _resetIfNewDay();
     final FastVisualStatus next = visualStatus ?? statusForScore(score);
     final FastVisualStatus current = _read(module);
@@ -112,23 +147,35 @@ class FastVisualPreferences {
       score: score.clamp(0, 100).toDouble(),
       createdAt: DateTime.now(),
       visualStatus: next,
+      sessionId: sessionId,
+      internalScore: internalScore?.clamp(0, 100).toDouble(),
+      riskScore: (riskScore ?? score).clamp(0, 100).toDouble(),
+      qualityStatus: qualityStatus,
+      skipped: skipped,
+      metadataJson: metadataJson,
     ));
   }
 
-  List<FastHistoryRecord> loadHistory() {
+  List<FastHistoryRecord> loadHistory({int? limit, DateTime? since}) {
     final List<String> raw = _preferences.getStringList(_historyKey) ?? <String>[];
-    return raw
+    final List<FastHistoryRecord> records = raw
         .map((String item) => FastHistoryRecord.fromJson(jsonDecode(item) as Map<String, dynamic>))
+        .where((FastHistoryRecord record) => since == null || !record.createdAt.isBefore(since))
         .toList()
       ..sort((FastHistoryRecord a, FastHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
+    if (limit == null || records.length <= limit) return records;
+    return records.sublist(records.length - limit);
   }
 
-  List<FastFinalHistoryRecord> loadFinalHistory() {
+  List<FastFinalHistoryRecord> loadFinalHistory({int? limit, DateTime? since}) {
     final List<String> raw = _preferences.getStringList(_finalHistoryKey) ?? <String>[];
-    return raw
+    final List<FastFinalHistoryRecord> records = raw
         .map((String item) => FastFinalHistoryRecord.fromJson(jsonDecode(item) as Map<String, dynamic>))
+        .where((FastFinalHistoryRecord record) => since == null || !record.createdAt.isBefore(since))
         .toList()
       ..sort((FastFinalHistoryRecord a, FastFinalHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
+    if (limit == null || records.length <= limit) return records;
+    return records.sublist(records.length - limit);
   }
 
   Future<void> recordFinalResult({required double finalScore, required String category}) async {

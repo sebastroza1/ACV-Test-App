@@ -13,7 +13,7 @@ class CardioRepositoryImpl implements CardioRepository {
   }
 
   @override
-  List<CardioMeasurement> loadHistory() => _local.loadHistory()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  List<CardioMeasurement> loadHistory({int? limit, DateTime? since}) => _local.loadHistory(limit: limit, since: since)..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
   @override
   CardioSettings loadSettings() => _local.loadSettings();
