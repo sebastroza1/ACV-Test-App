@@ -1,4 +1,4 @@
-package com.example.acv_test_app
+package com.sebastroza.tesis
 
 import android.content.Context
 import android.graphics.Bitmap
