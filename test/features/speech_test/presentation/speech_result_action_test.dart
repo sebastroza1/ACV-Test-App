@@ -43,6 +43,49 @@ void main() {
     expect(assessment.fastRiskScore, 14);
   });
 
+
+  test('keeps degraded quality flags valid and scoreable', () {
+    for (final String flag in <String>[
+      'speech_too_short',
+      'speech_too_noisy',
+      'speech_low_volume',
+      'speech_clipping_detected',
+    ]) {
+      final SpeechAssessment assessment = SpeechAssessment(
+        wordsPerMinute: 90,
+        pauseCount: 1,
+        errorRate: 0,
+        score: 76,
+        transcript: 'respuesta clara',
+        qualityStatus: 'degraded',
+        qualityFlags: <String>[flag],
+      );
+
+      expect(assessment.hasValidAudio, isTrue, reason: flag);
+      expect(assessment.fastRiskScore, 24, reason: flag);
+      expect(speechResultPrimaryActionKey(assessment), 'module_continue', reason: flag);
+      expect(shouldRecordSpeechVisualState(assessment, recordVisualState: true), isTrue, reason: flag);
+    }
+  });
+
+  test('keeps hard blocking flags inconclusive even if status is not failed', () {
+    for (final String flag in <String>['speech_empty', 'speech_unstable_capture']) {
+      final SpeechAssessment assessment = SpeechAssessment(
+        wordsPerMinute: 0,
+        pauseCount: 0,
+        errorRate: 1,
+        score: 0,
+        transcript: '',
+        qualityStatus: 'degraded',
+        qualityFlags: <String>[flag],
+      );
+
+      expect(assessment.hasValidAudio, isFalse, reason: flag);
+      expect(() => assessment.fastRiskScore, throwsStateError, reason: flag);
+      expect(speechResultPrimaryActionKey(assessment), 'speak_result_retry_button', reason: flag);
+    }
+  });
+
   test('does not record visual FAST state for inconclusive Speech result', () {
     const SpeechAssessment assessment = SpeechAssessment(
       wordsPerMinute: 0,
