@@ -64,6 +64,12 @@ class AlertTestController extends ChangeNotifier {
   }
 
   String buildSmsMessage() {
+    if (input.alertKind == AlertKind.fast) {
+      return _buildFastSmsMessage();
+    }
+    if (input.alertKind == AlertKind.cardiovascular) {
+      return _buildCardiovascularSmsMessage();
+    }
     return AppLocalizations.translate(
       locale,
       'alert_sms_message',
@@ -76,6 +82,79 @@ class AlertTestController extends ChangeNotifier {
         'contact': input.emergencyContactName,
       },
     );
+  }
+
+  String _buildFastSmsMessage() {
+    final DateTime createdAt = input.createdAt ?? DateTime.now();
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    final String timestamp =
+        '${twoDigits(createdAt.day)}/${twoDigits(createdAt.month)}/${createdAt.year} '
+        '${twoDigits(createdAt.hour)}:${twoDigits(createdAt.minute)}';
+    final String omitted = input.omittedModules.isEmpty ? 'Ninguno' : input.omittedModules.join(', ');
+    final String profileNotes = input.profileContext.isEmpty ? '' : '\nContexto de perfil:\n${input.profileContext.join('\n')}';
+    return '''
+ALERTA FAST
+
+La app detectó signos compatibles con posible sospecha de ACV.
+
+Usuario: ${input.userFullName}
+Fecha/hora: $timestamp
+Motivo: ${input.reason}
+
+Módulos FAST alterados: ${input.fastAlertCount ?? 0}/3
+Face: ${input.faceStatus ?? 'No disponible'}
+Arm: ${input.armStatus ?? 'No disponible'}
+Speech: ${input.speechStatus ?? 'No disponible'}
+Módulos omitidos/inconclusos: $omitted
+
+Signos vitales:
+Presión arterial: ${input.bloodPressureSummary ?? 'No registrada'}
+Pulso: ${input.heartRateSummary ?? 'No registrado'}
+$profileNotes
+
+Ubicación aproximada:
+${location.smsValue}
+
+Contacto de emergencia usado: ${input.emergencyContactName}
+
+Se recomienda contactar al usuario de inmediato. Si los síntomas son reales, repentinos o persisten, llamar a emergencias/SAMU 131.''';
+  }
+
+  String _buildCardiovascularSmsMessage() {
+    final DateTime createdAt = input.createdAt ?? DateTime.now();
+    String twoDigits(int value) => value.toString().padLeft(2, '0');
+    final String timestamp =
+        '${twoDigits(createdAt.day)}/${twoDigits(createdAt.month)}/${createdAt.year} '
+        '${twoDigits(createdAt.hour)}:${twoDigits(createdAt.minute)}';
+    return '''
+ALERTA CARDIOVASCULAR
+
+La app detectó signos vitales en estado ${input.cardiovascularStatusLabel ?? 'alterado'}.
+
+Usuario: ${input.userFullName}
+Edad: ${input.userAgeLabel ?? 'No registrada'}
+Teléfono: ${input.userPhone.isEmpty ? 'No registrado' : input.userPhone}
+Fecha/hora: $timestamp
+
+Signos vitales:
+Presión arterial: ${input.bloodPressureSummary ?? 'No registrada'}
+Pulso: ${input.heartRateSummary ?? 'No registrado'}
+Estado: ${input.cardiovascularStatusLabel ?? 'No especificado'}
+Motivo principal: ${input.primaryCardioReason ?? 'Signos vitales alterados'}
+Categoría presión: ${input.bloodPressureCategoryLabel ?? 'No registrada'}
+Categoría pulso: ${input.heartRateCategoryLabel ?? 'No registrada'}
+
+Perfil médico:
+Antecedentes: ${input.medicalBackgroundSummary ?? 'No registrados'}
+Alergias: ${input.allergiesSummary ?? 'No registradas'}
+Información relevante: ${input.relevantProfileSummary ?? 'No registrada'}
+
+Ubicación aproximada:
+${location.smsValue}
+
+Contacto de emergencia usado: ${input.emergencyContactName}
+
+Se recomienda contactar al usuario de inmediato. Si presenta dolor de pecho, dificultad para respirar, debilidad, dificultad para hablar, pérdida de visión, desmayo o síntomas neurológicos súbitos, llamar a emergencias/SAMU 131.''';
   }
 
   void finish() {

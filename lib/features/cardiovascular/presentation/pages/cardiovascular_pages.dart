@@ -8,6 +8,7 @@ import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../../core/presentation/home_screen.dart';
 import '../../../../features/alert_tests/presentation/automatic_alert_launcher.dart';
+import '../../../../features/alert_tests/domain/alert_test_models.dart';
 import '../../../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../cubit/cardiovascular_cubit.dart';
@@ -90,6 +91,14 @@ Color alertColor(AlertLevel alertLevel) => switch (alertLevel) {
 String resultMessage(AppLocalizations l10n, CardioMeasurement measurement) {
   if (measurement.cardiovascularStatus == CardiovascularStatus.notRecorded) {
     return l10n.t('cardio_result_insufficient');
+  }
+  if (measurement.bloodPressureCategory == BloodPressureCategory.normal &&
+      measurement.heartRateCategory == HeartRateCategory.veryLow) {
+    return 'Frecuencia cardíaca muy baja detectada. La presión arterial está normal, pero el pulso requiere atención.';
+  }
+  if (measurement.bloodPressureCategory == BloodPressureCategory.normal &&
+      measurement.heartRateCategory == HeartRateCategory.veryHigh) {
+    return 'Frecuencia cardíaca muy alta detectada. La presión arterial está normal, pero el pulso requiere atención.';
   }
   if (measurement.bloodPressureCategory == BloodPressureCategory.severe) {
     return l10n.t('cardio_result_severe');
@@ -226,6 +235,100 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
         setState(() => seconds--);
       }
     });
+  }
+
+  Future<void> handleCardiovascularAlertPolicy(CardioMeasurement measurement) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    if (measurement.cardiovascularStatus == CardiovascularStatus.suspicion) {
+      final bool? shouldSend = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) => AlertDialog(
+          title: const Text('Signos vitales alterados'),
+          content: const Text(
+            'La presión arterial o el pulso están fuera del rango normal. ¿Deseas enviar una alerta cardiovascular a tu contacto de emergencia?',
+          ),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('No enviar')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Enviar alerta')),
+          ],
+        ),
+      );
+      if ((shouldSend ?? false) && mounted) {
+        await launchCardiovascularAlert(measurement, l10n);
+      }
+      return;
+    }
+    if (measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
+      await launchCardiovascularAlert(measurement, l10n);
+    }
+  }
+
+  Future<void> launchCardiovascularAlert(CardioMeasurement measurement, AppLocalizations l10n) async {
+    final bool launched = await AutomaticAlertLauncher.show(
+      context,
+      reason: l10n.t('alert_reason_abnormal_bp'),
+      alertKind: AlertKind.cardiovascular,
+      createdAt: measurement.createdAt,
+      bloodPressureSummary: bloodPressureSummary(measurement),
+      heartRateSummary: heartRateSummary(measurement),
+      cardiovascularStatusLabel: cardiovascularStatusSummary(measurement),
+      bloodPressureCategoryLabel: bpLabel(l10n, measurement.bloodPressureCategory),
+      heartRateCategoryLabel: hrLabel(l10n, measurement.heartRateCategory),
+      primaryCardioReason: primaryCardioReason(measurement),
+    );
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo iniciar la alerta cardiovascular: falta un contacto de emergencia válido.')),
+      );
+    }
+  }
+
+  String? bloodPressureSummary(CardioMeasurement measurement) {
+    final int? systolic = measurement.averageSystolic ?? measurement.systolic1;
+    final int? diastolic = measurement.averageDiastolic ?? measurement.diastolic1;
+    if (systolic == null || diastolic == null) return null;
+    return '$systolic/$diastolic mmHg';
+  }
+
+  String? heartRateSummary(CardioMeasurement measurement) {
+    final int? heartRate = measurement.averageHeartRate ?? measurement.heartRate1;
+    if (heartRate == null) return null;
+    return '$heartRate bpm';
+  }
+
+  String cardiovascularStatusSummary(CardioMeasurement measurement) {
+    return switch (measurement.cardiovascularStatus) {
+      CardiovascularStatus.suspicion => 'Sospecha',
+      CardiovascularStatus.highRisk => 'Alto riesgo',
+      CardiovascularStatus.normal => 'Normal',
+      CardiovascularStatus.notRecorded => 'No registrado',
+    };
+  }
+
+  String primaryCardioReason(CardioMeasurement measurement) {
+    if (measurement.heartRateCategory == HeartRateCategory.veryLow) {
+      return 'Frecuencia cardíaca muy baja';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.veryHigh) {
+      return 'Frecuencia cardíaca muy alta';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.severe) {
+      return 'Presión arterial en rango de crisis';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.stage2) {
+      return 'Presión arterial alta';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.low) {
+      return 'Frecuencia cardíaca baja';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.high) {
+      return 'Frecuencia cardíaca alta';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.stage1 ||
+        measurement.bloodPressureCategory == BloodPressureCategory.elevated) {
+      return 'Presión arterial fuera del rango normal';
+    }
+    return 'Signos vitales alterados';
   }
 
   @override
@@ -381,15 +484,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
 
                   if (!context.mounted) return;
                   if (widget.args.isDailyRequired) {
-                    final bool anomalous =
-                        measurement.cardiovascularStatus == CardiovascularStatus.suspicion ||
-                        measurement.cardiovascularStatus == CardiovascularStatus.highRisk;
-                    if (anomalous) {
-                      await AutomaticAlertLauncher.show(
-                        context,
-                        reason: l10n.t('alert_reason_abnormal_bp'),
-                      );
-                    }
+                    await handleCardiovascularAlertPolicy(measurement);
                     if (context.mounted) {
                       Navigator.of(context).pushNamedAndRemoveUntil(
                         HomeScreen.routeName,
@@ -398,6 +493,8 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                     }
                     return;
                   }
+                  await handleCardiovascularAlertPolicy(measurement);
+                  if (!context.mounted) return;
                   Navigator.pushNamed(
                     context,
                     CardiovascularResultPage.routeName,
@@ -424,41 +521,235 @@ class CardiovascularResultPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final _CardioStatusStyle style = _statusStyle(measurement.cardiovascularStatus);
+    final String pressureValue = measurement.averageSystolic == null || measurement.averageDiastolic == null
+        ? l10n.t('common_not_recorded')
+        : '${measurement.averageSystolic}/${measurement.averageDiastolic}';
+    final String heartRateValue = measurement.averageHeartRate == null ? l10n.t('common_not_recorded') : '${measurement.averageHeartRate}';
     return Scaffold(
+      backgroundColor: const Color(0xFFF7FAFE),
       appBar: AppBar(title: Text(l10n.t('cardio_result_title'))),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: <Widget>[
+          _CardioStatusHeroCard(style: style),
+          const SizedBox(height: 16),
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final bool twoColumns = constraints.maxWidth >= 560;
+              final double tileWidth = twoColumns ? (constraints.maxWidth - 12) / 2 : constraints.maxWidth;
+              return Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: <Widget>[
+                  SizedBox(
+                    width: tileWidth,
+                    child: _MeasurementTile(
+                      icon: Icons.favorite_border_rounded,
+                      title: 'Presión arterial',
+                      value: pressureValue,
+                      unit: measurement.averageSystolic == null || measurement.averageDiastolic == null ? '' : 'mmHg',
+                      category: bpLabel(l10n, measurement.bloodPressureCategory),
+                      color: _bpColor(measurement.bloodPressureCategory),
+                    ),
+                  ),
+                  SizedBox(
+                    width: tileWidth,
+                    child: _MeasurementTile(
+                      icon: Icons.monitor_heart_outlined,
+                      title: 'Frecuencia cardíaca',
+                      value: heartRateValue,
+                      unit: measurement.averageHeartRate == null ? '' : l10n.t('cardio_bpm_unit'),
+                      category: hrLabel(l10n, measurement.heartRateCategory),
+                      color: _hrColor(measurement.heartRateCategory),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 16),
+          _InfoCard(
+            title: 'Motivo principal',
+            icon: Icons.info_outline_rounded,
+            color: style.color,
+            body: _primaryReasonText(),
+          ),
+          const SizedBox(height: 12),
+          _InfoCard(
+            title: 'Recomendación',
+            icon: Icons.volunteer_activism_outlined,
+            color: style.color,
+            body: _recommendationText(),
+            secondary: 'Este registro no diagnostica un ACV, hipertensión ni una enfermedad cardíaca.',
+          ),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed: () => Navigator.pushNamed(context, FaceTestPage.routeName),
+            icon: const Icon(Icons.play_arrow_rounded),
+            label: const Text('Realizar test FAST'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.pushNamed(context, CardiovascularHistoryPage.routeName),
+            icon: const Icon(Icons.history_rounded),
+            label: Text(l10n.t('cardio_view_history')),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
+          const SizedBox(height: 8),
+          TextButton.icon(
+            onPressed: () => Navigator.of(context).pushNamedAndRemoveUntil(
+              HomeScreen.routeName,
+              (Route<dynamic> route) => false,
+            ),
+            icon: const Icon(Icons.home_outlined),
+            label: Text(l10n.t('common_back_home')),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  _CardioStatusStyle _statusStyle(CardiovascularStatus status) => switch (status) {
+        CardiovascularStatus.normal => const _CardioStatusStyle(
+            color: Color(0xFF238636),
+            icon: Icons.favorite_rounded,
+            title: 'Signos vitales normales',
+            subtitle: 'La medición se encuentra dentro de rangos esperados.',
+          ),
+        CardiovascularStatus.suspicion => const _CardioStatusStyle(
+            color: Color(0xFFE09F00),
+            icon: Icons.warning_amber_rounded,
+            title: 'Signos vitales en observación',
+            subtitle: 'Hay valores fuera del rango normal. Se recomienda observar y repetir la medición.',
+          ),
+        CardiovascularStatus.highRisk => const _CardioStatusStyle(
+            color: Color(0xFFD32F2F),
+            icon: Icons.monitor_heart_rounded,
+            title: 'Alto riesgo cardiovascular',
+            subtitle: 'Se detectó una alteración importante. La alerta cardiovascular fue activada o recomendada.',
+          ),
+        CardiovascularStatus.notRecorded => const _CardioStatusStyle(
+            color: Colors.grey,
+            icon: Icons.help_outline_rounded,
+            title: 'Medición incompleta',
+            subtitle: 'No hay datos suficientes para clasificar esta medición.',
+          ),
+      };
+
+  Color _bpColor(BloodPressureCategory category) => switch (category) {
+        BloodPressureCategory.severe || BloodPressureCategory.stage2 => const Color(0xFFD32F2F),
+        BloodPressureCategory.stage1 || BloodPressureCategory.elevated => const Color(0xFFE09F00),
+        BloodPressureCategory.normal => const Color(0xFF238636),
+        BloodPressureCategory.notRecorded => Colors.grey,
+      };
+
+  Color _hrColor(HeartRateCategory category) => switch (category) {
+        HeartRateCategory.veryLow || HeartRateCategory.veryHigh => const Color(0xFFD32F2F),
+        HeartRateCategory.low || HeartRateCategory.high => const Color(0xFFE09F00),
+        HeartRateCategory.normal => const Color(0xFF238636),
+        HeartRateCategory.notRecorded => Colors.grey,
+      };
+
+  String _primaryReasonText() {
+    if (measurement.heartRateCategory == HeartRateCategory.veryLow) {
+      return measurement.bloodPressureCategory == BloodPressureCategory.normal
+          ? 'Frecuencia cardíaca muy baja detectada. La presión arterial está normal, pero el pulso requiere atención.'
+          : 'Frecuencia cardíaca muy baja detectada.';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.veryHigh) {
+      return measurement.bloodPressureCategory == BloodPressureCategory.normal
+          ? 'Frecuencia cardíaca muy alta detectada. La presión arterial está normal, pero el pulso requiere atención.'
+          : 'Frecuencia cardíaca muy alta detectada.';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.severe) {
+      return 'Presión arterial en rango severo.';
+    }
+    if (_hasMarkedDiastolicElevationWithNearNormalSystolic()) {
+      return 'Presión diastólica muy elevada detectada. La presión sistólica está cercana a rango normal, pero la presión diastólica requiere atención.';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.stage2) {
+      return 'Presión arterial elevada detectada.';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.stage1 ||
+        measurement.bloodPressureCategory == BloodPressureCategory.elevated) {
+      return 'Presión arterial fuera del rango esperado.';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.low) {
+      return 'Frecuencia cardíaca baja detectada.';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.high) {
+      return 'Frecuencia cardíaca alta detectada.';
+    }
+    return 'No se detectaron alteraciones relevantes en esta medición.';
+  }
+
+  bool _hasMarkedDiastolicElevationWithNearNormalSystolic() {
+    final int? systolic = measurement.averageSystolic ?? measurement.systolic1;
+    final int? diastolic = measurement.averageDiastolic ?? measurement.diastolic1;
+    if (systolic == null || diastolic == null) return false;
+    return systolic >= 120 && systolic <= 129 && diastolic >= 100;
+  }
+
+  String _recommendationText() => switch (measurement.cardiovascularStatus) {
+        CardiovascularStatus.normal => 'Continúa con tu control diario.',
+        CardiovascularStatus.suspicion =>
+          'Reposa 5 minutos y repite la medición. Si los valores se mantienen alterados, considera avisar a tu contacto de emergencia o consultar con un profesional.',
+        CardiovascularStatus.highRisk =>
+          'Si hay dolor de pecho, dificultad para respirar, debilidad, dificultad para hablar, desmayo o pérdida de visión, llama a emergencias/SAMU 131.',
+        CardiovascularStatus.notRecorded => 'Registra presión arterial y pulso para obtener una orientación más clara.',
+      };
+}
+
+class _CardioStatusStyle {
+  const _CardioStatusStyle({required this.color, required this.icon, required this.title, required this.subtitle});
+
+  final Color color;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+}
+
+class _CardioStatusHeroCard extends StatelessWidget {
+  const _CardioStatusHeroCard({required this.style});
+
+  final _CardioStatusStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: style.color.withValues(alpha: 0.10),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: BorderSide(color: style.color.withValues(alpha: 0.35)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
           children: <Widget>[
-            Text(
-              '${l10n.t('cardio_blood_pressure')}: ${measurement.averageSystolic == null || measurement.averageDiastolic == null ? l10n.t('common_not_recorded') : '${measurement.averageSystolic}/${measurement.averageDiastolic} mmHg'}',
-            ),
-            Text(
-              '${l10n.t('cardio_heart_rate')}: ${measurement.averageHeartRate == null ? l10n.t('common_not_recorded') : '${measurement.averageHeartRate} ${l10n.t('cardio_bpm_unit')}'}',
-            ),
-            Text('${l10n.t('cardio_bp_category')}: ${bpLabel(l10n, measurement.bloodPressureCategory)}'),
-            Text('${l10n.t('cardio_hr_category')}: ${hrLabel(l10n, measurement.heartRateCategory)}'),
-            Text('${l10n.t('cardio_status')}: ${statusLabel(l10n, measurement.cardiovascularStatus)}'),
-            Text('${l10n.t('cardio_alert_level')}: ${alertLabel(l10n, measurement.alertLevel)}'),
-            const SizedBox(height: 8),
-            Text(resultMessage(l10n, measurement)),
-            const SizedBox(height: 8),
-            Text(l10n.t('cardio_disclaimer')),
-            const SizedBox(height: 8),
-            if (measurement.fastRecommended)
-              FilledButton(
-                onPressed: () => Navigator.pushNamed(context, FaceTestPage.routeName),
-                child: Text(l10n.t('cardio_run_fast')),
-              )
-            else
-              TextButton(
-                onPressed: () => Navigator.pushNamed(context, FaceTestPage.routeName),
-                child: Text(l10n.t('cardio_run_fast_anyway')),
+            Container(width: 7, decoration: BoxDecoration(color: style.color, borderRadius: const BorderRadius.horizontal(left: Radius.circular(24)))),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: <Widget>[
+                    CircleAvatar(
+                      radius: 28,
+                      backgroundColor: style.color.withValues(alpha: 0.16),
+                      child: Icon(style.icon, color: style.color, size: 32),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+                        Text(style.title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800, color: style.color)),
+                        const SizedBox(height: 6),
+                        Text(style.subtitle, style: TextStyle(color: Colors.grey.shade800, height: 1.25)),
+                      ]),
+                    ),
+                  ],
+                ),
               ),
-            TextButton(
-              onPressed: () => Navigator.pushNamed(context, CardiovascularHistoryPage.routeName),
-              child: Text(l10n.t('cardio_view_history')),
             ),
           ],
         ),
@@ -467,6 +758,89 @@ class CardiovascularResultPage extends StatelessWidget {
   }
 }
 
+class _MeasurementTile extends StatelessWidget {
+  const _MeasurementTile({required this.icon, required this.title, required this.value, required this.unit, required this.category, required this.color});
+
+  final IconData icon;
+  final String title;
+  final String value;
+  final String unit;
+  final String category;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: color.withValues(alpha: 0.30))),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Row(children: <Widget>[
+            Icon(icon, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w700))),
+          ]),
+          const SizedBox(height: 14),
+          Row(crossAxisAlignment: CrossAxisAlignment.end, children: <Widget>[
+            Text(value, style: TextStyle(fontSize: 34, height: 1, fontWeight: FontWeight.w900, color: color)),
+            if (unit.isNotEmpty) ...<Widget>[
+              const SizedBox(width: 6),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Text(unit, style: TextStyle(color: Colors.grey.shade700, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ]),
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(color: color.withValues(alpha: 0.10), borderRadius: BorderRadius.circular(999)),
+            child: Text(category, style: TextStyle(color: color, fontWeight: FontWeight.w700)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.title, required this.icon, required this.color, required this.body, this.secondary});
+
+  final String title;
+  final IconData icon;
+  final Color color;
+  final String body;
+  final String? secondary;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Icon(icon, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+              Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              Text(body, style: const TextStyle(height: 1.25)),
+              if (secondary != null) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(secondary!, style: TextStyle(color: Colors.grey.shade700, fontSize: 12, height: 1.25)),
+              ],
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
 
 class CardiovascularHistoryPage extends StatelessWidget {
   const CardiovascularHistoryPage({super.key});

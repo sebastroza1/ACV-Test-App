@@ -82,22 +82,42 @@ class FastFinalHistoryRecord {
     required this.finalScore,
     required this.category,
     required this.createdAt,
+    this.fastAlertCount,
+    this.alteredModules = const <String>[],
+    this.alertAction,
+    this.hasCardioContext = false,
+    this.omittedModules = const <String>[],
   });
 
   final double finalScore;
   final String category;
   final DateTime createdAt;
+  final int? fastAlertCount;
+  final List<String> alteredModules;
+  final String? alertAction;
+  final bool hasCardioContext;
+  final List<String> omittedModules;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'finalScore': finalScore,
         'category': category,
         'createdAt': createdAt.toIso8601String(),
+        if (fastAlertCount != null) 'fastAlertCount': fastAlertCount,
+        'alteredModules': alteredModules,
+        if (alertAction != null) 'alertAction': alertAction,
+        'hasCardioContext': hasCardioContext,
+        'omittedModules': omittedModules,
       };
 
   static FastFinalHistoryRecord fromJson(Map<String, dynamic> json) => FastFinalHistoryRecord(
         finalScore: (json['finalScore'] as num? ?? 0).toDouble(),
         category: json['category'] as String? ?? 'result_low',
         createdAt: DateTime.parse(json['createdAt'] as String),
+        fastAlertCount: json['fastAlertCount'] as int?,
+        alteredModules: (json['alteredModules'] as List<dynamic>? ?? const <dynamic>[]).whereType<String>().toList(),
+        alertAction: json['alertAction'] as String?,
+        hasCardioContext: json['hasCardioContext'] as bool? ?? false,
+        omittedModules: (json['omittedModules'] as List<dynamic>? ?? const <dynamic>[]).whereType<String>().toList(),
       );
 }
 
@@ -161,6 +181,11 @@ class FastVisualPreferences {
     required Map<FastModule, FastHistoryRecord> moduleRecords,
     required double finalScore,
     required String category,
+    int? fastAlertCount,
+    List<String> alteredModules = const <String>[],
+    String? alertAction,
+    bool hasCardioContext = false,
+    List<String> omittedModules = const <String>[],
   }) async {
     _resetIfNewDay();
     final DateTime now = DateTime.now();
@@ -190,7 +215,15 @@ class FastVisualPreferences {
       _historyKey,
       history.map((FastHistoryRecord item) => jsonEncode(item.toJson())).toList(),
     );
-    await recordFinalResult(finalScore: finalScore, category: category);
+    await recordFinalResult(
+      finalScore: finalScore,
+      category: category,
+      fastAlertCount: fastAlertCount,
+      alteredModules: alteredModules,
+      alertAction: alertAction,
+      hasCardioContext: hasCardioContext,
+      omittedModules: omittedModules,
+    );
   }
 
   List<FastHistoryRecord> loadHistory({int? limit, DateTime? since}) {
@@ -215,11 +248,24 @@ class FastVisualPreferences {
     return records.sublist(records.length - limit);
   }
 
-  Future<void> recordFinalResult({required double finalScore, required String category}) async {
+  Future<void> recordFinalResult({
+    required double finalScore,
+    required String category,
+    int? fastAlertCount,
+    List<String> alteredModules = const <String>[],
+    String? alertAction,
+    bool hasCardioContext = false,
+    List<String> omittedModules = const <String>[],
+  }) async {
     final FastFinalHistoryRecord record = FastFinalHistoryRecord(
       finalScore: finalScore.clamp(0, 100).toDouble(),
       category: category,
       createdAt: DateTime.now(),
+      fastAlertCount: fastAlertCount,
+      alteredModules: alteredModules,
+      alertAction: alertAction,
+      hasCardioContext: hasCardioContext,
+      omittedModules: omittedModules,
     );
     final List<FastFinalHistoryRecord> history = loadFinalHistory();
     if (history.any((FastFinalHistoryRecord item) =>
@@ -229,6 +275,39 @@ class FastVisualPreferences {
       return;
     }
     history.add(record);
+    await _preferences.setStringList(
+      _finalHistoryKey,
+      history.map((FastFinalHistoryRecord item) => jsonEncode(item.toJson())).toList(),
+    );
+  }
+
+  Future<void> updateLatestFinalAlertAction({
+    required double finalScore,
+    required String category,
+    required String alertAction,
+  }) async {
+    final List<FastFinalHistoryRecord> history = loadFinalHistory();
+    if (history.isEmpty) return;
+    int? matchIndex;
+    for (int index = history.length - 1; index >= 0; index--) {
+      final FastFinalHistoryRecord item = history[index];
+      if (item.category == category && item.finalScore == finalScore.clamp(0, 100).toDouble()) {
+        matchIndex = index;
+        break;
+      }
+    }
+    matchIndex ??= history.length - 1;
+    final FastFinalHistoryRecord current = history[matchIndex];
+    history[matchIndex] = FastFinalHistoryRecord(
+      finalScore: current.finalScore,
+      category: current.category,
+      createdAt: current.createdAt,
+      fastAlertCount: current.fastAlertCount,
+      alteredModules: current.alteredModules,
+      alertAction: alertAction,
+      hasCardioContext: current.hasCardioContext,
+      omittedModules: current.omittedModules,
+    );
     await _preferences.setStringList(
       _finalHistoryKey,
       history.map((FastFinalHistoryRecord item) => jsonEncode(item.toJson())).toList(),
