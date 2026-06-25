@@ -666,6 +666,9 @@ class CardiovascularResultPage extends StatelessWidget {
     if (measurement.bloodPressureCategory == BloodPressureCategory.severe) {
       return 'Presión arterial en rango severo.';
     }
+    if (_hasMarkedDiastolicElevationWithNearNormalSystolic()) {
+      return 'Presión diastólica muy elevada detectada. La presión sistólica está cercana a rango normal, pero la presión diastólica requiere atención.';
+    }
     if (measurement.bloodPressureCategory == BloodPressureCategory.stage2) {
       return 'Presión arterial elevada detectada.';
     }
@@ -680,6 +683,13 @@ class CardiovascularResultPage extends StatelessWidget {
       return 'Frecuencia cardíaca alta detectada.';
     }
     return 'No se detectaron alteraciones relevantes en esta medición.';
+  }
+
+  bool _hasMarkedDiastolicElevationWithNearNormalSystolic() {
+    final int? systolic = measurement.averageSystolic ?? measurement.systolic1;
+    final int? diastolic = measurement.averageDiastolic ?? measurement.diastolic1;
+    if (systolic == null || diastolic == null) return false;
+    return systolic >= 120 && systolic <= 129 && diastolic >= 100;
   }
 
   String _recommendationText() => switch (measurement.cardiovascularStatus) {
