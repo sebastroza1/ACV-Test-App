@@ -32,6 +32,7 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  flutter_launcher_icons: ^0.14.3
 
 flutter:
   uses-material-design: true
@@ -43,3 +44,10 @@ flutter:
     - models_mobile/stage1_asymmetry_feature_schema.json
     - models_mobile/stage2_central_best.tflite
     - models_mobile/stage2_central_feature_schema.json
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: "fast_app_icon_blue_minimal_512.png"
+  adaptive_icon_background: "#1E6BE3"
+  adaptive_icon_foreground: "fast_app_icon_blue_minimal_512.png"
+  min_sdk_android: 23

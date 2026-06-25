@@ -15,7 +15,7 @@
     <uses-feature android:name="android.hardware.camera.front" android:required="false" />
 
     <application
-        android:label="acv_test_app"
+        android:label="FAST ACV Test"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
