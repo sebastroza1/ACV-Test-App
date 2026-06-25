@@ -386,8 +386,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(content: Text('${l10n.t('cardio_title')}: ${resultMessage(l10n, measurement)}')),
                       );
-                    }
-                    if (measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
+                    } else if (measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
                       await AutomaticAlertLauncher.show(
                         context,
                         reason: l10n.t('alert_reason_abnormal_bp'),
