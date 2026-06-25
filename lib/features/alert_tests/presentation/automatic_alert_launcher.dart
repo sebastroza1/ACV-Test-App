@@ -21,6 +21,7 @@ class AutomaticAlertLauncher {
     List<String> omittedModules = const <String>[],
     String? bloodPressureSummary,
     String? heartRateSummary,
+    String? cardiovascularStatusLabel,
     List<String> profileContext = const <String>[],
   }) async {
     final UserProfile? profile = await getIt<UserProfileRepository>().getProfile();
@@ -56,11 +57,57 @@ class AutomaticAlertLauncher {
             omittedModules: omittedModules,
             bloodPressureSummary: bloodPressureSummary,
             heartRateSummary: heartRateSummary,
+            cardiovascularStatusLabel: cardiovascularStatusLabel,
+            userAgeLabel: _ageLabel(profile),
+            medicalBackgroundSummary: _medicalBackgroundSummary(profile),
+            allergiesSummary: _blankToNull(profile.relevantAllergies),
+            relevantProfileSummary: _relevantProfileSummary(profile),
             profileContext: profileContext,
           ),
         ),
       ),
     );
     return true;
+  }
+
+  static String? _ageLabel(UserProfile profile) {
+    final int? age = profile.age ?? _ageFromBirthDate(profile.birthDate);
+    return age == null ? null : '$age años';
+  }
+
+  static int? _ageFromBirthDate(DateTime birthDate) {
+    final DateTime now = DateTime.now();
+    int age = now.year - birthDate.year;
+    if (now.month < birthDate.month || (now.month == birthDate.month && now.day < birthDate.day)) {
+      age--;
+    }
+    return age < 0 ? null : age;
+  }
+
+  static String? _medicalBackgroundSummary(UserProfile profile) {
+    final List<String> items = <String>[
+      if (profile.hasHypertension) 'Hipertensión',
+      if (profile.hasDiabetes) 'Diabetes',
+      if (profile.hasPreviousStroke) 'ACV/AIT previo',
+      if (profile.hasHeartDisease) 'Enfermedad cardíaca',
+      if (profile.hasHighCholesterol) 'Colesterol alto',
+      if (profile.isSmoker) 'Tabaquismo',
+      if (profile.drinksAlcohol) 'Consumo de alcohol',
+      if (_blankToNull(profile.clinicalObservations) != null) profile.clinicalObservations!.trim(),
+    ];
+    return items.isEmpty ? null : items.join(', ');
+  }
+
+  static String? _relevantProfileSummary(UserProfile profile) {
+    final List<String> items = <String>[
+      if (_blankToNull(profile.relevantMedication) != null) 'Medicamentos: ${profile.relevantMedication!.trim()}',
+      if (_blankToNull(profile.clinicalObservations) != null) 'Observaciones: ${profile.clinicalObservations!.trim()}',
+    ];
+    return items.isEmpty ? null : items.join(' · ');
+  }
+
+  static String? _blankToNull(String? value) {
+    final String trimmed = value?.trim() ?? '';
+    return trimmed.isEmpty ? null : trimmed;
   }
 }

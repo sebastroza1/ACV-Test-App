@@ -229,6 +229,71 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
     });
   }
 
+  Future<void> handleCardiovascularAlertPolicy(CardioMeasurement measurement) async {
+    final AppLocalizations l10n = AppLocalizations.of(context);
+    if (measurement.cardiovascularStatus == CardiovascularStatus.suspicion) {
+      final bool? shouldSend = await showDialog<bool>(
+        context: context,
+        builder: (BuildContext dialogContext) => AlertDialog(
+          title: const Text('Signos vitales alterados'),
+          content: const Text(
+            'La presión arterial o el pulso están fuera del rango normal. ¿Deseas enviar una alerta cardiovascular a tu contacto de emergencia?',
+          ),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('No enviar')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Enviar alerta')),
+          ],
+        ),
+      );
+      if ((shouldSend ?? false) && mounted) {
+        await launchCardiovascularAlert(measurement, l10n);
+      }
+      return;
+    }
+    if (measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
+      await launchCardiovascularAlert(measurement, l10n);
+    }
+  }
+
+  Future<void> launchCardiovascularAlert(CardioMeasurement measurement, AppLocalizations l10n) async {
+    final bool launched = await AutomaticAlertLauncher.show(
+      context,
+      reason: l10n.t('alert_reason_abnormal_bp'),
+      alertKind: AlertKind.cardiovascular,
+      createdAt: measurement.createdAt,
+      bloodPressureSummary: bloodPressureSummary(measurement),
+      heartRateSummary: heartRateSummary(measurement),
+      cardiovascularStatusLabel: cardiovascularStatusSummary(measurement),
+    );
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo iniciar la alerta cardiovascular: falta un contacto de emergencia válido.')),
+      );
+    }
+  }
+
+  String? bloodPressureSummary(CardioMeasurement measurement) {
+    final int? systolic = measurement.averageSystolic ?? measurement.systolic1;
+    final int? diastolic = measurement.averageDiastolic ?? measurement.diastolic1;
+    if (systolic == null || diastolic == null) return null;
+    return '$systolic/$diastolic mmHg';
+  }
+
+  String? heartRateSummary(CardioMeasurement measurement) {
+    final int? heartRate = measurement.averageHeartRate ?? measurement.heartRate1;
+    if (heartRate == null) return null;
+    return '$heartRate bpm';
+  }
+
+  String cardiovascularStatusSummary(CardioMeasurement measurement) {
+    return switch (measurement.cardiovascularStatus) {
+      CardiovascularStatus.suspicion => 'Sospecha',
+      CardiovascularStatus.highRisk => 'Alto riesgo',
+      CardiovascularStatus.normal => 'Normal',
+      CardiovascularStatus.notRecorded => 'No registrado',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final AppLocalizations l10n = AppLocalizations.of(context);
@@ -382,17 +447,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
 
                   if (!context.mounted) return;
                   if (widget.args.isDailyRequired) {
-                    if (measurement.cardiovascularStatus == CardiovascularStatus.suspicion) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text('${l10n.t('cardio_title')}: ${resultMessage(l10n, measurement)}')),
-                      );
-                    } else if (measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
-                      await AutomaticAlertLauncher.show(
-                        context,
-                        reason: l10n.t('alert_reason_abnormal_bp'),
-                        alertKind: AlertKind.cardiovascular,
-                      );
-                    }
+                    await handleCardiovascularAlertPolicy(measurement);
                     if (context.mounted) {
                       Navigator.of(context).pushNamedAndRemoveUntil(
                         HomeScreen.routeName,
@@ -401,6 +456,8 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                     }
                     return;
                   }
+                  await handleCardiovascularAlertPolicy(measurement);
+                  if (!context.mounted) return;
                   Navigator.pushNamed(
                     context,
                     CardiovascularResultPage.routeName,

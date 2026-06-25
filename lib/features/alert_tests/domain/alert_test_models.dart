@@ -20,6 +20,11 @@ class AlertTestInput {
     this.omittedModules = const <String>[],
     this.bloodPressureSummary,
     this.heartRateSummary,
+    this.userAgeLabel,
+    this.medicalBackgroundSummary,
+    this.allergiesSummary,
+    this.relevantProfileSummary,
+    this.cardiovascularStatusLabel,
     this.profileContext = const <String>[],
   });
 
@@ -39,6 +44,11 @@ class AlertTestInput {
   final List<String> omittedModules;
   final String? bloodPressureSummary;
   final String? heartRateSummary;
+  final String? userAgeLabel;
+  final String? medicalBackgroundSummary;
+  final String? allergiesSummary;
+  final String? relevantProfileSummary;
+  final String? cardiovascularStatusLabel;
   final List<String> profileContext;
 
   String get userFullName => '$userFirstName $userLastName'.trim();

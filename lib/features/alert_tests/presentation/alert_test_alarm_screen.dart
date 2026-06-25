@@ -64,6 +64,8 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   Widget build(BuildContext context) {
     final AlertTestInput input = widget.input;
     final AppLocalizations l10n = AppLocalizations.of(context);
+    final bool isCardiovascularAlert = input.alertKind == AlertKind.cardiovascular;
+    final String title = isCardiovascularAlert ? 'ALERTA CARDIOVASCULAR' : l10n.t('alert_title');
     return PopScope(
       canPop: _canPop,
       child: Scaffold(
@@ -81,7 +83,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  l10n.t('alert_title'),
+                  title,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 26,
@@ -104,6 +106,8 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: <Widget>[
                             _Detail(label: l10n.t('alert_user'), value: input.userFullName),
+                            if (input.userAgeLabel != null)
+                              _Detail(label: 'Edad', value: input.userAgeLabel!),
                             _Detail(
                               label: l10n.t('alert_reason'),
                               value: input.reason == 'emergencia detectada'
@@ -123,6 +127,15 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                               _Detail(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
                               if (input.profileContext.isNotEmpty)
                                 _Detail(label: 'Contexto de perfil', value: input.profileContext.join(' · ')),
+                            ],
+                            if (isCardiovascularAlert) ...<Widget>[
+                              _Detail(label: 'Fecha/hora', value: _dateTimeLabel(input.createdAt ?? DateTime.now())),
+                              _Detail(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
+                              _Detail(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
+                              _Detail(label: 'Estado cardiovascular', value: input.cardiovascularStatusLabel ?? 'No especificado'),
+                              _Detail(label: 'Antecedentes', value: input.medicalBackgroundSummary ?? 'No registrados'),
+                              _Detail(label: 'Alergias', value: input.allergiesSummary ?? 'No registradas'),
+                              _Detail(label: 'Perfil relevante', value: input.relevantProfileSummary ?? 'No registrado'),
                             ],
                             if (input.userPhone.isNotEmpty)
                               _Detail(
@@ -165,7 +178,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                   ),
                   onPressed: _finish,
                   icon: const Icon(Icons.call_end),
-                  label: Text(l10n.t('alert_finish')),
+                  label: Text(isCardiovascularAlert ? 'Detener alarma' : l10n.t('alert_finish')),
                 ),
               ],
             ),
@@ -174,6 +187,12 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
       ),
     );
   }
+}
+
+String _dateTimeLabel(DateTime value) {
+  String twoDigits(int number) => number.toString().padLeft(2, '0');
+  return '${twoDigits(value.day)}/${twoDigits(value.month)}/${value.year} '
+      '${twoDigits(value.hour)}:${twoDigits(value.minute)}';
 }
 
 class _Detail extends StatelessWidget {
