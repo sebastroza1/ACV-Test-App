@@ -22,6 +22,9 @@ class AutomaticAlertLauncher {
     String? bloodPressureSummary,
     String? heartRateSummary,
     String? cardiovascularStatusLabel,
+    String? bloodPressureCategoryLabel,
+    String? heartRateCategoryLabel,
+    String? primaryCardioReason,
     List<String> profileContext = const <String>[],
   }) async {
     final UserProfile? profile = await getIt<UserProfileRepository>().getProfile();
@@ -58,6 +61,9 @@ class AutomaticAlertLauncher {
             bloodPressureSummary: bloodPressureSummary,
             heartRateSummary: heartRateSummary,
             cardiovascularStatusLabel: cardiovascularStatusLabel,
+            bloodPressureCategoryLabel: bloodPressureCategoryLabel,
+            heartRateCategoryLabel: heartRateCategoryLabel,
+            primaryCardioReason: primaryCardioReason,
             userAgeLabel: _ageLabel(profile),
             medicalBackgroundSummary: _medicalBackgroundSummary(profile),
             allergiesSummary: _blankToNull(profile.relevantAllergies),

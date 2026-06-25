@@ -25,6 +25,9 @@ class AlertTestInput {
     this.allergiesSummary,
     this.relevantProfileSummary,
     this.cardiovascularStatusLabel,
+    this.bloodPressureCategoryLabel,
+    this.heartRateCategoryLabel,
+    this.primaryCardioReason,
     this.profileContext = const <String>[],
   });
 
@@ -49,6 +52,9 @@ class AlertTestInput {
   final String? allergiesSummary;
   final String? relevantProfileSummary;
   final String? cardiovascularStatusLabel;
+  final String? bloodPressureCategoryLabel;
+  final String? heartRateCategoryLabel;
+  final String? primaryCardioReason;
   final List<String> profileContext;
 
   String get userFullName => '$userFirstName $userLastName'.trim();

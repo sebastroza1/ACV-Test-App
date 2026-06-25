@@ -140,6 +140,9 @@ Signos vitales:
 Presión arterial: ${input.bloodPressureSummary ?? 'No registrada'}
 Pulso: ${input.heartRateSummary ?? 'No registrado'}
 Estado: ${input.cardiovascularStatusLabel ?? 'No especificado'}
+Motivo principal: ${input.primaryCardioReason ?? 'Signos vitales alterados'}
+Categoría presión: ${input.bloodPressureCategoryLabel ?? 'No registrada'}
+Categoría pulso: ${input.heartRateCategoryLabel ?? 'No registrada'}
 
 Perfil médico:
 Antecedentes: ${input.medicalBackgroundSummary ?? 'No registrados'}

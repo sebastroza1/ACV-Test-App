@@ -92,6 +92,14 @@ String resultMessage(AppLocalizations l10n, CardioMeasurement measurement) {
   if (measurement.cardiovascularStatus == CardiovascularStatus.notRecorded) {
     return l10n.t('cardio_result_insufficient');
   }
+  if (measurement.bloodPressureCategory == BloodPressureCategory.normal &&
+      measurement.heartRateCategory == HeartRateCategory.veryLow) {
+    return 'Frecuencia cardíaca muy baja detectada. La presión arterial está normal, pero el pulso requiere atención.';
+  }
+  if (measurement.bloodPressureCategory == BloodPressureCategory.normal &&
+      measurement.heartRateCategory == HeartRateCategory.veryHigh) {
+    return 'Frecuencia cardíaca muy alta detectada. La presión arterial está normal, pero el pulso requiere atención.';
+  }
   if (measurement.bloodPressureCategory == BloodPressureCategory.severe) {
     return l10n.t('cardio_result_severe');
   }
@@ -264,6 +272,9 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
       bloodPressureSummary: bloodPressureSummary(measurement),
       heartRateSummary: heartRateSummary(measurement),
       cardiovascularStatusLabel: cardiovascularStatusSummary(measurement),
+      bloodPressureCategoryLabel: bpLabel(l10n, measurement.bloodPressureCategory),
+      heartRateCategoryLabel: hrLabel(l10n, measurement.heartRateCategory),
+      primaryCardioReason: primaryCardioReason(measurement),
     );
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -292,6 +303,32 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
       CardiovascularStatus.normal => 'Normal',
       CardiovascularStatus.notRecorded => 'No registrado',
     };
+  }
+
+  String primaryCardioReason(CardioMeasurement measurement) {
+    if (measurement.heartRateCategory == HeartRateCategory.veryLow) {
+      return 'Frecuencia cardíaca muy baja';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.veryHigh) {
+      return 'Frecuencia cardíaca muy alta';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.severe) {
+      return 'Presión arterial en rango de crisis';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.stage2) {
+      return 'Presión arterial alta';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.low) {
+      return 'Frecuencia cardíaca baja';
+    }
+    if (measurement.heartRateCategory == HeartRateCategory.high) {
+      return 'Frecuencia cardíaca alta';
+    }
+    if (measurement.bloodPressureCategory == BloodPressureCategory.stage1 ||
+        measurement.bloodPressureCategory == BloodPressureCategory.elevated) {
+      return 'Presión arterial fuera del rango normal';
+    }
+    return 'Signos vitales alterados';
   }
 
   @override
