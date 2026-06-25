@@ -101,12 +101,14 @@ class _ResultPageState extends State<ResultPage> {
     _alertHandled = true;
     final AppLocalizations l10n = AppLocalizations.of(context);
     if (alertCount == 0) {
+      await _recordAlertAction('not_sent_no_fast_alerts');
       _setAlertStatus('No se detectaron módulos FAST alterados. No se enviará alerta.');
       return;
     }
     if (alertCount >= 3) {
       await getIt<CardioNotificationService>().showFastHighResult();
       final bool launched = await _launchFastAlert(l10n, automatic: true);
+      await _recordAlertAction(launched ? 'automatic_fast_alert' : 'failed_no_emergency_contact');
       _setAlertStatus(
         launched
             ? 'Se inició el flujo de alerta automática porque los 3 módulos FAST están alterados.'
@@ -133,14 +135,24 @@ class _ResultPageState extends State<ResultPage> {
     if (!mounted) return;
     if (shouldSend ?? false) {
       final bool launched = await _launchFastAlert(l10n, automatic: false);
+      await _recordAlertAction(launched ? 'prompt_sent' : 'failed_no_emergency_contact');
       _setAlertStatus(
         launched
             ? 'Se inició el flujo de alerta solicitado por el usuario.'
             : 'No se pudo iniciar la alerta: falta un contacto de emergencia válido.',
       );
     } else {
+      await _recordAlertAction('prompt_declined');
       _setAlertStatus('El usuario decidió no enviar alerta en esta sesión.');
     }
+  }
+
+  Future<void> _recordAlertAction(String alertAction) {
+    return getIt<FastVisualPreferences>().updateLatestFinalAlertAction(
+      finalScore: _overallVisualScore(),
+      category: _overallCategoryKey(),
+      alertAction: alertAction,
+    );
   }
 
   Future<bool> _launchFastAlert(AppLocalizations l10n, {required bool automatic}) {

@@ -281,6 +281,39 @@ class FastVisualPreferences {
     );
   }
 
+  Future<void> updateLatestFinalAlertAction({
+    required double finalScore,
+    required String category,
+    required String alertAction,
+  }) async {
+    final List<FastFinalHistoryRecord> history = loadFinalHistory();
+    if (history.isEmpty) return;
+    int? matchIndex;
+    for (int index = history.length - 1; index >= 0; index--) {
+      final FastFinalHistoryRecord item = history[index];
+      if (item.category == category && item.finalScore == finalScore.clamp(0, 100).toDouble()) {
+        matchIndex = index;
+        break;
+      }
+    }
+    matchIndex ??= history.length - 1;
+    final FastFinalHistoryRecord current = history[matchIndex];
+    history[matchIndex] = FastFinalHistoryRecord(
+      finalScore: current.finalScore,
+      category: current.category,
+      createdAt: current.createdAt,
+      fastAlertCount: current.fastAlertCount,
+      alteredModules: current.alteredModules,
+      alertAction: alertAction,
+      hasCardioContext: current.hasCardioContext,
+      omittedModules: current.omittedModules,
+    );
+    await _preferences.setStringList(
+      _finalHistoryKey,
+      history.map((FastFinalHistoryRecord item) => jsonEncode(item.toJson())).toList(),
+    );
+  }
+
   Future<void> _appendHistory(FastHistoryRecord record) async {
     final List<FastHistoryRecord> history = loadHistory();
     if (history.any((FastHistoryRecord item) =>

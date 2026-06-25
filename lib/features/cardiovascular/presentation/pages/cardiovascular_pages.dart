@@ -382,10 +382,12 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
 
                   if (!context.mounted) return;
                   if (widget.args.isDailyRequired) {
-                    final bool anomalous =
-                        measurement.cardiovascularStatus == CardiovascularStatus.suspicion ||
-                        measurement.cardiovascularStatus == CardiovascularStatus.highRisk;
-                    if (anomalous) {
+                    if (measurement.cardiovascularStatus == CardiovascularStatus.suspicion) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('${l10n.t('cardio_title')}: ${resultMessage(l10n, measurement)}')),
+                      );
+                    }
+                    if (measurement.cardiovascularStatus == CardiovascularStatus.highRisk) {
                       await AutomaticAlertLauncher.show(
                         context,
                         reason: l10n.t('alert_reason_abnormal_bp'),
