@@ -11,6 +11,16 @@ class AlertTestInput {
     required this.emergencyContactPhone,
     required this.relationship,
     this.reason = 'emergencia detectada',
+    this.alertKind = AlertKind.generic,
+    this.createdAt,
+    this.fastAlertCount,
+    this.faceStatus,
+    this.armStatus,
+    this.speechStatus,
+    this.omittedModules = const <String>[],
+    this.bloodPressureSummary,
+    this.heartRateSummary,
+    this.profileContext = const <String>[],
   });
 
   final String userFirstName;
@@ -20,9 +30,21 @@ class AlertTestInput {
   final String emergencyContactPhone;
   final String relationship;
   final String reason;
+  final AlertKind alertKind;
+  final DateTime? createdAt;
+  final int? fastAlertCount;
+  final String? faceStatus;
+  final String? armStatus;
+  final String? speechStatus;
+  final List<String> omittedModules;
+  final String? bloodPressureSummary;
+  final String? heartRateSummary;
+  final List<String> profileContext;
 
   String get userFullName => '$userFirstName $userLastName'.trim();
 }
+
+enum AlertKind { generic, fast, cardiovascular }
 
 class AlertTestLocation {
   const AlertTestLocation._({

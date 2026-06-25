@@ -110,6 +110,20 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                                   ? l10n.t('alert_default_reason')
                                   : input.reason,
                             ),
+                            if (input.alertKind == AlertKind.fast) ...<Widget>[
+                              _Detail(label: 'Módulos FAST alterados', value: '${input.fastAlertCount ?? 0}/3'),
+                              _Detail(label: 'Face', value: input.faceStatus ?? 'No disponible'),
+                              _Detail(label: 'Arm', value: input.armStatus ?? 'No disponible'),
+                              _Detail(label: 'Speech', value: input.speechStatus ?? 'No disponible'),
+                              _Detail(
+                                label: 'Módulos omitidos/inconclusos',
+                                value: input.omittedModules.isEmpty ? 'Ninguno' : input.omittedModules.join(', '),
+                              ),
+                              _Detail(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
+                              _Detail(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
+                              if (input.profileContext.isNotEmpty)
+                                _Detail(label: 'Contexto de perfil', value: input.profileContext.join(' · ')),
+                            ],
                             if (input.userPhone.isNotEmpty)
                               _Detail(
                                 label: l10n.t('alert_user_phone'),

@@ -8,6 +8,7 @@ import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../../core/presentation/home_screen.dart';
 import '../../../../features/alert_tests/presentation/automatic_alert_launcher.dart';
+import '../../../../features/alert_tests/domain/alert_test_models.dart';
 import '../../../../features/face_test/presentation/pages/face_test_page.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../cubit/cardiovascular_cubit.dart';
@@ -388,6 +389,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                       await AutomaticAlertLauncher.show(
                         context,
                         reason: l10n.t('alert_reason_abnormal_bp'),
+                        alertKind: AlertKind.cardiovascular,
                       );
                     }
                     if (context.mounted) {

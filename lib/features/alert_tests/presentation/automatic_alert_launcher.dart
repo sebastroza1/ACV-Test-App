@@ -9,9 +9,22 @@ import 'alert_test_alarm_screen.dart';
 class AutomaticAlertLauncher {
   const AutomaticAlertLauncher._();
 
-  static Future<void> show(BuildContext context, {required String reason}) async {
+  static Future<bool> show(
+    BuildContext context, {
+    required String reason,
+    AlertKind alertKind = AlertKind.generic,
+    DateTime? createdAt,
+    int? fastAlertCount,
+    String? faceStatus,
+    String? armStatus,
+    String? speechStatus,
+    List<String> omittedModules = const <String>[],
+    String? bloodPressureSummary,
+    String? heartRateSummary,
+    List<String> profileContext = const <String>[],
+  }) async {
     final UserProfile? profile = await getIt<UserProfileRepository>().getProfile();
-    if (!context.mounted || profile == null) return;
+    if (!context.mounted || profile == null) return false;
 
     final List<EmergencyContact> validContacts = profile.emergencyContacts
         .where(
@@ -20,7 +33,7 @@ class AutomaticAlertLauncher {
         )
         .toList();
     final EmergencyContact? contact = validContacts.isEmpty ? null : validContacts.first;
-    if (contact == null) return;
+    if (contact == null) return false;
 
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
@@ -34,9 +47,20 @@ class AutomaticAlertLauncher {
             emergencyContactPhone: contact.phoneNumber,
             relationship: contact.relationship ?? '',
             reason: reason,
+            alertKind: alertKind,
+            createdAt: createdAt,
+            fastAlertCount: fastAlertCount,
+            faceStatus: faceStatus,
+            armStatus: armStatus,
+            speechStatus: speechStatus,
+            omittedModules: omittedModules,
+            bloodPressureSummary: bloodPressureSummary,
+            heartRateSummary: heartRateSummary,
+            profileContext: profileContext,
           ),
         ),
       ),
     );
+    return true;
   }
 }
