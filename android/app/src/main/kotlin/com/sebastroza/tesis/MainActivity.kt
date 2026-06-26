@@ -189,16 +189,18 @@ class MainActivity: FlutterActivity() {
         Log.d(emergencyAlarmTag, "startNativeAlarmTone")
         try {
             emergencyAudioTrack?.release()
+
             val sampleRate = 44100
             val seconds = 4
             val sampleCount = sampleRate * seconds
             val pcm = ShortArray(sampleCount)
+
             for (i in pcm.indices) {
                 val t = i.toDouble() / sampleRate.toDouble()
                 val frequency = if ((i / (sampleRate / 2)) % 2 == 0) 660.0 else 880.0
-                val startupRamp = (i.toDouble() / (sampleRate * 3.0)).coerceIn(0.2, 1.0)
+                val startupRamp = (i.toDouble() / (sampleRate * 2.0)).coerceIn(0.35, 1.0)
                 val pulse = if ((i / (sampleRate / 4)) % 2 == 0) 1.0 else 0.55
-                pcm[i] = (sin(2.0 * PI * frequency * t) * startupRamp * pulse * Short.MAX_VALUE * 0.45).toInt().toShort()
+                pcm[i] = (sin(2.0 * PI * frequency * t) * startupRamp * pulse * Short.MAX_VALUE * 0.65).toInt().toShort()
             }
 
             val track = AudioTrack.Builder()
@@ -213,20 +215,23 @@ class MainActivity: FlutterActivity() {
                 .setTransferMode(AudioTrack.MODE_STATIC)
                 .setBufferSizeInBytes(pcm.size * 2)
                 .build()
+
             if (track.state != AudioTrack.STATE_INITIALIZED) {
                 Log.d(emergencyAlarmTag, "AudioTrack not initialized: state=${track.state}")
                 track.release()
                 startFallbackToneGenerator()
                 return
             }
+
             track.preferredDevice = builtInSpeaker(audioManager)
             track.write(pcm, 0, pcm.size)
             track.setLoopPoints(0, pcm.size, -1)
-            track.setVolume(0.25f)
+            track.setVolume(0.35f)
             track.play()
+
             emergencyAudioTrack = track
-            mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(0.6f) }, 1200)
-            mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(1.0f) }, 2800)
+            mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(0.7f) }, 1000)
+            mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(1.0f) }, 2200)
         } catch (exception: Exception) {
             Log.d(emergencyAlarmTag, "AudioTrack failed", exception)
             startFallbackToneGenerator()

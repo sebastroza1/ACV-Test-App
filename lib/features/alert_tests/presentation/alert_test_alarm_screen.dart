@@ -47,6 +47,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
       input: widget.input,
       locale: Localizations.localeOf(context),
     )..addListener(_refresh);
+
     if (widget.input.alertKind == AlertKind.cardiovascular) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _startCardiovascularAlarm();
@@ -94,6 +95,8 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
       await _platformAlarm.startEmergencyMode();
     } on PlatformException catch (error) {
       debugPrint('Emergency alarm start failed: ${error.code} ${error.message}');
+    } catch (error) {
+      debugPrint('Emergency alarm start failed: $error');
     }
 
     _guidanceTimer?.cancel();
@@ -131,7 +134,6 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
     unawaited(WakelockPlus.disable());
   }
 
-
   void _startSmsCountdown() {
     if (_smsAutoCancelled || _smsAutoSent || _smsSending || _smsStartRequested) return;
     _smsCountdownTimer?.cancel();
@@ -145,7 +147,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
       }
       if (_smsCountdownSeconds <= 1) {
         timer.cancel();
-        _sendAutomaticSmsIfNeeded();
+        unawaited(_sendAutomaticSmsIfNeeded());
         return;
       }
       setState(() => _smsCountdownSeconds -= 1);
@@ -188,7 +190,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
     if (_smsSending) return 'Enviando SMS...';
     if (_smsAutoSent) return 'SMS enviado';
     if (_smsAutoCancelled) return 'SMS cancelado';
-    return 'Cancelar SMS ($_smsCountdownSeconds s)';
+    return 'Cancelar SMS (${_smsCountdownSeconds}s)';
   }
 
   String get _smsNoticeText {
@@ -236,6 +238,50 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
     final String subtitle = isCardiovascularAlert
         ? 'Se detectaron signos vitales en estado de alto riesgo.'
         : l10n.t('alert_notification_sent');
+    final List<_EmergencyInfoRow> infoRows = <_EmergencyInfoRow>[
+      _EmergencyInfoRow(label: l10n.t('alert_user'), value: input.userFullName),
+      if (input.userAgeLabel != null) _EmergencyInfoRow(label: 'Edad', value: input.userAgeLabel!),
+      _EmergencyInfoRow(
+        label: l10n.t('alert_reason'),
+        value: input.reason == 'emergencia detectada' ? l10n.t('alert_default_reason') : input.reason,
+      ),
+      if (input.alertKind == AlertKind.fast) ...<_EmergencyInfoRow>[
+        _EmergencyInfoRow(label: 'Módulos FAST alterados', value: '${input.fastAlertCount ?? 0}/3'),
+        _EmergencyInfoRow(label: 'Face', value: input.faceStatus ?? 'No disponible'),
+        _EmergencyInfoRow(label: 'Arm', value: input.armStatus ?? 'No disponible'),
+        _EmergencyInfoRow(label: 'Speech', value: input.speechStatus ?? 'No disponible'),
+        _EmergencyInfoRow(
+          label: 'Módulos omitidos/inconclusos',
+          value: input.omittedModules.isEmpty ? 'Ninguno' : input.omittedModules.join(', '),
+        ),
+        _EmergencyInfoRow(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
+        if (input.profileContext.isNotEmpty)
+          _EmergencyInfoRow(label: 'Contexto de perfil', value: input.profileContext.join(' · ')),
+      ],
+      if (isCardiovascularAlert) ...<_EmergencyInfoRow>[
+        _EmergencyInfoRow(label: 'Fecha/hora', value: _dateTimeLabel(input.createdAt ?? DateTime.now())),
+        _EmergencyInfoRow(label: 'Estado', value: input.cardiovascularStatusLabel ?? 'Alto riesgo cardiovascular'),
+        _EmergencyInfoRow(label: 'Motivo principal', value: input.primaryCardioReason ?? 'Signos vitales alterados'),
+        _EmergencyInfoRow(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
+        _EmergencyInfoRow(label: 'Categoría presión', value: input.bloodPressureCategoryLabel ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Categoría pulso', value: input.heartRateCategoryLabel ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Antecedentes', value: input.medicalBackgroundSummary ?? 'No registrados'),
+        _EmergencyInfoRow(label: 'Alergias', value: input.allergiesSummary ?? 'No registradas'),
+        _EmergencyInfoRow(label: 'Perfil relevante', value: input.relevantProfileSummary ?? 'No registrado'),
+      ],
+      if (input.userPhone.isNotEmpty) _EmergencyInfoRow(label: l10n.t('alert_user_phone'), value: input.userPhone),
+      _EmergencyInfoRow(label: l10n.t('alert_contact'), value: input.emergencyContactName),
+      _EmergencyInfoRow(label: l10n.t('alert_contact_phone'), value: input.emergencyContactPhone),
+      if (input.relationship.isNotEmpty) _EmergencyInfoRow(label: l10n.t('alert_relationship'), value: input.relationship),
+      _EmergencyInfoRow(label: l10n.t('alert_location'), value: _controller.location.description),
+      _EmergencyInfoRow(
+        label: l10n.t('alert_sms_status'),
+        value: isCardiovascularAlert ? _smsNoticeText : l10n.t(_controller.status.localizationKey),
+      ),
+    ];
+
     return PopScope(
       canPop: _canPop,
       onPopInvoked: (bool didPop) => unawaited(_handleBackAttempt(didPop)),
@@ -270,50 +316,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                 const SizedBox(height: 24),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: _UserEmergencyInfoCard(
-                      rows: <_EmergencyInfoRow>[
-                        _EmergencyInfoRow(label: l10n.t('alert_user'), value: input.userFullName),
-                        if (input.userAgeLabel != null) _EmergencyInfoRow(label: 'Edad', value: input.userAgeLabel!),
-                        _EmergencyInfoRow(
-                          label: l10n.t('alert_reason'),
-                          value: input.reason == 'emergencia detectada'
-                              ? l10n.t('alert_default_reason')
-                              : input.reason,
-                        ),
-                        if (input.alertKind == AlertKind.fast) ...<_EmergencyInfoRow>[
-                          _EmergencyInfoRow(label: 'Módulos FAST alterados', value: '${input.fastAlertCount ?? 0}/3'),
-                          _EmergencyInfoRow(label: 'Face', value: input.faceStatus ?? 'No disponible'),
-                          _EmergencyInfoRow(label: 'Arm', value: input.armStatus ?? 'No disponible'),
-                          _EmergencyInfoRow(label: 'Speech', value: input.speechStatus ?? 'No disponible'),
-                          _EmergencyInfoRow(
-                            label: 'Módulos omitidos/inconclusos',
-                            value: input.omittedModules.isEmpty ? 'Ninguno' : input.omittedModules.join(', '),
-                          ),
-                          _EmergencyInfoRow(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
-                          _EmergencyInfoRow(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
-                          if (input.profileContext.isNotEmpty)
-                            _EmergencyInfoRow(label: 'Contexto de perfil', value: input.profileContext.join(' · ')),
-                        ],
-                        if (isCardiovascularAlert) ...<_EmergencyInfoRow>[
-                          _EmergencyInfoRow(label: 'Fecha/hora', value: _dateTimeLabel(input.createdAt ?? DateTime.now())),
-                          _EmergencyInfoRow(label: 'Estado', value: input.cardiovascularStatusLabel ?? 'Alto riesgo cardiovascular'),
-                          _EmergencyInfoRow(label: 'Motivo principal', value: input.primaryCardioReason ?? 'Signos vitales alterados'),
-                          _EmergencyInfoRow(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
-                          _EmergencyInfoRow(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
-                          _EmergencyInfoRow(label: 'Categoría presión', value: input.bloodPressureCategoryLabel ?? 'No registrada'),
-                          _EmergencyInfoRow(label: 'Categoría pulso', value: input.heartRateCategoryLabel ?? 'No registrada'),
-                          _EmergencyInfoRow(label: 'Antecedentes', value: input.medicalBackgroundSummary ?? 'No registrados'),
-                          _EmergencyInfoRow(label: 'Alergias', value: input.allergiesSummary ?? 'No registradas'),
-                          _EmergencyInfoRow(label: 'Perfil relevante', value: input.relevantProfileSummary ?? 'No registrado'),
-                        ],
-                        if (input.userPhone.isNotEmpty) _EmergencyInfoRow(label: l10n.t('alert_user_phone'), value: input.userPhone),
-                        _EmergencyInfoRow(label: l10n.t('alert_contact'), value: input.emergencyContactName),
-                        _EmergencyInfoRow(label: l10n.t('alert_contact_phone'), value: input.emergencyContactPhone),
-                        if (input.relationship.isNotEmpty) _EmergencyInfoRow(label: l10n.t('alert_relationship'), value: input.relationship),
-                        _EmergencyInfoRow(label: l10n.t('alert_location'), value: _controller.location.description),
-                        _EmergencyInfoRow(label: l10n.t('alert_sms_status'), value: l10n.t(_controller.status.localizationKey)),
-                      ],
-                    ),
+                    child: _UserEmergencyInfoCard(rows: infoRows),
                   ),
                 ),
                 if (isCardiovascularAlert) ...<Widget>[
@@ -581,6 +584,8 @@ class _EmergencyButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: color,
           foregroundColor: Colors.white,
+          disabledBackgroundColor: color.withValues(alpha: 0.55),
+          disabledForegroundColor: Colors.white70,
           minimumSize: const Size.fromHeight(58),
           padding: const EdgeInsets.symmetric(horizontal: 8),
         ),
