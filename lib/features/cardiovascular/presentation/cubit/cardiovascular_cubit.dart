@@ -6,6 +6,8 @@ import '../../data/services/cardio_notification_service.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../../domain/repositories/cardio_repository.dart';
 import '../../domain/services/cardio_rules_service.dart';
+import '../../../user_profile/domain/entities/user_profile.dart';
+import '../../../user_profile/domain/repositories/user_profile_repository.dart';
 
 class CardiovascularState {
   CardiovascularState({this.history = const <CardioMeasurement>[], required this.settings});
@@ -21,7 +23,7 @@ class CardiovascularState {
 }
 
 class CardiovascularCubit extends Cubit<CardiovascularState> {
-  CardiovascularCubit(this._repo, this._rules, [this._notificationService])
+  CardiovascularCubit(this._repo, this._rules, [this._notificationService, this._userProfileRepository])
     : super(CardiovascularState(settings: _repo.loadSettings())) {
     loadHistory();
   }
@@ -29,6 +31,7 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
   final CardioRepository _repo;
   final CardioRulesService _rules;
   final CardioNotificationService? _notificationService;
+  final UserProfileRepository? _userProfileRepository;
 
   void loadHistory() => emit(state.copyWith(history: _repo.loadHistory()));
 
@@ -119,6 +122,7 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
     required bool skipSecond,
     required String source,
     required String notes,
+    String measurementContext = 'unknown',
   }) async {
     final bool secondComplete = !skipSecond && s2 != null && d2 != null;
 
@@ -133,9 +137,10 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
     final int? averageHeartRate =
         hr1 == null ? null : (hr2 != null ? ((hr1 + hr2) / 2).round() : hr1);
 
-    final BloodPressureCategory bp = _rules.classifyBp(averageSystolic, averageDiastolic);
-    final HeartRateCategory hr = _rules.classifyHr(averageHeartRate);
-    final evaluation = _rules.evaluateCardiovascularStatus(bp: bp, hr: hr);
+    final CardioEvaluationContext context = await _buildEvaluationContext(measurementContext: measurementContext);
+    final BloodPressureCategory bp = _rules.classifyBp(averageSystolic, averageDiastolic, context);
+    final HeartRateCategory hr = _rules.classifyHr(averageHeartRate, context);
+    final evaluation = _rules.evaluateCardiovascularStatus(bp: bp, hr: hr, context: context);
 
     log('cardio_bp_classified:$bp');
     log('cardio_hr_classified:$hr');
@@ -167,6 +172,14 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
           (s1 == null || d1 == null)
               ? 'missing_bp'
               : (secondComplete ? 'two_readings' : 'single_reading'),
+      ageAtMeasurement: context.age,
+      ageInMonthsAtMeasurement: context.ageInMonths,
+      ageGroupAtMeasurement: context.ageGroup,
+      ruleSetVersion: context.ruleSetVersion,
+      usedAgeContext: context.usedAgeContext,
+      clinicalRiskModifier: context.clinicalRiskModifier,
+      measurementContext: context.measurementContext,
+      contextFlags: context.contextFlags,
     );
 
     await _repo.saveMeasurement(measurement);
@@ -178,6 +191,56 @@ class CardiovascularCubit extends Cubit<CardiovascularState> {
     log('cardio_entry_saved');
     loadHistory();
     return measurement;
+  }
+
+  Future<CardioEvaluationContext> _buildEvaluationContext({String measurementContext = 'unknown'}) async {
+    final UserProfile? profile = await _userProfileRepository?.getProfile();
+    if (profile == null) return CardioEvaluationContext.legacy();
+    final int? calculatedAge = _ageFromBirthDate(profile.birthDate);
+    final int? age = profile.age ?? calculatedAge;
+    final int? ageInMonths = _ageInMonthsFromBirthDate(profile.birthDate) ?? (age == null ? null : age * 12);
+    final String medication = (profile.relevantMedication ?? '').toLowerCase();
+    return CardioEvaluationContext(
+      age: age,
+      ageInMonths: ageInMonths,
+      ageGroup: _ageGroup(age),
+      usedAgeContext: age != null,
+      hasHypertension: profile.hasHypertension,
+      hasDiabetes: profile.hasDiabetes,
+      hasPreviousStroke: profile.hasPreviousStroke,
+      hasHeartDisease: profile.hasHeartDisease,
+      hasKidneyDisease: _containsAny((profile.clinicalObservations ?? '').toLowerCase(), <String>['renal', 'riñón', 'rinon', 'kidney']),
+      isPregnant: _containsAny((profile.clinicalObservations ?? '').toLowerCase(), <String>['embarazo', 'embarazada', 'pregnan']),
+      isAthlete: profile.physicalActivityLevel == PhysicalActivityLevel.high,
+      usesBetaBlockers: _containsAny(medication, <String>['betabloque', 'beta bloque', 'atenolol', 'propranolol', 'bisoprolol', 'carvedilol', 'metoprolol']),
+      usesHeartMedication: _containsAny(medication, <String>['cardio', 'antiarr', 'digoxin', 'amiodarona', 'verapamilo', 'diltiazem']),
+      measurementContext: measurementContext,
+    );
+  }
+
+  bool _containsAny(String source, List<String> needles) => needles.any(source.contains);
+
+  int? _ageFromBirthDate(DateTime birthDate) {
+    final int? months = _ageInMonthsFromBirthDate(birthDate);
+    return months == null ? null : months ~/ 12;
+  }
+
+  int? _ageInMonthsFromBirthDate(DateTime birthDate) {
+    final DateTime now = DateTime.now();
+    int months = (now.year - birthDate.year) * 12 + now.month - birthDate.month;
+    if (now.day < birthDate.day) months--;
+    return months < 0 ? null : months;
+  }
+
+  String _ageGroup(int? age) {
+    if (age == null) return 'unknown';
+    if (age < 1) return 'infant_0_12_months';
+    if (age <= 3) return 'toddler_1_3';
+    if (age <= 5) return 'preschool_3_5';
+    if (age <= 12) return 'child_6_12';
+    if (age <= 17) return 'adolescent_13_17';
+    if (age <= 64) return 'adult_18_64';
+    return 'older_adult_65_plus';
   }
 
   Future<void> deleteEntry(String id) async {

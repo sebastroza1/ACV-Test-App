@@ -132,7 +132,7 @@ Future<void> configureDependencies() async {
         localeProvider: () => getIt<LocaleCubit>().state,
       ),
     )
-    ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt(), getIt()));
+    ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt(), getIt(), getIt()));
 
   await getIt<CardioNotificationService>().initialize();
 }
