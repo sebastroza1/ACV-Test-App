@@ -7,6 +7,7 @@ import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
+import android.media.ToneGenerator
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.speech.tts.TextToSpeech
 import android.telephony.SmsManager
+import android.util.Log
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -27,10 +29,12 @@ class MainActivity: FlutterActivity() {
     private val wearableChannelName = "acv_test_app/wearable_motion"
     private val localSmsChannelName = "acv_test_app/local_sms"
     private val emergencyAlarmChannelName = "acv_test_app/emergency_alarm"
+    private val emergencyAlarmTag = "ACV_EmergencyAlarm"
     private val mainHandler = Handler(Looper.getMainLooper())
     private var audioFocusRequest: AudioFocusRequest? = null
     private var emergencyAudioTrack: AudioTrack? = null
     private var emergencyTts: TextToSpeech? = null
+    private var fallbackToneGenerator: ToneGenerator? = null
     private var emergencyActive = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -88,6 +92,7 @@ class MainActivity: FlutterActivity() {
     }
 
     private fun startEmergencyMode() {
+        Log.d(emergencyAlarmTag, "startEmergencyMode")
         emergencyActive = true
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -108,6 +113,7 @@ class MainActivity: FlutterActivity() {
     }
 
     private fun keepEmergencyRoutingAlive() {
+        Log.d(emergencyAlarmTag, "keepEmergencyRoutingAlive active=$emergencyActive")
         if (!emergencyActive) return
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         audioManager.setStreamVolume(AudioManager.STREAM_ALARM, audioManager.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
@@ -116,6 +122,7 @@ class MainActivity: FlutterActivity() {
     }
 
     private fun stopEmergencyMode() {
+        Log.d(emergencyAlarmTag, "stopEmergencyMode")
         emergencyActive = false
         mainHandler.removeCallbacksAndMessages(null)
         emergencyAudioTrack?.pause()
@@ -125,6 +132,8 @@ class MainActivity: FlutterActivity() {
         emergencyTts?.stop()
         emergencyTts?.shutdown()
         emergencyTts = null
+        fallbackToneGenerator?.release()
+        fallbackToneGenerator = null
 
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -177,48 +186,83 @@ class MainActivity: FlutterActivity() {
     }
 
     private fun startNativeAlarmTone(audioManager: AudioManager) {
-        emergencyAudioTrack?.release()
-        val sampleRate = 44100
-        val seconds = 4
-        val sampleCount = sampleRate * seconds
-        val pcm = ShortArray(sampleCount)
-        for (i in pcm.indices) {
-            val t = i.toDouble() / sampleRate.toDouble()
-            val frequency = if ((i / (sampleRate / 2)) % 2 == 0) 660.0 else 880.0
-            val startupRamp = (i.toDouble() / (sampleRate * 3.0)).coerceIn(0.2, 1.0)
-            val pulse = if ((i / (sampleRate / 4)) % 2 == 0) 1.0 else 0.55
-            pcm[i] = (sin(2.0 * PI * frequency * t) * startupRamp * pulse * Short.MAX_VALUE * 0.45).toInt().toShort()
-        }
+        Log.d(emergencyAlarmTag, "startNativeAlarmTone")
+        try {
+            emergencyAudioTrack?.release()
+            val sampleRate = 44100
+            val seconds = 4
+            val sampleCount = sampleRate * seconds
+            val pcm = ShortArray(sampleCount)
+            for (i in pcm.indices) {
+                val t = i.toDouble() / sampleRate.toDouble()
+                val frequency = if ((i / (sampleRate / 2)) % 2 == 0) 660.0 else 880.0
+                val startupRamp = (i.toDouble() / (sampleRate * 3.0)).coerceIn(0.2, 1.0)
+                val pulse = if ((i / (sampleRate / 4)) % 2 == 0) 1.0 else 0.55
+                pcm[i] = (sin(2.0 * PI * frequency * t) * startupRamp * pulse * Short.MAX_VALUE * 0.45).toInt().toShort()
+            }
 
-        val track = AudioTrack.Builder()
-            .setAudioAttributes(emergencyAudioAttributes())
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(sampleRate)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build()
-            )
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(pcm.size * 2)
-            .build()
-        track.preferredDevice = builtInSpeaker(audioManager)
-        track.write(pcm, 0, pcm.size)
-        track.setLoopPoints(0, pcm.size, -1)
-        track.setVolume(0.25f)
-        track.play()
-        emergencyAudioTrack = track
-        mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(0.6f) }, 1800)
-        mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(1.0f) }, 4200)
+            val track = AudioTrack.Builder()
+                .setAudioAttributes(emergencyAudioAttributes())
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(sampleRate)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build()
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(pcm.size * 2)
+                .build()
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                Log.d(emergencyAlarmTag, "AudioTrack not initialized: state=${track.state}")
+                track.release()
+                startFallbackToneGenerator()
+                return
+            }
+            track.preferredDevice = builtInSpeaker(audioManager)
+            track.write(pcm, 0, pcm.size)
+            track.setLoopPoints(0, pcm.size, -1)
+            track.setVolume(0.25f)
+            track.play()
+            emergencyAudioTrack = track
+            mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(0.6f) }, 1200)
+            mainHandler.postDelayed({ if (emergencyActive) emergencyAudioTrack?.setVolume(1.0f) }, 2800)
+        } catch (exception: Exception) {
+            Log.d(emergencyAlarmTag, "AudioTrack failed", exception)
+            startFallbackToneGenerator()
+        }
+    }
+
+    private fun startFallbackToneGenerator() {
+        Log.d(emergencyAlarmTag, "startFallbackToneGenerator")
+        fallbackToneGenerator?.release()
+        fallbackToneGenerator = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+        val toneLoop = object : Runnable {
+            override fun run() {
+                if (!emergencyActive) return
+                fallbackToneGenerator?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 900)
+                mainHandler.postDelayed(this, 1200)
+            }
+        }
+        mainHandler.post(toneLoop)
     }
 
     private fun startNativeSpokenInstructions() {
+        Log.d(emergencyAlarmTag, "startNativeSpokenInstructions")
         emergencyTts?.shutdown()
         emergencyTts = TextToSpeech(this) { status ->
+            Log.d(emergencyAlarmTag, "TextToSpeech init status=$status")
             if (status == TextToSpeech.SUCCESS && emergencyActive) {
-                emergencyTts?.language = Locale("es", "CL")
+                val tts = emergencyTts ?: return@TextToSpeech
+                val chileResult = tts.setLanguage(Locale("es", "CL"))
+                if (chileResult == TextToSpeech.LANG_MISSING_DATA || chileResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    val spainResult = tts.setLanguage(Locale("es", "ES"))
+                    if (spainResult == TextToSpeech.LANG_MISSING_DATA || spainResult == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts.language = Locale.getDefault()
+                    }
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    emergencyTts?.setAudioAttributes(emergencyAudioAttributes())
+                    tts.setAudioAttributes(emergencyAudioAttributes())
                 }
                 speakEmergencyInstructions()
             }
@@ -228,12 +272,13 @@ class MainActivity: FlutterActivity() {
     private fun speakEmergencyInstructions() {
         if (!emergencyActive) return
         val text = "Atención. Se ha detectado una posible emergencia de salud. Mantenga la calma. Verifique rostro, brazos y habla. Si los síntomas continúan, llame a emergencias. Esta alerta se repetirá."
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+        val result = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             emergencyTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "emergency-instructions")
         } else {
             @Suppress("DEPRECATION")
             emergencyTts?.speak(text, TextToSpeech.QUEUE_FLUSH, null)
         }
+        Log.d(emergencyAlarmTag, "speakEmergencyInstructions result=$result")
         mainHandler.postDelayed({ speakEmergencyInstructions() }, 14000)
     }
 
