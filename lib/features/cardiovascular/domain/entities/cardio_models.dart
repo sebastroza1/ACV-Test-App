@@ -8,6 +8,66 @@ enum CardiovascularStatus { notRecorded, normal, suspicion, highRisk }
 
 enum AlertLevel { neutral, green, yellow, amber, red, critical }
 
+class CardioEvaluationContext {
+  const CardioEvaluationContext({
+    this.age,
+    this.ageInMonths,
+    required this.ageGroup,
+    required this.usedAgeContext,
+    this.hasHypertension = false,
+    this.hasDiabetes = false,
+    this.hasPreviousStroke = false,
+    this.hasHeartDisease = false,
+    this.hasKidneyDisease = false,
+    this.isPregnant = false,
+    this.isAthlete = false,
+    this.usesBetaBlockers = false,
+    this.usesHeartMedication = false,
+    this.measurementContext = 'unknown',
+  });
+
+  factory CardioEvaluationContext.legacy() => const CardioEvaluationContext(
+        ageGroup: 'unknown',
+        usedAgeContext: false,
+      );
+
+  final int? age;
+  final int? ageInMonths;
+  final String ageGroup;
+  final bool usedAgeContext;
+  final bool hasHypertension;
+  final bool hasDiabetes;
+  final bool hasPreviousStroke;
+  final bool hasHeartDisease;
+  final bool hasKidneyDisease;
+  final bool isPregnant;
+  final bool isAthlete;
+  final bool usesBetaBlockers;
+  final bool usesHeartMedication;
+  final String measurementContext;
+
+  bool get clinicalRiskModifier =>
+      hasHypertension || hasDiabetes || hasPreviousStroke || hasHeartDisease || hasKidneyDisease || isPregnant;
+
+  String get ruleSetVersion => usedAgeContext ? 'age_context_rules_v1' : 'legacy_fixed_ranges_v1';
+
+  List<String> get contextFlags => <String>[
+        if (usedAgeContext) 'age_context_used' else 'unknown_age_fallback',
+        if (usedAgeContext && (age ?? 0) >= 13) 'adult_rules',
+        if (usedAgeContext && (age ?? 13) < 13) 'pediatric_simplified_rules',
+        if (isAthlete) 'athlete_context',
+        if (usesBetaBlockers) 'beta_blocker_context',
+        if (usesHeartMedication) 'heart_medication_context',
+        if (hasPreviousStroke) 'previous_stroke_context',
+        if (hasDiabetes) 'diabetes_context',
+        if (hasHypertension) 'hypertension_context',
+        if (hasHeartDisease) 'heart_disease_context',
+        if (hasKidneyDisease) 'kidney_disease_context',
+        if (isPregnant) 'pregnancy_context',
+        if (measurementContext != 'unknown') 'measurement_$measurementContext',
+      ];
+}
+
 class CardioMeasurement {
   CardioMeasurement({
     required this.id,
@@ -30,6 +90,14 @@ class CardioMeasurement {
     required this.alertLevel,
     required this.fastRecommended,
     required this.qualityFlag,
+    this.ageAtMeasurement,
+    this.ageInMonthsAtMeasurement,
+    this.ageGroupAtMeasurement,
+    this.ruleSetVersion = 'legacy_fixed_ranges_v1',
+    this.usedAgeContext = false,
+    this.clinicalRiskModifier = false,
+    this.measurementContext = 'unknown',
+    this.contextFlags = const <String>[],
   });
 
   final String id;
@@ -52,6 +120,14 @@ class CardioMeasurement {
   final AlertLevel alertLevel;
   final bool fastRecommended;
   final String qualityFlag;
+  final int? ageAtMeasurement;
+  final int? ageInMonthsAtMeasurement;
+  final String? ageGroupAtMeasurement;
+  final String ruleSetVersion;
+  final bool usedAgeContext;
+  final bool clinicalRiskModifier;
+  final String? measurementContext;
+  final List<String> contextFlags;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'id': id,
@@ -74,6 +150,14 @@ class CardioMeasurement {
     'alertLevel': alertLevel.name,
     'fastRecommended': fastRecommended,
     'qualityFlag': qualityFlag,
+    'ageAtMeasurement': ageAtMeasurement,
+    'ageInMonthsAtMeasurement': ageInMonthsAtMeasurement,
+    'ageGroupAtMeasurement': ageGroupAtMeasurement,
+    'ruleSetVersion': ruleSetVersion,
+    'usedAgeContext': usedAgeContext,
+    'clinicalRiskModifier': clinicalRiskModifier,
+    'measurementContext': measurementContext,
+    'contextFlags': contextFlags,
   };
 
   static CardioMeasurement fromJson(Map<String, dynamic> json) => CardioMeasurement(
@@ -103,6 +187,14 @@ class CardioMeasurement {
     alertLevel: AlertLevel.values.byName(json['alertLevel'] as String? ?? 'neutral'),
     fastRecommended: json['fastRecommended'] as bool? ?? false,
     qualityFlag: json['qualityFlag'] as String? ?? 'missing_bp',
+    ageAtMeasurement: json['ageAtMeasurement'] as int?,
+    ageInMonthsAtMeasurement: json['ageInMonthsAtMeasurement'] as int?,
+    ageGroupAtMeasurement: json['ageGroupAtMeasurement'] as String?,
+    ruleSetVersion: json['ruleSetVersion'] as String? ?? 'legacy_fixed_ranges_v1',
+    usedAgeContext: json['usedAgeContext'] as bool? ?? false,
+    clinicalRiskModifier: json['clinicalRiskModifier'] as bool? ?? false,
+    measurementContext: json['measurementContext'] as String? ?? 'unknown',
+    contextFlags: (json['contextFlags'] as List<dynamic>? ?? const <dynamic>[]).whereType<String>().toList(),
   );
 }
 

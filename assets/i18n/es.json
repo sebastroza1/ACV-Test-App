@@ -469,5 +469,21 @@
   "history_last_pulse": "Último pulso",
   "history_measurements_this_week": "Mediciones esta semana",
   "history_weekly_average": "Promedio semanal",
-  "history_no_weekly_chart_data": "Aún no hay suficientes mediciones para mostrar el gráfico semanal"
+  "history_no_weekly_chart_data": "Aún no hay suficientes mediciones para mostrar el gráfico semanal",
+  "cardio_measurement_context": "Contexto de la medición",
+  "cardio_context_resting": "En reposo",
+  "cardio_context_after_exercise": "Después de ejercicio",
+  "cardio_context_stressed": "Estrés/ansiedad",
+  "cardio_context_fever": "Fiebre o malestar",
+  "cardio_context_unknown": "No especificado",
+  "cardio_context_no_diagnosis": "Este registro no diagnostica ACV, hipertensión ni enfermedad cardíaca. Sirve como orientación preventiva y alerta temprana.",
+  "cardio_context_age_used": "Evaluación realizada considerando edad: {age} años ({group}).",
+  "cardio_context_age_missing": "No hay edad registrada: se usaron rangos fijos heredados.",
+  "cardio_context_pulse_range": "Rango de pulso esperado para {group}: {min}–{max} lpm.",
+  "cardio_context_pediatric_notice": "En menores de 13 años la presión debe interpretarse con percentiles pediátricos por edad, sexo y talla. Este resultado es solo orientativo.",
+  "cardio_context_adult_bp_notice": "Presión clasificada con criterios adultos; la edad aumenta el contexto de riesgo, pero no normaliza una presión alta.",
+  "cardio_context_clinical_risk": "El usuario registra antecedentes que aumentan el riesgo cardiovascular. Este resultado requiere mayor precaución.",
+  "cardio_context_previous_stroke_bp": "Antecedente de ACV/AIT con presión alta: se recomienda realizar FAST y considerar alerta temprana.",
+  "cardio_context_medication_low_pulse": "El pulso bajo puede estar influido por medicación, pero debe vigilarse si hay síntomas.",
+  "cardio_context_athlete_low_pulse": "Actividad física alta: interpretar pulso bajo leve con cautela."
 }

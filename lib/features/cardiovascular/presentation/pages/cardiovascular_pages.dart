@@ -182,6 +182,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
   bool timerDone = false;
   bool skipSecond = false;
   String source = 'upper_arm_cuff';
+  String measurementContext = 'unknown';
 
   @override
   void initState() {
@@ -275,6 +276,9 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
       bloodPressureCategoryLabel: bpLabel(l10n, measurement.bloodPressureCategory),
       heartRateCategoryLabel: hrLabel(l10n, measurement.heartRateCategory),
       primaryCardioReason: primaryCardioReason(measurement),
+      cardioAgeContextSummary: ageContextSummary(measurement, l10n),
+      cardioRuleSetSummary: ruleSetSummary(measurement),
+      profileContext: contextWarnings(measurement, l10n),
     );
     if (!launched && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -304,6 +308,31 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
       CardiovascularStatus.notRecorded => 'No registrado',
     };
   }
+
+  String ageContextSummary(CardioMeasurement measurement, AppLocalizations l10n) => measurement.usedAgeContext
+      ? l10n.t('cardio_context_age_used', <String, Object?>{'age': measurement.ageAtMeasurement, 'group': _ageGroupLabel(measurement.ageGroupAtMeasurement)})
+      : l10n.t('cardio_context_age_missing');
+
+  String ruleSetSummary(CardioMeasurement measurement) => 'Reglas: ${measurement.ruleSetVersion}';
+
+  List<String> contextWarnings(CardioMeasurement measurement, AppLocalizations l10n) => <String>[
+        if (measurement.clinicalRiskModifier) l10n.t('cardio_context_clinical_risk'),
+        if (measurement.contextFlags.contains('previous_stroke_context')) l10n.t('cardio_context_previous_stroke_bp'),
+        if (measurement.contextFlags.contains('beta_blocker_context') || measurement.contextFlags.contains('heart_medication_context'))
+          l10n.t('cardio_context_medication_low_pulse'),
+        if (measurement.contextFlags.contains('athlete_context')) l10n.t('cardio_context_athlete_low_pulse'),
+      ];
+
+  String _ageGroupLabel(String? ageGroup) => switch (ageGroup) {
+        'infant_0_12_months' => 'lactante',
+        'toddler_1_3' => '1 a 3 años',
+        'preschool_3_5' => '3 a 5 años',
+        'child_6_12' => '6 a 12 años',
+        'adolescent_13_17' => 'adolescente',
+        'adult_18_64' => 'adulto',
+        'older_adult_65_plus' => 'adulto mayor',
+        _ => 'edad no registrada',
+      };
 
   String primaryCardioReason(CardioMeasurement measurement) {
     if (measurement.heartRateCategory == HeartRateCategory.veryLow) {
@@ -430,6 +459,18 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                 ],
                 onChanged: (String? value) => setState(() => source = value ?? 'unspecified'),
               ),
+              DropdownButtonFormField<String>(
+                value: measurementContext,
+                decoration: InputDecoration(labelText: l10n.t('cardio_measurement_context')),
+                items: <DropdownMenuItem<String>>[
+                  DropdownMenuItem(value: 'resting', child: Text(l10n.t('cardio_context_resting'))),
+                  DropdownMenuItem(value: 'afterExercise', child: Text(l10n.t('cardio_context_after_exercise'))),
+                  DropdownMenuItem(value: 'stressed', child: Text(l10n.t('cardio_context_stressed'))),
+                  DropdownMenuItem(value: 'fever', child: Text(l10n.t('cardio_context_fever'))),
+                  DropdownMenuItem(value: 'unknown', child: Text(l10n.t('cardio_context_unknown'))),
+                ],
+                onChanged: (String? value) => setState(() => measurementContext = value ?? 'unknown'),
+              ),
               TextField(
                 controller: c[6],
                 decoration: InputDecoration(labelText: l10n.t('cardio_notes_optional')),
@@ -480,6 +521,7 @@ class _BloodPressureEntryPageState extends State<BloodPressureEntryPage> {
                     skipSecond: skipSecond,
                     source: source,
                     notes: c[6].text,
+                    measurementContext: measurementContext,
                   );
 
                   if (!context.mounted) return;
@@ -581,7 +623,15 @@ class CardiovascularResultPage extends StatelessWidget {
             icon: Icons.volunteer_activism_outlined,
             color: style.color,
             body: _recommendationText(),
-            secondary: 'Este registro no diagnostica un ACV, hipertensión ni una enfermedad cardíaca.',
+            secondary: l10n.t('cardio_context_no_diagnosis'),
+          ),
+          const SizedBox(height: 12),
+          _InfoCard(
+            title: 'Contexto de edad y antecedentes',
+            icon: Icons.person_search_outlined,
+            color: style.color,
+            body: _contextInterpretationText(l10n),
+            secondary: _clinicalContextText(l10n),
           ),
           const SizedBox(height: 20),
           FilledButton.icon(
@@ -610,6 +660,17 @@ class CardiovascularResultPage extends StatelessWidget {
       ),
     );
   }
+
+  String _ageGroupLabel(String? ageGroup) => switch (ageGroup) {
+        'infant_0_12_months' => 'lactante',
+        'toddler_1_3' => '1 a 3 años',
+        'preschool_3_5' => '3 a 5 años',
+        'child_6_12' => '6 a 12 años',
+        'adolescent_13_17' => 'adolescente',
+        'adult_18_64' => 'adulto',
+        'older_adult_65_plus' => 'adulto mayor',
+        _ => 'edad no registrada',
+      };
 
   _CardioStatusStyle _statusStyle(CardiovascularStatus status) => switch (status) {
         CardiovascularStatus.normal => const _CardioStatusStyle(
@@ -690,6 +751,51 @@ class CardiovascularResultPage extends StatelessWidget {
     final int? diastolic = measurement.averageDiastolic ?? measurement.diastolic1;
     if (systolic == null || diastolic == null) return false;
     return systolic >= 120 && systolic <= 129 && diastolic >= 100;
+  }
+
+  String _contextInterpretationText(AppLocalizations l10n) {
+    final String ageText = measurement.usedAgeContext
+        ? l10n.t('cardio_context_age_used', <String, Object?>{'age': measurement.ageAtMeasurement, 'group': _ageGroupLabel(measurement.ageGroupAtMeasurement)})
+        : l10n.t('cardio_context_age_missing');
+    final String pressureText = measurement.usedAgeContext && (measurement.ageAtMeasurement ?? 13) < 13
+        ? l10n.t('cardio_context_pediatric_notice')
+        : l10n.t('cardio_context_adult_bp_notice');
+    final String pulseText = _pulseRangeText(l10n);
+    return '$ageText $pressureText $pulseText';
+  }
+
+  String _pulseRangeText(AppLocalizations l10n) {
+    final String group = _ageGroupLabel(measurement.ageGroupAtMeasurement);
+    final ({int min, int max}) range = _pulseRangeForMeasurement();
+    return l10n.t('cardio_context_pulse_range', <String, Object?>{'group': group, 'min': range.min, 'max': range.max});
+  }
+
+  ({int min, int max}) _pulseRangeForMeasurement() {
+    final int? age = measurement.ageAtMeasurement;
+    final int? months = measurement.ageInMonthsAtMeasurement;
+    if (age == null || age >= 18) return (min: 60, max: 100);
+    final int effectiveMonths = months ?? age * 12;
+    if (effectiveMonths <= 1) return (min: 100, max: 160);
+    if (effectiveMonths <= 12) return (min: 80, max: 140);
+    if (age <= 3) return (min: 80, max: 130);
+    if (age <= 5) return (min: 80, max: 110);
+    if (age <= 12) return (min: 70, max: 100);
+    return (min: 60, max: 100);
+  }
+
+  String? _clinicalContextText(AppLocalizations l10n) {
+    final List<String> items = <String>[
+      if (measurement.clinicalRiskModifier) l10n.t('cardio_context_clinical_risk'),
+      if (measurement.contextFlags.contains('previous_stroke_context') &&
+          (measurement.bloodPressureCategory == BloodPressureCategory.stage1 ||
+              measurement.bloodPressureCategory == BloodPressureCategory.stage2 ||
+              measurement.bloodPressureCategory == BloodPressureCategory.severe))
+        l10n.t('cardio_context_previous_stroke_bp'),
+      if (measurement.contextFlags.contains('beta_blocker_context') || measurement.contextFlags.contains('heart_medication_context'))
+        l10n.t('cardio_context_medication_low_pulse'),
+      if (measurement.contextFlags.contains('athlete_context')) l10n.t('cardio_context_athlete_low_pulse'),
+    ];
+    return items.isEmpty ? null : items.join(' ');
   }
 
   String _recommendationText() => switch (measurement.cardiovascularStatus) {

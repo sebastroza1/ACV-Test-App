@@ -28,6 +28,8 @@ class AlertTestInput {
     this.bloodPressureCategoryLabel,
     this.heartRateCategoryLabel,
     this.primaryCardioReason,
+    this.cardioAgeContextSummary,
+    this.cardioRuleSetSummary,
     this.profileContext = const <String>[],
   });
 
@@ -55,6 +57,8 @@ class AlertTestInput {
   final String? bloodPressureCategoryLabel;
   final String? heartRateCategoryLabel;
   final String? primaryCardioReason;
+  final String? cardioAgeContextSummary;
+  final String? cardioRuleSetSummary;
   final List<String> profileContext;
 
   String get userFullName => '$userFirstName $userLastName'.trim();

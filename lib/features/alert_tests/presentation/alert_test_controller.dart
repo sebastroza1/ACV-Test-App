@@ -133,6 +133,7 @@ La app detectó signos vitales en estado ${input.cardiovascularStatusLabel ?? 'a
 
 Usuario: ${input.userFullName}
 Edad: ${input.userAgeLabel ?? 'No registrada'}
+Evaluación: ${input.cardioAgeContextSummary ?? input.cardioRuleSetSummary ?? 'Contexto de edad no informado'}
 Teléfono: ${input.userPhone.isEmpty ? 'No registrado' : input.userPhone}
 Fecha/hora: $timestamp
 

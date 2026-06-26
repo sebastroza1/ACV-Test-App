@@ -469,5 +469,21 @@
   "history_last_pulse": "Last pulse",
   "history_measurements_this_week": "Measurements this week",
   "history_weekly_average": "Weekly average",
-  "history_no_weekly_chart_data": "There are not enough measurements yet to show the weekly chart"
+  "history_no_weekly_chart_data": "There are not enough measurements yet to show the weekly chart",
+  "cardio_measurement_context": "Measurement context",
+  "cardio_context_resting": "Resting",
+  "cardio_context_after_exercise": "After exercise",
+  "cardio_context_stressed": "Stress/anxiety",
+  "cardio_context_fever": "Fever or discomfort",
+  "cardio_context_unknown": "Not specified",
+  "cardio_context_no_diagnosis": "This record does not diagnose stroke, hypertension, or heart disease. It is preventive guidance and early-alert support.",
+  "cardio_context_age_used": "Evaluation performed considering age: {age} years ({group}).",
+  "cardio_context_age_missing": "No age is recorded: legacy fixed ranges were used.",
+  "cardio_context_pulse_range": "Expected heart-rate range for {group}: {min}–{max} bpm.",
+  "cardio_context_pediatric_notice": "For children under 13, blood pressure should be interpreted with pediatric percentiles by age, sex, and height. This result is guidance only.",
+  "cardio_context_adult_bp_notice": "Blood pressure classified with adult criteria; age increases risk context but does not normalize high blood pressure.",
+  "cardio_context_clinical_risk": "The user has recorded conditions that increase cardiovascular risk. This result requires extra caution.",
+  "cardio_context_previous_stroke_bp": "Prior stroke/TIA with high blood pressure: taking FAST and considering an early alert is recommended.",
+  "cardio_context_medication_low_pulse": "Low pulse may be influenced by medication, but should be monitored if symptoms are present.",
+  "cardio_context_athlete_low_pulse": "High physical activity: interpret mildly low pulse with caution."
 }
