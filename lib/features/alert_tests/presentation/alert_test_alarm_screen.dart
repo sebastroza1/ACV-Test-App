@@ -1,14 +1,12 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/i18n/app_localizations.dart';
-
 import '../domain/alert_test_models.dart';
+import '../services/emergency_alarm_platform_service.dart';
 import 'alert_test_controller.dart';
 
 class AlertTestAlarmScreen extends StatefulWidget {
@@ -25,15 +23,14 @@ class AlertTestAlarmScreen extends StatefulWidget {
 
 class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   late AlertTestController _controller;
-  final AudioPlayer _alarmPlayer = AudioPlayer(playerId: 'cardio_alarm_player');
-  final Uint8List _alarmTone = _buildAlarmToneWavBytes();
+  final EmergencyAlarmPlatformService _platformAlarm = const EmergencyAlarmPlatformService();
   bool _controllerInitialized = false;
   bool _canPop = false;
   bool _alarmStopped = false;
   int _actionStep = 0;
-  Timer? _volumeTimer;
-  Timer? _instructionTimer;
+  Timer? _guidanceTimer;
   Timer? _hapticTimer;
+  Timer? _routingTimer;
 
   @override
   void didChangeDependencies() {
@@ -53,7 +50,6 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   @override
   void dispose() {
     _stopCardiovascularAlarm();
-    _alarmPlayer.dispose();
     if (_controllerInitialized) {
       _controller
         ..removeListener(_refresh)
@@ -81,40 +77,69 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
 
   Future<void> _startCardiovascularAlarm() async {
     if (_alarmStopped) return;
-    await _alarmPlayer.setReleaseMode(ReleaseMode.loop);
-    await _alarmPlayer.play(BytesSource(_alarmTone), volume: 0.25);
-    _volumeTimer?.cancel();
-    _volumeTimer = Timer.periodic(const Duration(seconds: 5), (Timer timer) {
-      if (_alarmStopped) {
-        timer.cancel();
-        return;
-      }
-      final double nextVolume = switch (timer.tick) {
-        1 => 0.55,
-        _ => 0.9,
-      };
-      _alarmPlayer.setVolume(nextVolume);
-      if (timer.tick >= 2) timer.cancel();
-    });
-    _instructionTimer?.cancel();
-    _instructionTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+
+    await WakelockPlus.enable();
+    await _platformAlarm.startEmergencyMode();
+
+    _guidanceTimer?.cancel();
+    _guidanceTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (mounted && !_alarmStopped) {
         setState(() => _actionStep = (_actionStep + 1) % _cardioActionSteps.length);
+        unawaited(_platformAlarm.keepEmergencyModeAlive());
       }
     });
+
+    _routingTimer?.cancel();
+    _routingTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!_alarmStopped) {
+        unawaited(_platformAlarm.keepEmergencyModeAlive());
+      }
+    });
+
     _hapticTimer?.cancel();
     _hapticTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!_alarmStopped) HapticFeedback.heavyImpact();
+      if (!_alarmStopped) {
+        HapticFeedback.heavyImpact();
+      }
     });
+
     HapticFeedback.mediumImpact();
   }
 
   void _stopCardiovascularAlarm() {
     _alarmStopped = true;
-    _volumeTimer?.cancel();
-    _instructionTimer?.cancel();
+    _guidanceTimer?.cancel();
     _hapticTimer?.cancel();
-    unawaited(_alarmPlayer.stop());
+    _routingTimer?.cancel();
+    unawaited(_platformAlarm.stopEmergencyMode());
+    unawaited(WakelockPlus.disable());
+  }
+
+  Future<bool> _confirmStopAlarm() async {
+    final bool? shouldStop = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('¿Detener alarma?'),
+        content: const Text('La alerta seguirá activa hasta que confirmes que deseas detenerla.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Continuar alarma'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Detener alarma'),
+          ),
+        ],
+      ),
+    );
+    return shouldStop ?? false;
+  }
+
+  Future<void> _handleBackAttempt(bool didPop) async {
+    if (didPop || _canPop) return;
+    if (await _confirmStopAlarm()) _finish();
   }
 
   @override
@@ -128,6 +153,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
         : l10n.t('alert_notification_sent');
     return PopScope(
       canPop: _canPop,
+      onPopInvoked: (bool didPop) => unawaited(_handleBackAttempt(didPop)),
       child: Scaffold(
         backgroundColor: const Color(0xFF7F1D1D),
         body: SafeArea(
@@ -239,16 +265,28 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                   _ActionGuidanceCard(step: _cardioActionSteps[_actionStep]),
                 ],
                 const SizedBox(height: 24),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.red.shade900,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(58),
+                if (isCardiovascularAlert)
+                  _EmergencyActionGrid(
+                    onSafe: () => unawaited(_confirmStopAlarm().then((bool stop) {
+                      if (stop) _finish();
+                    })),
+                    onCall: () => HapticFeedback.heavyImpact(),
+                    onSms: () => _controller.start(),
+                    onStop: () => unawaited(_confirmStopAlarm().then((bool stop) {
+                      if (stop) _finish();
+                    })),
+                  )
+                else
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.red.shade900,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(58),
+                    ),
+                    onPressed: _finish,
+                    icon: const Icon(Icons.call_end),
+                    label: Text(l10n.t('alert_finish')),
                   ),
-                  onPressed: _finish,
-                  icon: const Icon(Icons.call_end),
-                  label: Text(isCardiovascularAlert ? 'Detener alarma' : l10n.t('alert_finish')),
-                ),
               ],
             ),
           ),
@@ -271,44 +309,6 @@ const List<String> _cardioActionSteps = <String>[
   'Paso 4: si está consciente y en reposo, repite la medición.',
   'Paso 5: no ignores una frecuencia cardíaca muy baja o muy alta si hay síntomas.',
 ];
-
-Uint8List _buildAlarmToneWavBytes() {
-  const int sampleRate = 44100;
-  const int durationMs = 700;
-  final int totalSamples = (sampleRate * (durationMs / 1000)).round();
-  final ByteData wav = ByteData(44 + totalSamples * 2);
-
-  void putString(int offset, String value) {
-    for (int index = 0; index < value.length; index++) {
-      wav.setUint8(offset + index, value.codeUnitAt(index));
-    }
-  }
-
-  putString(0, 'RIFF');
-  wav.setUint32(4, 36 + totalSamples * 2, Endian.little);
-  putString(8, 'WAVE');
-  putString(12, 'fmt ');
-  wav.setUint32(16, 16, Endian.little);
-  wav.setUint16(20, 1, Endian.little);
-  wav.setUint16(22, 1, Endian.little);
-  wav.setUint32(24, sampleRate, Endian.little);
-  wav.setUint32(28, sampleRate * 2, Endian.little);
-  wav.setUint16(32, 2, Endian.little);
-  wav.setUint16(34, 16, Endian.little);
-  putString(36, 'data');
-  wav.setUint32(40, totalSamples * 2, Endian.little);
-
-  for (int i = 0; i < totalSamples; i++) {
-    final double t = i / sampleRate;
-    final double frequency = i < totalSamples ~/ 2 ? 660 : 880;
-    final double attack = (i / (sampleRate * 0.06)).clamp(0, 1).toDouble();
-    final double release = ((totalSamples - i) / (sampleRate * 0.08)).clamp(0, 1).toDouble();
-    final double envelope = math.min(attack, release);
-    final double sample = math.sin(2 * math.pi * frequency * t) * envelope * 0.35;
-    wav.setInt16(44 + i * 2, (sample * 32767).round(), Endian.little);
-  }
-  return wav.buffer.asUint8List();
-}
 
 class _ActionGuidanceCard extends StatelessWidget {
   const _ActionGuidanceCard({required this.step});
@@ -357,4 +357,96 @@ class _Detail extends StatelessWidget {
       child: Text('$label: $value'),
     );
   }
+}
+
+class _EmergencyActionGrid extends StatelessWidget {
+  const _EmergencyActionGrid({
+    required this.onSafe,
+    required this.onCall,
+    required this.onSms,
+    required this.onStop,
+  });
+
+  final VoidCallback onSafe;
+  final VoidCallback onCall;
+  final VoidCallback onSms;
+  final VoidCallback onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Estoy bien',
+                icon: Icons.check_circle_outline,
+                color: const Color(0xFF1565C0),
+                onPressed: onSafe,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Llamar emergencia',
+                icon: Icons.call,
+                color: const Color(0xFFD32F2F),
+                onPressed: onCall,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Enviar SMS',
+                icon: Icons.sms_outlined,
+                color: const Color(0xFF455A64),
+                onPressed: onSms,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Detener alarma',
+                icon: Icons.call_end,
+                color: const Color(0xFF7F1D1D),
+                onPressed: onStop,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _EmergencyButton extends StatelessWidget {
+  const _EmergencyButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(58),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: Text(label, textAlign: TextAlign.center),
+      );
 }
