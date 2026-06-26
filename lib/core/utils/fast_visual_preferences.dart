@@ -87,6 +87,7 @@ class FastFinalHistoryRecord {
     this.alertAction,
     this.hasCardioContext = false,
     this.omittedModules = const <String>[],
+    this.sessionId,
   });
 
   final double finalScore;
@@ -97,6 +98,7 @@ class FastFinalHistoryRecord {
   final String? alertAction;
   final bool hasCardioContext;
   final List<String> omittedModules;
+  final String? sessionId;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
         'finalScore': finalScore,
@@ -107,6 +109,7 @@ class FastFinalHistoryRecord {
         if (alertAction != null) 'alertAction': alertAction,
         'hasCardioContext': hasCardioContext,
         'omittedModules': omittedModules,
+        if (sessionId != null) 'sessionId': sessionId,
       };
 
   static FastFinalHistoryRecord fromJson(Map<String, dynamic> json) => FastFinalHistoryRecord(
@@ -118,6 +121,7 @@ class FastFinalHistoryRecord {
         alertAction: json['alertAction'] as String?,
         hasCardioContext: json['hasCardioContext'] as bool? ?? false,
         omittedModules: (json['omittedModules'] as List<dynamic>? ?? const <dynamic>[]).whereType<String>().toList(),
+        sessionId: json['sessionId'] as String?,
       );
 }
 
@@ -186,9 +190,12 @@ class FastVisualPreferences {
     String? alertAction,
     bool hasCardioContext = false,
     List<String> omittedModules = const <String>[],
+    String? sessionId,
   }) async {
     _resetIfNewDay();
     final DateTime now = DateTime.now();
+    final List<String> recordSessionIds = moduleRecords.values.map((FastHistoryRecord item) => item.sessionId).whereType<String>().toList();
+    final String? effectiveSessionId = sessionId ?? (recordSessionIds.isEmpty ? null : recordSessionIds.first);
     final List<FastHistoryRecord> history = loadHistory();
     for (final FastHistoryRecord source in moduleRecords.values) {
       final FastVisualStatus next = source.visualStatus ?? statusForScore(source.score);
@@ -203,7 +210,7 @@ class FastVisualPreferences {
         score: source.score.clamp(0, 100).toDouble(),
         createdAt: now,
         visualStatus: next,
-        sessionId: source.sessionId,
+        sessionId: source.sessionId ?? effectiveSessionId,
         internalScore: source.internalScore?.clamp(0, 100).toDouble(),
         riskScore: (source.riskScore ?? source.score).clamp(0, 100).toDouble(),
         qualityStatus: source.qualityStatus,
@@ -223,6 +230,7 @@ class FastVisualPreferences {
       alertAction: alertAction,
       hasCardioContext: hasCardioContext,
       omittedModules: omittedModules,
+      sessionId: effectiveSessionId,
     );
   }
 
@@ -256,6 +264,7 @@ class FastVisualPreferences {
     String? alertAction,
     bool hasCardioContext = false,
     List<String> omittedModules = const <String>[],
+    String? sessionId,
   }) async {
     final FastFinalHistoryRecord record = FastFinalHistoryRecord(
       finalScore: finalScore.clamp(0, 100).toDouble(),
@@ -266,11 +275,13 @@ class FastVisualPreferences {
       alertAction: alertAction,
       hasCardioContext: hasCardioContext,
       omittedModules: omittedModules,
+      sessionId: sessionId,
     );
     final List<FastFinalHistoryRecord> history = loadFinalHistory();
     if (history.any((FastFinalHistoryRecord item) =>
         item.category == record.category &&
         item.finalScore == record.finalScore &&
+        item.sessionId == record.sessionId &&
         record.createdAt.difference(item.createdAt).abs() < const Duration(minutes: 1))) {
       return;
     }
@@ -307,6 +318,7 @@ class FastVisualPreferences {
       alertAction: alertAction,
       hasCardioContext: current.hasCardioContext,
       omittedModules: current.omittedModules,
+      sessionId: current.sessionId,
     );
     await _preferences.setStringList(
       _finalHistoryKey,

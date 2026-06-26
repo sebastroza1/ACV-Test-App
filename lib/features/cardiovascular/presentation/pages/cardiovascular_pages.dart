@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:printing/printing.dart';
 
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
@@ -10,6 +11,9 @@ import '../../../../core/presentation/home_screen.dart';
 import '../../../../features/alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../../features/alert_tests/domain/alert_test_models.dart';
 import '../../../../features/face_test/presentation/pages/face_test_page.dart';
+import '../../../../features/history_export/data/history_pdf_service.dart';
+import '../../../../features/history_export/data/history_report_builder.dart';
+import '../../../../features/history_export/domain/entities/history_report_data.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../cubit/cardiovascular_cubit.dart';
 
@@ -948,9 +952,16 @@ class _InfoCard extends StatelessWidget {
   }
 }
 
-class CardiovascularHistoryPage extends StatelessWidget {
+class CardiovascularHistoryPage extends StatefulWidget {
   const CardiovascularHistoryPage({super.key});
   static const String routeName = '/cardio/history';
+
+  @override
+  State<CardiovascularHistoryPage> createState() => _CardiovascularHistoryPageState();
+}
+
+class _CardiovascularHistoryPageState extends State<CardiovascularHistoryPage> {
+  bool _isExporting = false;
 
   @override
   Widget build(BuildContext context) {
@@ -968,12 +979,18 @@ class CardiovascularHistoryPage extends StatelessWidget {
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text(l10n.t('cardio_history_empty'), textAlign: TextAlign.center),
+                child: Column(mainAxisSize: MainAxisSize.min, children: <Widget>[
+                  Text(l10n.t('cardio_history_empty'), textAlign: TextAlign.center),
+                  const SizedBox(height: 16),
+                  _ExportReportButton(isExporting: _isExporting, onPressed: _exportPdf),
+                ]),
               ),
             )
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                _ExportReportButton(isExporting: _isExporting, onPressed: _exportPdf),
+                const SizedBox(height: 16),
                 _WeeklyPressureChart(measurements: pressureHistory, l10n: l10n),
                 const SizedBox(height: 16),
                 for (final DateTime day in days) ...<Widget>[
@@ -985,6 +1002,24 @@ class CardiovascularHistoryPage extends StatelessWidget {
     );
   }
 
+  Future<void> _exportPdf() async {
+    if (_isExporting) return;
+    setState(() => _isExporting = true);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('Generando informe PDF...')));
+    try {
+      final bytes = await getIt<HistoryPdfService>().buildPdf();
+      await Printing.sharePdf(bytes: bytes, filename: 'informe_acv_test.pdf');
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('Informe PDF generado.')));
+    } catch (_) {
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(content: Text('No se pudo generar el informe PDF.')));
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
   Map<DateTime, _DailyHistory> _groupHistory(
     List<CardioMeasurement> pressureHistory,
     List<FastHistoryRecord> fastHistory,
@@ -992,28 +1027,44 @@ class CardiovascularHistoryPage extends StatelessWidget {
   ) {
     final Map<DateTime, _DailyHistory> grouped = <DateTime, _DailyHistory>{};
     DateTime key(DateTime value) => DateTime(value.year, value.month, value.day);
-    for (final CardioMeasurement measurement in pressureHistory) {
+    final List<CardioMeasurement> pressureSorted = pressureHistory.toList()
+      ..sort((CardioMeasurement a, CardioMeasurement b) => b.createdAt.compareTo(a.createdAt));
+    for (final CardioMeasurement measurement in pressureSorted) {
       (grouped[key(measurement.createdAt)] ??= _DailyHistory()).pressures.add(measurement);
     }
-    for (final FastHistoryRecord record in fastHistory) {
-      (grouped[key(record.createdAt)] ??= _DailyHistory()).fast.add(record);
-    }
-    for (final FastFinalHistoryRecord record in finalFastHistory) {
-      (grouped[key(record.createdAt)] ??= _DailyHistory()).finalFast.add(record);
+    final List<FastSessionReport> sessions = HistoryReportBuilder.buildFastSessions(fastHistory, finalFastHistory);
+    for (final FastSessionReport session in sessions) {
+      (grouped[key(session.startedAt)] ??= _DailyHistory()).fastSessions.add(session);
     }
     for (final _DailyHistory history in grouped.values) {
-      history.pressures.sort((CardioMeasurement a, CardioMeasurement b) => a.createdAt.compareTo(b.createdAt));
-      history.fast.sort((FastHistoryRecord a, FastHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
-      history.finalFast.sort((FastFinalHistoryRecord a, FastFinalHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
+      history.pressures.sort((CardioMeasurement a, CardioMeasurement b) => b.createdAt.compareTo(a.createdAt));
+      history.fastSessions.sort((FastSessionReport a, FastSessionReport b) => b.startedAt.compareTo(a.startedAt));
     }
     return grouped;
   }
 }
 
+class _ExportReportButton extends StatelessWidget {
+  const _ExportReportButton({required this.isExporting, required this.onPressed});
+
+  final bool isExporting;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return FilledButton.icon(
+      onPressed: isExporting ? null : onPressed,
+      icon: isExporting
+          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.picture_as_pdf_outlined),
+      label: Text(isExporting ? 'Generando informe...' : 'Exportar informe clínico'),
+    );
+  }
+}
+
 class _DailyHistory {
   final List<CardioMeasurement> pressures = <CardioMeasurement>[];
-  final List<FastHistoryRecord> fast = <FastHistoryRecord>[];
-  final List<FastFinalHistoryRecord> finalFast = <FastFinalHistoryRecord>[];
+  final List<FastSessionReport> fastSessions = <FastSessionReport>[];
 }
 
 class _DailyHistorySection extends StatelessWidget {
@@ -1036,15 +1087,93 @@ class _DailyHistorySection extends StatelessWidget {
           children: <Widget>[
             Text(_dayLabel(day, l10n), style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 12),
-            for (final CardioMeasurement measurement in history.pressures) ...<Widget>[
-              _PressureHistoryCard(measurement: measurement, l10n: l10n),
-              const SizedBox(height: 10),
-            ],
-            _FastDaySummary(records: history.fast, finalRecords: history.finalFast, l10n: l10n),
+            Text('Historial cardiovascular', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            if (history.pressures.isEmpty)
+              Text(l10n.t('history_no_record'))
+            else
+              for (final CardioMeasurement measurement in history.pressures) ...<Widget>[
+                _PressureHistoryCard(measurement: measurement, l10n: l10n),
+                const SizedBox(height: 10),
+              ],
+            const SizedBox(height: 8),
+            Text('Historial FAST', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            if (history.fastSessions.isEmpty)
+              Text(l10n.t('history_no_record'))
+            else
+              for (final FastSessionReport session in history.fastSessions) ...<Widget>[
+                _FastSessionCard(session: session, l10n: l10n),
+                const SizedBox(height: 10),
+              ],
           ],
         ),
       ),
     );
+  }
+}
+
+class _FastSessionCard extends StatelessWidget {
+  const _FastSessionCard({required this.session, required this.l10n});
+
+  final FastSessionReport session;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final FastFinalHistoryRecord? finalRecord = session.finalRecord;
+    final double colorScore = finalRecord?.finalScore ?? _maxModuleScore();
+    final Color color = colorScore >= 70 ? const Color(0xFFD32F2F) : colorScore >= 40 ? const Color(0xFFE09F00) : const Color(0xFF238636);
+    return Card(
+      elevation: 0,
+      color: color.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: color.withValues(alpha: 0.28))),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Row(children: <Widget>[
+            Icon(Icons.fact_check_outlined, color: color),
+            const SizedBox(width: 8),
+            Expanded(child: Text('FAST ${_timeLabel(session.startedAt)}${session.isEstimated ? ' · agrupación estimada' : ''}', style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 16))),
+          ]),
+          const SizedBox(height: 8),
+          Text(finalRecord == null ? 'Resultado final: ${l10n.t('history_no_record')}' : '${l10n.t('result_score')}: ${finalRecord.finalScore.toStringAsFixed(0)}% · ${l10n.t(finalRecord.category)}'),
+          if (finalRecord != null) Text('Módulos omitidos: ${finalRecord.omittedModules.isEmpty ? 'Ninguno' : finalRecord.omittedModules.join(', ')}'),
+          const SizedBox(height: 8),
+          for (final FastModule module in FastModule.values) _FastSessionModuleLine(module: module, record: session.recordFor(module), l10n: l10n),
+        ]),
+      ),
+    );
+  }
+
+  double _maxModuleScore() {
+    if (session.records.isEmpty) return 0;
+    return session.records.map((FastHistoryRecord record) => record.skipped ? 0.0 : record.score).reduce((double a, double b) => a > b ? a : b);
+  }
+}
+
+class _FastSessionModuleLine extends StatelessWidget {
+  const _FastSessionModuleLine({required this.module, required this.record, required this.l10n});
+
+  final FastModule module;
+  final FastHistoryRecord? record;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final String label = switch (module) { FastModule.face => 'Face', FastModule.arm => 'Arm', FastModule.speech => 'Speech' };
+    final FastHistoryRecord? moduleRecord = record;
+    if (moduleRecord == null) return Text('$label: ${l10n.t('history_no_record')}');
+    if (moduleRecord.skipped) return Text('$label: Omitido · ${_timeLabel(moduleRecord.createdAt)}');
+    final FastVisualStatus visualStatus = moduleRecord.visualStatus ?? getIt<FastVisualPreferences>().statusForScore(moduleRecord.score);
+    final String statusLabel = switch (visualStatus) {
+      FastVisualStatus.none => l10n.t('home_status_pending'),
+      FastVisualStatus.healthy => l10n.t('home_status_healthy'),
+      FastVisualStatus.suspicion => l10n.t('home_status_suspicion'),
+      FastVisualStatus.highRisk => l10n.t('home_status_high'),
+    };
+    final String risk = moduleRecord.riskScore == null ? '' : ' · Riesgo ${moduleRecord.riskScore!.toStringAsFixed(0)}%';
+    return Text('$label: $statusLabel · ${moduleRecord.score.toStringAsFixed(0)}%$risk · ${_timeLabel(moduleRecord.createdAt)}');
   }
 }
 
@@ -1101,83 +1230,25 @@ class _DayPeriodStyle {
   final Color foreground;
 }
 
-class _FastDaySummary extends StatelessWidget {
-  const _FastDaySummary({required this.records, required this.finalRecords, required this.l10n});
 
-  final List<FastHistoryRecord> records;
-  final List<FastFinalHistoryRecord> finalRecords;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final bool hasRecords = records.isNotEmpty;
-    // Visual daily average for the history card. The clinical final FAST result,
-    // when available from a complete FAST flow, is stored separately in finalRecords.
-    final double average = hasRecords ? records.map((FastHistoryRecord e) => e.score).reduce((double a, double b) => a + b) / records.length : 0;
-    final FastFinalHistoryRecord? finalRecord = finalRecords.isEmpty ? null : finalRecords.last;
-    final double colorScore = finalRecord?.finalScore ?? average;
-    final Color color = !hasRecords && finalRecord == null ? Colors.grey : colorScore >= 70 ? const Color(0xFFD32F2F) : colorScore >= 40 ? const Color(0xFFE09F00) : const Color(0xFF238636);
-    return Card(
-      elevation: 0,
-      color: color.withValues(alpha: 0.09),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: color.withValues(alpha: 0.35))),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          Row(children: <Widget>[
-            Icon(Icons.fact_check_outlined, color: color),
-            const SizedBox(width: 8),
-            Text(l10n.t('history_fast_day'), style: TextStyle(color: color, fontWeight: FontWeight.w800, fontSize: 16)),
-            const Spacer(),
-            if (hasRecords) Text('${l10n.t('history_average')} ${average.toStringAsFixed(0)}%', style: TextStyle(color: color, fontWeight: FontWeight.w700)),
-          ]),
-          const SizedBox(height: 10),
-          if (!hasRecords && finalRecord == null) Text(l10n.t('history_no_record')) else if (finalRecord != null) Text('${l10n.t('result_score')}: ${finalRecord.finalScore.toStringAsFixed(0)}% · ${l10n.t(finalRecord.category)}'),
-          for (final FastModule module in FastModule.values) _FastModuleSummaryLine(module: module, records: records.where((FastHistoryRecord e) => e.module == module).toList(), l10n: l10n),
-        ]),
-      ),
-    );
-  }
-}
-
-class _FastModuleSummaryLine extends StatelessWidget {
-  const _FastModuleSummaryLine({required this.module, required this.records, required this.l10n});
-  final FastModule module;
-  final List<FastHistoryRecord> records;
-  final AppLocalizations l10n;
-
-  @override
-  Widget build(BuildContext context) {
-    final String label = switch (module) { FastModule.face => 'Face / F', FastModule.arm => 'Arm / A', FastModule.speech => 'Speech / S' };
-    if (records.isEmpty) return Text('$label: ${l10n.t('history_no_record')}');
-    final double min = records.map((FastHistoryRecord e) => e.score).reduce((double a, double b) => a < b ? a : b);
-    final double max = records.map((FastHistoryRecord e) => e.score).reduce((double a, double b) => a > b ? a : b);
-    final FastVisualStatus visualStatus = records
-        .map((FastHistoryRecord e) => e.visualStatus ?? getIt<FastVisualPreferences>().statusForScore(e.score))
-        .reduce((FastVisualStatus a, FastVisualStatus b) => a.index > b.index ? a : b);
-    final String statusLabel = switch (visualStatus) {
-      FastVisualStatus.none => l10n.t('home_status_pending'),
-      FastVisualStatus.healthy => l10n.t('home_status_healthy'),
-      FastVisualStatus.suspicion => l10n.t('home_status_suspicion'),
-      FastVisualStatus.highRisk => l10n.t('home_status_high'),
-    };
-    final String times = records.map((FastHistoryRecord e) => _timeLabel(e.createdAt)).join(', ');
-    return Text('$label: $statusLabel · ${l10n.t('history_minimum')} ${min.toStringAsFixed(0)}% / ${l10n.t('history_maximum')} ${max.toStringAsFixed(0)}% · $times');
-  }
-}
-
-
-class _WeeklyPressureChart extends StatelessWidget {
+class _WeeklyPressureChart extends StatefulWidget {
   const _WeeklyPressureChart({required this.measurements, required this.l10n});
 
   final List<CardioMeasurement> measurements;
   final AppLocalizations l10n;
 
   @override
+  State<_WeeklyPressureChart> createState() => _WeeklyPressureChartState();
+}
+
+class _WeeklyPressureChartState extends State<_WeeklyPressureChart> {
+  CardioMeasurement? selected;
+
+  @override
   Widget build(BuildContext context) {
     final DateTime now = DateTime.now();
     final DateTime start = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6));
-    final List<CardioMeasurement> weekly = measurements.where((CardioMeasurement item) {
+    final List<CardioMeasurement> weekly = widget.measurements.where((CardioMeasurement item) {
       final bool hasPressure = item.averageSystolic != null && item.averageDiastolic != null;
       final bool hasPulse = item.averageHeartRate != null;
       return !item.createdAt.isBefore(start) && (hasPressure || hasPulse);
@@ -1189,19 +1260,70 @@ class _WeeklyPressureChart extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
-          Text(l10n.t('history_weekly_pressure_chart'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
+          Text(widget.l10n.t('history_weekly_pressure_chart'), style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
           if (weekly.length < 2)
-            Text(l10n.t('history_no_weekly_chart_data'))
+            Text(widget.l10n.t('history_no_weekly_chart_data'))
           else ...<Widget>[
-            _ChartLegend(l10n: l10n),
+            _ChartLegend(l10n: widget.l10n),
             const SizedBox(height: 10),
-            SizedBox(height: 220, child: CustomPaint(painter: _PressureChartPainter(weekly, l10n), child: const SizedBox.expand())),
+            if (selected != null) _SelectedMeasurementInfo(measurement: selected!, l10n: widget.l10n),
+            SizedBox(
+              height: 240,
+              child: LayoutBuilder(
+                builder: (BuildContext context, BoxConstraints constraints) {
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapDown: (TapDownDetails details) => setState(() => selected = _nearestMeasurement(weekly, details.localPosition, constraints.biggest)),
+                    child: CustomPaint(painter: _PressureChartPainter(weekly, widget.l10n), child: const SizedBox.expand()),
+                  );
+                },
+              ),
+            ),
             const SizedBox(height: 14),
-            if (summary != null) _WeeklySummaryView(summary: summary, l10n: l10n),
+            if (summary != null) _WeeklySummaryView(summary: summary, l10n: widget.l10n),
           ],
         ]),
       ),
+    );
+  }
+
+  CardioMeasurement _nearestMeasurement(List<CardioMeasurement> measurements, Offset position, Size size) {
+    const double leftPadding = 34;
+    const double rightPadding = 12;
+    final double chartWidth = size.width - leftPadding - rightPadding;
+    double xFor(int index) => measurements.length == 1 ? leftPadding : leftPadding + chartWidth * index / (measurements.length - 1);
+    int nearest = 0;
+    double bestDistance = double.infinity;
+    for (int i = 0; i < measurements.length; i++) {
+      final double distance = (position.dx - xFor(i)).abs();
+      if (distance < bestDistance) {
+        bestDistance = distance;
+        nearest = i;
+      }
+    }
+    return measurements[nearest];
+  }
+}
+
+class _SelectedMeasurementInfo extends StatelessWidget {
+  const _SelectedMeasurementInfo({required this.measurement, required this.l10n});
+
+  final CardioMeasurement measurement;
+  final AppLocalizations l10n;
+
+  @override
+  Widget build(BuildContext context) {
+    final String pressure = measurement.averageSystolic == null || measurement.averageDiastolic == null
+        ? l10n.t('common_not_recorded')
+        : '${measurement.averageSystolic}/${measurement.averageDiastolic} mmHg';
+    final String pulse = measurement.averageHeartRate == null ? l10n.t('common_not_recorded') : '${measurement.averageHeartRate} ${l10n.t('cardio_bpm_unit')}';
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: const Color(0xFFEAF2FF), borderRadius: BorderRadius.circular(12)),
+      child: Text('${_shortDateLabel(measurement.createdAt)} ${_timeLabel(measurement.createdAt)} · PA $pressure · Pulso $pulse', style: const TextStyle(fontWeight: FontWeight.w700)),
     );
   }
 }
@@ -1345,6 +1467,8 @@ class _PressureChartPainter extends CustomPainter {
       _paintText(canvas, textPainter, '$labelValue', Offset(0, y - 8), Colors.grey.shade600, 10, width: leftPadding - 6);
     }
 
+    final bool showValueLabels = measurements.length <= 8;
+
     void drawSeries(int? Function(CardioMeasurement) read, Color color, {double labelOffset = -18}) {
       final Paint linePaint = Paint()..color = color..strokeWidth = 2.4..style = PaintingStyle.stroke..strokeCap = StrokeCap.round;
       final Paint pointPaint = Paint()..color = color..style = PaintingStyle.fill;
@@ -1369,7 +1493,9 @@ class _PressureChartPainter extends CustomPainter {
         canvas.drawCircle(point, 4.5, Paint()..color = Colors.white..style = PaintingStyle.fill);
         canvas.drawCircle(point, 4.5, Paint()..color = color..strokeWidth = 2..style = PaintingStyle.stroke);
         canvas.drawCircle(point, 2.3, pointPaint);
-        _paintText(canvas, textPainter, '$value', Offset(point.dx - 15, point.dy + labelOffset), color, 10, width: 30);
+        if (showValueLabels) {
+          _paintText(canvas, textPainter, '$value', Offset(point.dx - 15, point.dy + labelOffset), color, 10, width: 30);
+        }
       }
     }
 
@@ -1377,9 +1503,20 @@ class _PressureChartPainter extends CustomPainter {
     drawSeries((CardioMeasurement item) => item.averageDiastolic, diastolicColor, labelOffset: 8);
     drawSeries((CardioMeasurement item) => item.averageHeartRate, pulseColor, labelOffset: -8);
 
+    DateTime? previousDay;
+    final int labelStep = measurements.length <= 8 ? 1 : (measurements.length / 6).ceil();
     for (int i = 0; i < measurements.length; i++) {
       final DateTime date = measurements[i].createdAt;
-      _paintText(canvas, textPainter, _shortDayLabel(date, l10n), Offset(xFor(i) - 22, chartRect.bottom + 12), Colors.grey.shade700, 10, width: 44);
+      final DateTime day = DateTime(date.year, date.month, date.day);
+      final bool dayChanged = previousDay == null || day != previousDay;
+      final bool sampled = i == 0 || i == measurements.length - 1 || i % labelStep == 0;
+      if (dayChanged || sampled) {
+        _paintText(canvas, textPainter, _shortDateLabel(date), Offset(xFor(i) - 22, chartRect.bottom + 8), Colors.grey.shade700, 10, width: 44);
+        if (measurements.length <= 10) {
+          _paintText(canvas, textPainter, _timeLabel(date), Offset(xFor(i) - 22, chartRect.bottom + 22), Colors.grey.shade500, 9, width: 44);
+        }
+      }
+      previousDay = day;
     }
   }
 
@@ -1392,6 +1529,8 @@ class _PressureChartPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _PressureChartPainter oldDelegate) => oldDelegate.measurements != measurements || oldDelegate.l10n.locale != l10n.locale;
 }
+
+String _shortDateLabel(DateTime value) => '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}';
 
 String _timeLabel(DateTime value) => '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 

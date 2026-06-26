@@ -21,6 +21,8 @@ import '../../features/face_test/data/datasources/face_capture_data_source.dart'
 import '../../features/face_test/data/datasources/hybrid_face_service.dart';
 import '../../features/face_test/data/processors/hybrid_face_analyzer.dart';
 import '../../features/face_test/presentation/bloc/face_test_bloc.dart';
+import '../../features/history_export/data/history_pdf_service.dart';
+import '../../features/history_export/data/history_report_builder.dart';
 import '../../features/result_test/domain/services/score_engine.dart';
 import '../../features/result_test/domain/usecases/calculate_final_assessment_usecase.dart';
 import '../../features/result_test/presentation/bloc/result_test_bloc.dart';
@@ -132,6 +134,14 @@ Future<void> configureDependencies() async {
         localeProvider: () => getIt<LocaleCubit>().state,
       ),
     )
+    ..registerLazySingleton<HistoryReportBuilder>(
+      () => HistoryReportBuilder(
+        cardioRepository: getIt(),
+        fastVisualPreferences: getIt(),
+        userProfileRepository: getIt(),
+      ),
+    )
+    ..registerLazySingleton<HistoryPdfService>(() => HistoryPdfService(getIt()))
     ..registerFactory<CardiovascularCubit>(() => CardiovascularCubit(getIt(), getIt(), getIt(), getIt()));
 
   await getIt<CardioNotificationService>().initialize();
