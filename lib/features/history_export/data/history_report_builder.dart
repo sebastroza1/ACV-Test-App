@@ -1,8 +1,8 @@
-import '../../../../core/utils/fast_visual_preferences.dart';
-import '../../../cardiovascular/domain/entities/cardio_models.dart';
-import '../../../cardiovascular/domain/repositories/cardio_repository.dart';
-import '../../../user_profile/domain/entities/user_profile.dart';
-import '../../../user_profile/domain/repositories/user_profile_repository.dart';
+import '../../../core/utils/fast_visual_preferences.dart';
+import '../../cardiovascular/domain/entities/cardio_models.dart';
+import '../../cardiovascular/domain/repositories/cardio_repository.dart';
+import '../../user_profile/domain/entities/user_profile.dart';
+import '../../user_profile/domain/repositories/user_profile_repository.dart';
 import '../domain/entities/history_report_data.dart';
 
 class HistoryReportBuilder {

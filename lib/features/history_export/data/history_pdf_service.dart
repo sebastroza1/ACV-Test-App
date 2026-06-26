@@ -3,9 +3,9 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import '../../../../core/utils/fast_visual_preferences.dart';
-import '../../../cardiovascular/domain/entities/cardio_models.dart';
-import '../../../user_profile/domain/entities/user_profile.dart';
+import '../../../core/utils/fast_visual_preferences.dart';
+import '../../cardiovascular/domain/entities/cardio_models.dart';
+import '../../user_profile/domain/entities/user_profile.dart';
 import '../domain/entities/history_report_data.dart';
 import 'history_report_builder.dart';
 
@@ -153,7 +153,7 @@ class HistoryPdfService {
       _empty(item.notes),
     ]).toList();
     return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: <pw.Widget>[
-      pw.Table.fromTextArray(
+      pw.TableHelper.fromTextArray(
         headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#EAF2FF')),
         headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8),
         cellStyle: const pw.TextStyle(fontSize: 7),
@@ -162,7 +162,7 @@ class HistoryPdfService {
         data: vitalRows,
       ),
       pw.SizedBox(height: 8),
-      pw.Table.fromTextArray(
+      pw.TableHelper.fromTextArray(
         headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#F4F7FB')),
         headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8),
         cellStyle: const pw.TextStyle(fontSize: 7),
@@ -205,7 +205,7 @@ class HistoryPdfService {
             pw.Text(finalRecord == null ? 'Resultado final: No registrado' : 'Resultado final: ${finalRecord.finalScore.toStringAsFixed(0)}% · ${_category(finalRecord.category)}'),
             if (finalRecord != null) pw.Text('Omitidos: ${finalRecord.omittedModules.isEmpty ? 'Ninguno' : finalRecord.omittedModules.join(', ')}'),
             pw.SizedBox(height: 6),
-            pw.Table.fromTextArray(
+            pw.TableHelper.fromTextArray(
               headerDecoration: pw.BoxDecoration(color: PdfColor.fromHex('#F4F7FB')),
               headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 8),
               cellStyle: const pw.TextStyle(fontSize: 8),
@@ -238,7 +238,7 @@ class HistoryPdfService {
         ),
       );
 
-  pw.Widget _keyValueTable(List<List<String>> rows) => pw.Table.fromTextArray(
+  pw.Widget _keyValueTable(List<List<String>> rows) => pw.TableHelper.fromTextArray(
         cellAlignment: pw.Alignment.centerLeft,
         headerCount: 0,
         cellStyle: const pw.TextStyle(fontSize: 9),
