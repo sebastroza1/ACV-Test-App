@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/di/injection_container.dart';
 import '../../../../core/i18n/app_localizations.dart';
 import '../../../../core/presentation/home_screen.dart';
+import '../../../../core/utils/fast_test_session_manager.dart';
 import '../../../../core/utils/fast_visual_preferences.dart';
 import '../../../alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../arm_test/domain/entities/arm_assessment.dart';
@@ -65,11 +66,12 @@ class _ResultPageState extends State<ResultPage> {
     _saved = true;
     _latestCardio = _loadLatestCardio();
     _profile = await getIt<UserProfileRepository>().getProfile();
+    final String sessionId = 'fast_${getIt<FastTestSessionManager>().sessionVersion}_${DateTime.now().microsecondsSinceEpoch}';
     final int alertCount = _fastAlertCount();
     final List<String> alteredModules = _alteredModules();
     final List<String> omittedModules = _omittedModules();
     await getIt<FastVisualPreferences>().recordCompleteFastResult(
-      moduleRecords: _moduleRecordsFor(),
+      moduleRecords: _moduleRecordsFor(sessionId),
       finalScore: _overallVisualScore(),
       category: _overallCategoryKey(),
       fastAlertCount: alertCount,
@@ -77,6 +79,7 @@ class _ResultPageState extends State<ResultPage> {
       alertAction: _initialAlertAction(alertCount),
       hasCardioContext: _latestCardio != null,
       omittedModules: omittedModules,
+      sessionId: sessionId,
     );
     final CardioNotificationService notifications = getIt<CardioNotificationService>();
     await notifications.showFastCompleted();
@@ -238,12 +241,13 @@ class _ResultPageState extends State<ResultPage> {
     );
   }
 
-  Map<FastModule, FastHistoryRecord> _moduleRecordsFor() {
+  Map<FastModule, FastHistoryRecord> _moduleRecordsFor(String sessionId) {
     return <FastModule, FastHistoryRecord>{
       FastModule.face: FastHistoryRecord(
         module: FastModule.face,
         score: widget.payload.faceSkipped ? 0 : widget.payload.faceAssessment.score,
         createdAt: DateTime.now(),
+        sessionId: sessionId,
         visualStatus: widget.payload.faceSkipped ? FastVisualStatus.none : getIt<FastVisualPreferences>().statusForScore(widget.payload.faceAssessment.score),
         internalScore: widget.payload.faceSkipped ? null : widget.payload.faceAssessment.score,
         riskScore: widget.payload.faceSkipped ? 0 : widget.payload.faceAssessment.score,
@@ -254,6 +258,7 @@ class _ResultPageState extends State<ResultPage> {
         module: FastModule.arm,
         score: widget.payload.armSkipped ? 0 : widget.payload.armAssessment.score,
         createdAt: DateTime.now(),
+        sessionId: sessionId,
         visualStatus: widget.payload.armSkipped ? FastVisualStatus.none : getIt<FastVisualPreferences>().statusForScore(widget.payload.armAssessment.score),
         internalScore: widget.payload.armSkipped ? null : widget.payload.armAssessment.score,
         riskScore: widget.payload.armSkipped ? 0 : widget.payload.armAssessment.score,
@@ -264,6 +269,7 @@ class _ResultPageState extends State<ResultPage> {
         module: FastModule.speech,
         score: _speechVisualScore,
         createdAt: DateTime.now(),
+        sessionId: sessionId,
         visualStatus: _isSpeechSkippedOrNoData ? FastVisualStatus.none : _visualStatusForSpeech(widget.payload.speechAssessment),
         internalScore: _isSpeechSkippedOrNoData ? null : widget.payload.speechAssessment.score,
         riskScore: _speechVisualScore,
