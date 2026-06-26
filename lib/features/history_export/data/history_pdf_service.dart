@@ -478,6 +478,8 @@ class HistoryPdfService {
     );
   }
 
+  pw.Widget _mutedText(String text) => pw.Text(text, style: pw.TextStyle(color: _textGrey, fontSize: 9));
+
   pw.Widget _emptyState(String text) {
     return pw.Container(
       width: double.infinity,
