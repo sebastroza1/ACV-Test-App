@@ -10,6 +10,8 @@ import '../../../../core/presentation/home_screen.dart';
 import '../../../../features/alert_tests/presentation/automatic_alert_launcher.dart';
 import '../../../../features/alert_tests/domain/alert_test_models.dart';
 import '../../../../features/face_test/presentation/pages/face_test_page.dart';
+import '../../../../features/user_profile/domain/repositories/user_profile_repository.dart';
+import '../../data/services/medical_history_pdf_service.dart';
 import '../../domain/entities/cardio_models.dart';
 import '../cubit/cardiovascular_cubit.dart';
 
@@ -868,6 +870,12 @@ class CardiovascularHistoryPage extends StatelessWidget {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: <Widget>[
+                _HistoryPdfExportButton(
+                  pressureHistory: pressureHistory,
+                  fastHistory: fastHistory,
+                  finalFastHistory: finalFastHistory,
+                ),
+                const SizedBox(height: 16),
                 _WeeklyPressureChart(measurements: pressureHistory, l10n: l10n),
                 const SizedBox(height: 16),
                 for (final DateTime day in days) ...<Widget>[
@@ -901,6 +909,80 @@ class CardiovascularHistoryPage extends StatelessWidget {
       history.finalFast.sort((FastFinalHistoryRecord a, FastFinalHistoryRecord b) => a.createdAt.compareTo(b.createdAt));
     }
     return grouped;
+  }
+}
+
+
+class _HistoryPdfExportButton extends StatefulWidget {
+  const _HistoryPdfExportButton({
+    required this.pressureHistory,
+    required this.fastHistory,
+    required this.finalFastHistory,
+  });
+
+  final List<CardioMeasurement> pressureHistory;
+  final List<FastHistoryRecord> fastHistory;
+  final List<FastFinalHistoryRecord> finalFastHistory;
+
+  @override
+  State<_HistoryPdfExportButton> createState() => _HistoryPdfExportButtonState();
+}
+
+class _HistoryPdfExportButtonState extends State<_HistoryPdfExportButton> {
+  bool _isExporting = false;
+
+  Future<void> _export() async {
+    if (widget.pressureHistory.isEmpty && widget.fastHistory.isEmpty && widget.finalFastHistory.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aún no hay datos suficientes para generar un informe.')),
+      );
+      return;
+    }
+    setState(() => _isExporting = true);
+    try {
+      final profile = await getIt<UserProfileRepository>().getProfile();
+      await const MedicalHistoryPdfService().shareHistoryPdf(
+        cardioHistory: widget.pressureHistory,
+        fastHistory: widget.fastHistory,
+        finalFastHistory: widget.finalFastHistory,
+        profile: profile,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Informe PDF generado. Puedes compartirlo o guardarlo desde Android.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo generar el PDF: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: const Color(0xFFEAF3FF),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFB7D4FF))),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: <Widget>[
+          Text('Informe médico exportable', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF0D47A1))),
+          const SizedBox(height: 6),
+          const Text('Genera un PDF claro para el usuario y resumido para revisión médica.'),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _isExporting ? null : _export,
+            icon: _isExporting ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.picture_as_pdf_rounded),
+            label: Text(_isExporting ? 'Generando informe...' : 'Descargar informe PDF'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white),
+          ),
+        ]),
+      ),
+    );
   }
 }
 

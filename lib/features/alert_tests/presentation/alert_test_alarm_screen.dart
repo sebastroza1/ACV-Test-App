@@ -1,14 +1,12 @@
 import 'dart:async';
-import 'dart:math' as math;
-import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/i18n/app_localizations.dart';
-
 import '../domain/alert_test_models.dart';
+import '../services/emergency_alarm_platform_service.dart';
 import 'alert_test_controller.dart';
 
 class AlertTestAlarmScreen extends StatefulWidget {
@@ -25,15 +23,20 @@ class AlertTestAlarmScreen extends StatefulWidget {
 
 class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   late AlertTestController _controller;
-  final AudioPlayer _alarmPlayer = AudioPlayer(playerId: 'cardio_alarm_player');
-  final Uint8List _alarmTone = _buildAlarmToneWavBytes();
+  final EmergencyAlarmPlatformService _platformAlarm = const EmergencyAlarmPlatformService();
   bool _controllerInitialized = false;
   bool _canPop = false;
   bool _alarmStopped = false;
   int _actionStep = 0;
-  Timer? _volumeTimer;
-  Timer? _instructionTimer;
+  Timer? _guidanceTimer;
   Timer? _hapticTimer;
+  Timer? _routingTimer;
+  Timer? _smsCountdownTimer;
+  int _smsCountdownSeconds = 10;
+  bool _smsAutoCancelled = false;
+  bool _smsAutoSent = false;
+  bool _smsSending = false;
+  bool _smsStartRequested = false;
 
   @override
   void didChangeDependencies() {
@@ -44,16 +47,20 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
       input: widget.input,
       locale: Localizations.localeOf(context),
     )..addListener(_refresh);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _controller.start());
+
     if (widget.input.alertKind == AlertKind.cardiovascular) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _startCardiovascularAlarm());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _startCardiovascularAlarm();
+        _startSmsCountdown();
+      });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _controller.start());
     }
   }
 
   @override
   void dispose() {
     _stopCardiovascularAlarm();
-    _alarmPlayer.dispose();
     if (_controllerInitialized) {
       _controller
         ..removeListener(_refresh)
@@ -69,6 +76,7 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
   }
 
   void _finish() {
+    _smsCountdownTimer?.cancel();
     _stopCardiovascularAlarm();
     _controller.finish();
     setState(() => _canPop = true);
@@ -81,40 +89,144 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
 
   Future<void> _startCardiovascularAlarm() async {
     if (_alarmStopped) return;
-    await _alarmPlayer.setReleaseMode(ReleaseMode.loop);
-    await _alarmPlayer.play(BytesSource(_alarmTone), volume: 0.25);
-    _volumeTimer?.cancel();
-    _volumeTimer = Timer.periodic(const Duration(seconds: 5), (Timer timer) {
-      if (_alarmStopped) {
-        timer.cancel();
-        return;
-      }
-      final double nextVolume = switch (timer.tick) {
-        1 => 0.55,
-        _ => 0.9,
-      };
-      _alarmPlayer.setVolume(nextVolume);
-      if (timer.tick >= 2) timer.cancel();
-    });
-    _instructionTimer?.cancel();
-    _instructionTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+
+    await WakelockPlus.enable();
+    try {
+      await _platformAlarm.startEmergencyMode();
+    } on PlatformException catch (error) {
+      debugPrint('Emergency alarm start failed: ${error.code} ${error.message}');
+    } catch (error) {
+      debugPrint('Emergency alarm start failed: $error');
+    }
+
+    _guidanceTimer?.cancel();
+    _guidanceTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (mounted && !_alarmStopped) {
         setState(() => _actionStep = (_actionStep + 1) % _cardioActionSteps.length);
+        unawaited(_platformAlarm.keepEmergencyModeAlive());
       }
     });
+
+    _routingTimer?.cancel();
+    _routingTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+      if (!_alarmStopped) {
+        unawaited(_platformAlarm.keepEmergencyModeAlive());
+      }
+    });
+
     _hapticTimer?.cancel();
     _hapticTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!_alarmStopped) HapticFeedback.heavyImpact();
+      if (!_alarmStopped) {
+        HapticFeedback.heavyImpact();
+      }
     });
+
     HapticFeedback.mediumImpact();
   }
 
   void _stopCardiovascularAlarm() {
     _alarmStopped = true;
-    _volumeTimer?.cancel();
-    _instructionTimer?.cancel();
+    _guidanceTimer?.cancel();
     _hapticTimer?.cancel();
-    unawaited(_alarmPlayer.stop());
+    _routingTimer?.cancel();
+    _smsCountdownTimer?.cancel();
+    unawaited(_platformAlarm.stopEmergencyMode());
+    unawaited(WakelockPlus.disable());
+  }
+
+  void _startSmsCountdown() {
+    if (_smsAutoCancelled || _smsAutoSent || _smsSending || _smsStartRequested) return;
+    _smsCountdownTimer?.cancel();
+    setState(() {
+      _smsCountdownSeconds = 10;
+    });
+    _smsCountdownTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (!mounted || _smsAutoCancelled || _smsAutoSent || _smsSending) {
+        timer.cancel();
+        return;
+      }
+      if (_smsCountdownSeconds <= 1) {
+        timer.cancel();
+        unawaited(_sendAutomaticSmsIfNeeded());
+        return;
+      }
+      setState(() => _smsCountdownSeconds -= 1);
+    });
+  }
+
+  void _cancelAutomaticSms() {
+    if (_smsAutoSent || _smsSending) return;
+    _smsCountdownTimer?.cancel();
+    setState(() {
+      _smsAutoCancelled = true;
+    });
+  }
+
+  Future<void> _sendAutomaticSmsIfNeeded() async {
+    if (_smsAutoCancelled || _smsAutoSent || _smsSending || _smsStartRequested) return;
+    setState(() {
+      _smsSending = true;
+      _smsStartRequested = true;
+      _smsCountdownSeconds = 0;
+    });
+    try {
+      await _controller.start();
+      if (!mounted) return;
+      setState(() {
+        _smsSending = false;
+        _smsAutoSent = true;
+      });
+    } catch (error) {
+      debugPrint('Automatic emergency SMS failed: $error');
+      if (!mounted) return;
+      setState(() {
+        _smsSending = false;
+        _smsStartRequested = false;
+      });
+    }
+  }
+
+  String get _smsButtonLabel {
+    if (_smsSending) return 'Enviando SMS...';
+    if (_smsAutoSent) return 'SMS enviado';
+    if (_smsAutoCancelled) return 'SMS cancelado';
+    return 'Cancelar SMS (${_smsCountdownSeconds}s)';
+  }
+
+  String get _smsNoticeText {
+    if (_smsSending) return 'Enviando SMS al contacto de emergencia...';
+    if (_smsAutoSent) return 'SMS enviado al contacto de emergencia.';
+    if (_smsAutoCancelled) return 'SMS automático cancelado.';
+    return 'Se enviará un SMS automático en $_smsCountdownSeconds segundos si no lo cancelas.';
+  }
+
+  bool get _canCancelSms => !_smsAutoCancelled && !_smsAutoSent && !_smsSending;
+
+  Future<bool> _confirmStopAlarm() async {
+    final bool? shouldStop = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('¿Detener alarma?'),
+        content: const Text('La alerta seguirá activa hasta que confirmes que deseas detenerla.'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Continuar alarma'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Detener alarma'),
+          ),
+        ],
+      ),
+    );
+    return shouldStop ?? false;
+  }
+
+  Future<void> _handleBackAttempt(bool didPop) async {
+    if (didPop || _canPop) return;
+    if (await _confirmStopAlarm()) _finish();
   }
 
   @override
@@ -126,8 +238,53 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
     final String subtitle = isCardiovascularAlert
         ? 'Se detectaron signos vitales en estado de alto riesgo.'
         : l10n.t('alert_notification_sent');
+    final List<_EmergencyInfoRow> infoRows = <_EmergencyInfoRow>[
+      _EmergencyInfoRow(label: l10n.t('alert_user'), value: input.userFullName),
+      if (input.userAgeLabel != null) _EmergencyInfoRow(label: 'Edad', value: input.userAgeLabel!),
+      _EmergencyInfoRow(
+        label: l10n.t('alert_reason'),
+        value: input.reason == 'emergencia detectada' ? l10n.t('alert_default_reason') : input.reason,
+      ),
+      if (input.alertKind == AlertKind.fast) ...<_EmergencyInfoRow>[
+        _EmergencyInfoRow(label: 'Módulos FAST alterados', value: '${input.fastAlertCount ?? 0}/3'),
+        _EmergencyInfoRow(label: 'Face', value: input.faceStatus ?? 'No disponible'),
+        _EmergencyInfoRow(label: 'Arm', value: input.armStatus ?? 'No disponible'),
+        _EmergencyInfoRow(label: 'Speech', value: input.speechStatus ?? 'No disponible'),
+        _EmergencyInfoRow(
+          label: 'Módulos omitidos/inconclusos',
+          value: input.omittedModules.isEmpty ? 'Ninguno' : input.omittedModules.join(', '),
+        ),
+        _EmergencyInfoRow(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
+        if (input.profileContext.isNotEmpty)
+          _EmergencyInfoRow(label: 'Contexto de perfil', value: input.profileContext.join(' · ')),
+      ],
+      if (isCardiovascularAlert) ...<_EmergencyInfoRow>[
+        _EmergencyInfoRow(label: 'Fecha/hora', value: _dateTimeLabel(input.createdAt ?? DateTime.now())),
+        _EmergencyInfoRow(label: 'Estado', value: input.cardiovascularStatusLabel ?? 'Alto riesgo cardiovascular'),
+        _EmergencyInfoRow(label: 'Motivo principal', value: input.primaryCardioReason ?? 'Signos vitales alterados'),
+        _EmergencyInfoRow(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
+        _EmergencyInfoRow(label: 'Categoría presión', value: input.bloodPressureCategoryLabel ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Categoría pulso', value: input.heartRateCategoryLabel ?? 'No registrada'),
+        _EmergencyInfoRow(label: 'Antecedentes', value: input.medicalBackgroundSummary ?? 'No registrados'),
+        _EmergencyInfoRow(label: 'Alergias', value: input.allergiesSummary ?? 'No registradas'),
+        _EmergencyInfoRow(label: 'Perfil relevante', value: input.relevantProfileSummary ?? 'No registrado'),
+      ],
+      if (input.userPhone.isNotEmpty) _EmergencyInfoRow(label: l10n.t('alert_user_phone'), value: input.userPhone),
+      _EmergencyInfoRow(label: l10n.t('alert_contact'), value: input.emergencyContactName),
+      _EmergencyInfoRow(label: l10n.t('alert_contact_phone'), value: input.emergencyContactPhone),
+      if (input.relationship.isNotEmpty) _EmergencyInfoRow(label: l10n.t('alert_relationship'), value: input.relationship),
+      _EmergencyInfoRow(label: l10n.t('alert_location'), value: _controller.location.description),
+      _EmergencyInfoRow(
+        label: l10n.t('alert_sms_status'),
+        value: isCardiovascularAlert ? _smsNoticeText : l10n.t(_controller.status.localizationKey),
+      ),
+    ];
+
     return PopScope(
       canPop: _canPop,
+      onPopInvoked: (bool didPop) => unawaited(_handleBackAttempt(didPop)),
       child: Scaffold(
         backgroundColor: const Color(0xFF7F1D1D),
         body: SafeArea(
@@ -159,96 +316,40 @@ class _AlertTestAlarmScreenState extends State<AlertTestAlarmScreen> {
                 const SizedBox(height: 24),
                 Flexible(
                   child: SingleChildScrollView(
-                    child: Card(
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            _Detail(label: l10n.t('alert_user'), value: input.userFullName),
-                            if (input.userAgeLabel != null)
-                              _Detail(label: 'Edad', value: input.userAgeLabel!),
-                            _Detail(
-                              label: l10n.t('alert_reason'),
-                              value: input.reason == 'emergencia detectada'
-                                  ? l10n.t('alert_default_reason')
-                                  : input.reason,
-                            ),
-                            if (input.alertKind == AlertKind.fast) ...<Widget>[
-                              _Detail(label: 'Módulos FAST alterados', value: '${input.fastAlertCount ?? 0}/3'),
-                              _Detail(label: 'Face', value: input.faceStatus ?? 'No disponible'),
-                              _Detail(label: 'Arm', value: input.armStatus ?? 'No disponible'),
-                              _Detail(label: 'Speech', value: input.speechStatus ?? 'No disponible'),
-                              _Detail(
-                                label: 'Módulos omitidos/inconclusos',
-                                value: input.omittedModules.isEmpty ? 'Ninguno' : input.omittedModules.join(', '),
-                              ),
-                              _Detail(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
-                              _Detail(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
-                              if (input.profileContext.isNotEmpty)
-                                _Detail(label: 'Contexto de perfil', value: input.profileContext.join(' · ')),
-                            ],
-                            if (isCardiovascularAlert) ...<Widget>[
-                              _Detail(label: 'Fecha/hora', value: _dateTimeLabel(input.createdAt ?? DateTime.now())),
-                              _Detail(label: 'Estado', value: input.cardiovascularStatusLabel ?? 'Alto riesgo cardiovascular'),
-                              _Detail(label: 'Motivo principal', value: input.primaryCardioReason ?? 'Signos vitales alterados'),
-                              _Detail(label: 'Presión arterial', value: input.bloodPressureSummary ?? 'No registrada'),
-                              _Detail(label: 'Pulso', value: input.heartRateSummary ?? 'No registrado'),
-                              _Detail(label: 'Categoría presión', value: input.bloodPressureCategoryLabel ?? 'No registrada'),
-                              _Detail(label: 'Categoría pulso', value: input.heartRateCategoryLabel ?? 'No registrada'),
-                              _Detail(label: 'Antecedentes', value: input.medicalBackgroundSummary ?? 'No registrados'),
-                              _Detail(label: 'Alergias', value: input.allergiesSummary ?? 'No registradas'),
-                              _Detail(label: 'Perfil relevante', value: input.relevantProfileSummary ?? 'No registrado'),
-                            ],
-                            if (input.userPhone.isNotEmpty)
-                              _Detail(
-                                label: l10n.t('alert_user_phone'),
-                                value: input.userPhone,
-                              ),
-                            _Detail(
-                              label: l10n.t('alert_contact'),
-                              value: input.emergencyContactName,
-                            ),
-                            _Detail(
-                              label: l10n.t('alert_contact_phone'),
-                              value: input.emergencyContactPhone,
-                            ),
-                            if (input.relationship.isNotEmpty)
-                              _Detail(
-                                label: l10n.t('alert_relationship'),
-                                value: input.relationship,
-                              ),
-                            _Detail(
-                              label: l10n.t('alert_location'),
-                              value: _controller.location.description,
-                            ),
-                            _Detail(
-                              label: l10n.t('alert_sms_status'),
-                              value: l10n.t(_controller.status.localizationKey),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
+                    child: _UserEmergencyInfoCard(rows: infoRows),
                   ),
                 ),
                 if (isCardiovascularAlert) ...<Widget>[
                   const SizedBox(height: 14),
                   _ActionGuidanceCard(step: _cardioActionSteps[_actionStep]),
+                  const SizedBox(height: 12),
+                  _SmsCountdownNotice(text: _smsNoticeText),
                 ],
                 const SizedBox(height: 24),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: Colors.red.shade900,
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size.fromHeight(58),
+                if (isCardiovascularAlert)
+                  _EmergencyActionGrid(
+                    onSafe: () => unawaited(_confirmStopAlarm().then((bool stop) {
+                      if (stop) _finish();
+                    })),
+                    onCall: () => HapticFeedback.heavyImpact(),
+                    smsLabel: _smsButtonLabel,
+                    smsEnabled: _canCancelSms,
+                    onSms: _cancelAutomaticSms,
+                    onStop: () => unawaited(_confirmStopAlarm().then((bool stop) {
+                      if (stop) _finish();
+                    })),
+                  )
+                else
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.red.shade900,
+                      foregroundColor: Colors.white,
+                      minimumSize: const Size.fromHeight(58),
+                    ),
+                    onPressed: _finish,
+                    icon: const Icon(Icons.call_end),
+                    label: Text(l10n.t('alert_finish')),
                   ),
-                  onPressed: _finish,
-                  icon: const Icon(Icons.call_end),
-                  label: Text(isCardiovascularAlert ? 'Detener alarma' : l10n.t('alert_finish')),
-                ),
               ],
             ),
           ),
@@ -271,44 +372,6 @@ const List<String> _cardioActionSteps = <String>[
   'Paso 4: si está consciente y en reposo, repite la medición.',
   'Paso 5: no ignores una frecuencia cardíaca muy baja o muy alta si hay síntomas.',
 ];
-
-Uint8List _buildAlarmToneWavBytes() {
-  const int sampleRate = 44100;
-  const int durationMs = 700;
-  final int totalSamples = (sampleRate * (durationMs / 1000)).round();
-  final ByteData wav = ByteData(44 + totalSamples * 2);
-
-  void putString(int offset, String value) {
-    for (int index = 0; index < value.length; index++) {
-      wav.setUint8(offset + index, value.codeUnitAt(index));
-    }
-  }
-
-  putString(0, 'RIFF');
-  wav.setUint32(4, 36 + totalSamples * 2, Endian.little);
-  putString(8, 'WAVE');
-  putString(12, 'fmt ');
-  wav.setUint32(16, 16, Endian.little);
-  wav.setUint16(20, 1, Endian.little);
-  wav.setUint16(22, 1, Endian.little);
-  wav.setUint32(24, sampleRate, Endian.little);
-  wav.setUint32(28, sampleRate * 2, Endian.little);
-  wav.setUint16(32, 2, Endian.little);
-  wav.setUint16(34, 16, Endian.little);
-  putString(36, 'data');
-  wav.setUint32(40, totalSamples * 2, Endian.little);
-
-  for (int i = 0; i < totalSamples; i++) {
-    final double t = i / sampleRate;
-    final double frequency = i < totalSamples ~/ 2 ? 660 : 880;
-    final double attack = (i / (sampleRate * 0.06)).clamp(0, 1).toDouble();
-    final double release = ((totalSamples - i) / (sampleRate * 0.08)).clamp(0, 1).toDouble();
-    final double envelope = math.min(attack, release);
-    final double sample = math.sin(2 * math.pi * frequency * t) * envelope * 0.35;
-    wav.setInt16(44 + i * 2, (sample * 32767).round(), Endian.little);
-  }
-  return wav.buffer.asUint8List();
-}
 
 class _ActionGuidanceCard extends StatelessWidget {
   const _ActionGuidanceCard({required this.step});
@@ -344,17 +407,190 @@ class _ActionGuidanceCard extends StatelessWidget {
   }
 }
 
-class _Detail extends StatelessWidget {
-  const _Detail({required this.label, required this.value});
+class _EmergencyInfoRow {
+  const _EmergencyInfoRow({required this.label, required this.value});
 
   final String label;
   final String value;
+}
+
+class _UserEmergencyInfoCard extends StatelessWidget {
+  const _UserEmergencyInfoCard({required this.rows});
+
+  final List<_EmergencyInfoRow> rows;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text('$label: $value'),
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (final _EmergencyInfoRow row in rows) ...<Widget>[
+              _EmergencyInfoLine(row: row),
+              if (row != rows.last) const SizedBox(height: 12),
+            ],
+          ],
+        ),
+      ),
     );
   }
+}
+
+class _EmergencyInfoLine extends StatelessWidget {
+  const _EmergencyInfoLine({required this.row});
+
+  final _EmergencyInfoRow row;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          row.label,
+          style: const TextStyle(
+            color: Color(0xFF35506B),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 0.2,
+          ),
+        ),
+        const SizedBox(height: 4),
+        SelectableText(
+          row.value,
+          style: const TextStyle(
+            color: Color(0xFF111827),
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+            height: 1.25,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SmsCountdownNotice extends StatelessWidget {
+  const _SmsCountdownNotice({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
+      ),
+      child: Text(
+        text,
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, height: 1.25),
+      ),
+    );
+  }
+}
+
+class _EmergencyActionGrid extends StatelessWidget {
+  const _EmergencyActionGrid({
+    required this.onSafe,
+    required this.onCall,
+    required this.onSms,
+    required this.onStop,
+    required this.smsLabel,
+    required this.smsEnabled,
+  });
+
+  final VoidCallback onSafe;
+  final VoidCallback onCall;
+  final VoidCallback onSms;
+  final VoidCallback onStop;
+  final String smsLabel;
+  final bool smsEnabled;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Estoy bien',
+                icon: Icons.check_circle_outline,
+                color: const Color(0xFF1565C0),
+                onPressed: onSafe,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Llamar emergencia',
+                icon: Icons.call,
+                color: const Color(0xFFD32F2F),
+                onPressed: onCall,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: _EmergencyButton(
+                label: smsLabel,
+                icon: Icons.sms_outlined,
+                color: const Color(0xFF455A64),
+                onPressed: smsEnabled ? onSms : null,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _EmergencyButton(
+                label: 'Detener alarma',
+                icon: Icons.call_end,
+                color: const Color(0xFF7F1D1D),
+                onPressed: onStop,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _EmergencyButton extends StatelessWidget {
+  const _EmergencyButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+        style: FilledButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: color.withValues(alpha: 0.55),
+          disabledForegroundColor: Colors.white70,
+          minimumSize: const Size.fromHeight(58),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        onPressed: onPressed,
+        icon: Icon(icon),
+        label: Text(label, textAlign: TextAlign.center),
+      );
 }
