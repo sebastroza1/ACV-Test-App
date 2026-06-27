@@ -93,26 +93,8 @@ class AlertAlarmAudioService {
   }
 
   Future<void> _configurePlayerContext() async {
-    try {
-      await _player.setAudioContext(
-        AudioContext(
-          android: const AudioContextAndroid(
-            contentType: AndroidContentType.sonification,
-            usageType: AndroidUsageType.alarm,
-            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
-            isSpeakerphoneOn: true,
-            stayAwake: true,
-          ),
-          iOS: AudioContextIOS(
-            category: AVAudioSessionCategory.playback,
-            options: const <AVAudioSessionOptions>{AVAudioSessionOptions.defaultToSpeaker},
-          ),
-        ),
-      );
-    } catch (_) {
-      // Algunos backends/versiones de audioplayers pueden ignorar atributos.
-      // El canal nativo Android de abajo sigue intentando un modo de alarma.
-    }
+    // Keep this method intentionally small for audioplayers 6.1.0 compatibility.
+    // Android alarm usage/audio focus is handled by the native MethodChannel below.
   }
 
   Future<void> _prepareNativeAudio() async {

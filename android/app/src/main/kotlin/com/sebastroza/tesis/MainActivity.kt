@@ -15,7 +15,8 @@ class MainActivity: FlutterActivity() {
     private val wearableChannelName = "acv_test_app/wearable_motion"
     private val localSmsChannelName = "acv_test_app/local_sms"
     private val alertAudioChannelName = "acv_test_app/alert_audio"
-    private var alarmFocusRequest: AudioFocusRequest? = null
+    private var alarmFocusRequest: Any? = null
+    private val alarmFocusChangeListener = AudioManager.OnAudioFocusChangeListener { }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -89,24 +90,24 @@ class MainActivity: FlutterActivity() {
                 .build()
             val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
                 .setAudioAttributes(attributes)
-                .setOnAudioFocusChangeListener { }
+                .setOnAudioFocusChangeListener(alarmFocusChangeListener)
                 .build()
             alarmFocusRequest = request
             audioManager.requestAudioFocus(request)
         } else {
             @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(null, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+            audioManager.requestAudioFocus(alarmFocusChangeListener, AudioManager.STREAM_ALARM, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
         }
     }
 
     private fun abandonAlarmAudio() {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            alarmFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            (alarmFocusRequest as? AudioFocusRequest)?.let { audioManager.abandonAudioFocusRequest(it) }
             alarmFocusRequest = null
         } else {
             @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(null)
+            audioManager.abandonAudioFocus(alarmFocusChangeListener)
         }
     }
 

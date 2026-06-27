@@ -330,9 +330,9 @@ class _HeroHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
+        color: Colors.white.withOpacity(0.12),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+        border: Border.all(color: Colors.white.withOpacity(0.25)),
       ),
       child: const Column(
         children: <Widget>[
@@ -498,7 +498,7 @@ class _Panel extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(24),
         boxShadow: <BoxShadow>[
-          BoxShadow(color: Colors.black.withValues(alpha: 0.16), blurRadius: 18, offset: const Offset(0, 10)),
+          BoxShadow(color: Colors.black.withOpacity(0.16), blurRadius: 18, offset: const Offset(0, 10)),
         ],
       ),
       child: child,
@@ -541,7 +541,7 @@ class _TechnicalLimitsNote extends StatelessWidget {
     return Text(
       'Nota técnica: Android puede permitir mostrar barras del sistema con gestos y no garantiza salida por bocinas si hay audífonos o Bluetooth conectados.',
       textAlign: TextAlign.center,
-      style: TextStyle(color: Colors.white.withValues(alpha: 0.76), fontSize: 12),
+      style: TextStyle(color: Colors.white.withOpacity(0.76), fontSize: 12),
     );
   }
 }

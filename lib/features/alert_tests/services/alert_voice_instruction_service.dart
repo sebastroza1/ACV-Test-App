@@ -61,9 +61,13 @@ class AlertVoiceInstructionService {
     _index++;
     await onBeforeSpeak?.call();
     if (!_isActive) return;
-    await _tts.speak(phrase);
-    if (!_isActive) return;
-    await onAfterSpeak?.call();
+    try {
+      await _tts.speak(phrase);
+    } finally {
+      if (_isActive) {
+        await onAfterSpeak?.call();
+      }
+    }
   }
 
   List<String> _phrasesFor(AlertKind kind) {
