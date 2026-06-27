@@ -342,6 +342,7 @@
   "alert_status_sending_sms": "Enviando SMS.",
   "alert_status_sms_sent": "SMS enviado correctamente.",
   "alert_status_sms_permission_denied": "Permiso de SMS denegado.",
+  "alert_status_sms_cancelled": "SMS cancelado por el usuario.",
   "alert_status_sms_error": "Error al enviar SMS.",
   "alert_status_ios_unavailable": "El envío automático de SMS no está disponible en iOS.",
   "alert_status_finished": "Alerta finalizada por el usuario.",

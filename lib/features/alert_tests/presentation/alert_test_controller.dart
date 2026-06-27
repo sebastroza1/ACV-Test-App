@@ -26,9 +26,25 @@ class AlertTestController extends ChangeNotifier {
   AlertTestLocation location;
   bool _isFinished = false;
   bool _isDisposed = false;
+  bool _locationPrepared = false;
+  bool _smsSent = false;
+  bool _smsSending = false;
+  bool _smsCancelled = false;
 
-  Future<void> start() async {
-    if (_isFinished || _isDisposed) {
+  bool get isSmsSent => _smsSent;
+  bool get isSmsSending => _smsSending;
+  bool get isSmsCancelled => _smsCancelled;
+  bool get isLocationPrepared => _locationPrepared;
+
+  Future<void> start({bool autoSendSms = false}) async {
+    await prepareLocation();
+    if (autoSendSms) {
+      await sendEmergencySms();
+    }
+  }
+
+  Future<void> prepareLocation() async {
+    if (_isFinished || _isDisposed || _locationPrepared) {
       return;
     }
     _setStatus(AlertTestStatus.requestingPermissions);
@@ -36,6 +52,7 @@ class AlertTestController extends ChangeNotifier {
     final AlertTestLocationResult locationResult =
         await _locationService.getCurrentLocation(locale);
     location = locationResult.location;
+    _locationPrepared = true;
     if (_isFinished || _isDisposed) {
       return;
     }
@@ -44,15 +61,26 @@ class AlertTestController extends ChangeNotifier {
     } else if (!_isDisposed) {
       notifyListeners();
     }
+  }
 
+  Future<void> sendEmergencySms() async {
+    if (_isFinished || _isDisposed || _smsSent || _smsSending || _smsCancelled) {
+      return;
+    }
+    _smsSending = true;
     _setStatus(AlertTestStatus.requestingPermissions);
     _setStatus(AlertTestStatus.sendingSms);
     final LocalSmsSendResult smsResult = await _smsSenderService.sendSms(
       phoneNumber: input.emergencyContactPhone,
       message: buildSmsMessage(),
     );
+    _smsSending = false;
+    if (_isFinished || _isDisposed) {
+      return;
+    }
     switch (smsResult) {
       case LocalSmsSendResult.sent:
+        _smsSent = true;
         _setStatus(AlertTestStatus.smsSent);
       case LocalSmsSendResult.permissionDenied:
         _setStatus(AlertTestStatus.smsPermissionDenied);
@@ -61,6 +89,12 @@ class AlertTestController extends ChangeNotifier {
       case LocalSmsSendResult.failed:
         _setStatus(AlertTestStatus.smsError);
     }
+  }
+
+  void cancelPendingSms() {
+    if (_smsSent || _smsSending || _smsCancelled) return;
+    _smsCancelled = true;
+    _setStatus(AlertTestStatus.smsCancelled);
   }
 
   String buildSmsMessage() {
