@@ -111,6 +111,7 @@ enum AlertTestStatus {
   sendingSms('alert_status_sending_sms'),
   smsSent('alert_status_sms_sent'),
   smsPermissionDenied('alert_status_sms_permission_denied'),
+  smsCancelled('alert_status_sms_cancelled'),
   smsError('alert_status_sms_error'),
   iosUnavailable('alert_status_ios_unavailable'),
   finished('alert_status_finished');

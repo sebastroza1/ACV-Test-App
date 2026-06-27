@@ -74,7 +74,7 @@ class AlertAlarmAudioService {
     const Duration rampDuration = Duration(seconds: 5);
     const Duration step = Duration(milliseconds: 250);
     const double startVolume = 0.12;
-    const int totalTicks = rampDuration.inMilliseconds ~/ step.inMilliseconds;
+    final int totalTicks = rampDuration.inMilliseconds ~/ step.inMilliseconds;
     _volumeRampTimer = Timer.periodic(step, (Timer timer) {
       if (!_isActive) {
         timer.cancel();
