@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -7,10 +8,9 @@ import 'package:flutter/services.dart';
 
 /// Reproduce la alarma de emergencia con una configuración "best effort".
 ///
-/// Android no garantiza que una app pueda forzar siempre la salida por bocinas
-/// si hay audífonos/Bluetooth o políticas del sistema activas. El canal nativo
-/// intenta pedir audio focus y usar atributos de alarma, pero el sistema puede
-/// decidir otra ruta de audio.
+/// En Android se intenta usar una alarma nativa con STREAM_ALARM/USAGE_ALARM y
+/// volumen temporal máximo del canal de alarma. Android no garantiza salida
+/// simultánea por bocina y audífonos/Bluetooth en todos los dispositivos.
 class AlertAlarmAudioService {
   AlertAlarmAudioService({AudioPlayer? player}) : _player = player ?? AudioPlayer(playerId: 'alert_alarm_player');
 
@@ -20,6 +20,7 @@ class AlertAlarmAudioService {
   final AudioPlayer _player;
   Timer? _volumeRampTimer;
   bool _isActive = false;
+  bool _usingNativeAlarm = false;
   double _targetVolume = 1;
 
   bool get isActive => _isActive;
@@ -28,28 +29,34 @@ class AlertAlarmAudioService {
     if (_isActive) return;
     _isActive = true;
     _targetVolume = 1;
-    await _prepareNativeAudio();
-    await _configurePlayerContext();
-    await _player.setReleaseMode(ReleaseMode.loop);
-    await _player.play(BytesSource(_alarmTone), volume: 0.12);
+    _usingNativeAlarm = await _startNativeAlarm(volume: 0.12);
+    if (!_usingNativeAlarm) {
+      await _startFallbackAlarm(volume: 0.12);
+    }
     _startVolumeRamp();
   }
 
   Future<void> softenForVoice() async {
     if (!_isActive) return;
     _targetVolume = 0.35;
-    await _player.setVolume(0.35);
+    await _setAlarmVolume(0.35);
   }
 
   Future<void> restoreAfterVoice() async {
     if (!_isActive) return;
     _targetVolume = 1;
-    await _player.setVolume(1);
+    await _setAlarmVolume(1);
   }
 
   Future<void> resumeIfNeeded() async {
     if (!_isActive) return;
-    await _prepareNativeAudio();
+    if (_usingNativeAlarm) {
+      final bool resumed = await _startNativeAlarm(volume: _targetVolume);
+      _usingNativeAlarm = resumed;
+      if (resumed) return;
+      await _startFallbackAlarm(volume: _targetVolume);
+      return;
+    }
     await _player.resume();
     await _player.setVolume(_targetVolume);
   }
@@ -59,14 +66,17 @@ class AlertAlarmAudioService {
     _isActive = false;
     _volumeRampTimer?.cancel();
     _volumeRampTimer = null;
+    await _stopNativeAlarm();
     await _player.stop();
-    await _abandonNativeAudio();
+    _usingNativeAlarm = false;
   }
 
   Future<void> dispose() async {
+    _isActive = false;
     _volumeRampTimer?.cancel();
-    await _abandonNativeAudio();
+    await _stopNativeAlarm();
     await _player.dispose();
+    _usingNativeAlarm = false;
   }
 
   void _startVolumeRamp() {
@@ -83,33 +93,50 @@ class AlertAlarmAudioService {
       final double progress = (timer.tick / totalTicks).clamp(0, 1).toDouble();
       final double nextVolume = startVolume + ((1 - startVolume) * progress);
       _targetVolume = nextVolume;
-      unawaited(_player.setVolume(nextVolume));
+      unawaited(_setAlarmVolume(nextVolume));
       if (progress >= 1) {
         _targetVolume = 1;
-        unawaited(_player.setVolume(1));
+        unawaited(_setAlarmVolume(1));
         timer.cancel();
       }
     });
   }
 
-  Future<void> _configurePlayerContext() async {
-    // Keep this method intentionally small for audioplayers 6.1.0 compatibility.
-    // Android alarm usage/audio focus is handled by the native MethodChannel below.
+  Future<void> _startFallbackAlarm({required double volume}) async {
+    await _player.setReleaseMode(ReleaseMode.loop);
+    await _player.play(BytesSource(_alarmTone), volume: volume);
   }
 
-  Future<void> _prepareNativeAudio() async {
+  Future<void> _setAlarmVolume(double volume) async {
+    if (_usingNativeAlarm) {
+      try {
+        await _channel.invokeMethod<void>('setNativeAlarmVolume', <String, double>{'volume': volume});
+        return;
+      } on PlatformException {
+        // Best effort: fall back to the Flutter player volume below.
+      } on MissingPluginException {
+        // Non-Android or native channel unavailable.
+      }
+    }
+    await _player.setVolume(volume);
+  }
+
+  Future<bool> _startNativeAlarm({required double volume}) async {
+    if (!Platform.isAndroid) return false;
     try {
-      await _channel.invokeMethod<void>('prepareAlarmAudio');
+      await _channel.invokeMethod<void>('startNativeAlarm', <String, double>{'volume': volume});
+      return true;
     } on PlatformException {
-      // Best effort: la alarma de Flutter sigue funcionando aunque falle el canal.
+      return false;
     } on MissingPluginException {
-      // iOS/web/desktop o builds sin el canal nativo.
+      return false;
     }
   }
 
-  Future<void> _abandonNativeAudio() async {
+  Future<void> _stopNativeAlarm() async {
+    if (!Platform.isAndroid) return;
     try {
-      await _channel.invokeMethod<void>('abandonAlarmAudio');
+      await _channel.invokeMethod<void>('stopNativeAlarm');
     } on PlatformException {
       // Best effort.
     } on MissingPluginException {
